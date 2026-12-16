@@ -11,6 +11,8 @@ hardware back end for open-blackfire.
   layering, limits and implementation plan.
 - [SURVEY.md](SURVEY.md): the novelty survey (metadata only) of prior art
   in Common Lisp and other languages.
+- [BUILD-PLAN.md](BUILD-PLAN.md): the implementation plan as milestones,
+  features and tasks.
 
 ## About this library
 
