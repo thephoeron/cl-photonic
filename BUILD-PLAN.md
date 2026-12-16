@@ -6,7 +6,8 @@ hierarchy three levels deep:
 1. **Milestones** (`M1`, `M2`, ...): each becomes a GitHub milestone.
 2. **Features** (`F1.1`, `F1.2`, ...): each becomes an issue in its milestone.
 3. **Tasks** (the bullets under a feature): each becomes a sub-issue of
-   that feature's issue.
+   that feature's issue. A feature with only one task stays a single issue,
+   with no sub-issue.
 
 Each milestone starts only after Colin approves it, as the pitch says. Pitch
 step 0 (the novelty survey) is done; see [SURVEY.md](SURVEY.md). Pitch step 9
