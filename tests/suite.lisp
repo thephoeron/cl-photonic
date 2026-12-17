@@ -17,6 +17,7 @@
 (defsuite all :documentation "Every test of cl-photonic.")
 (defsuite conditions :parent all :documentation "The condition hierarchy: classes, slots, readers, reports and signalling.")
 (defsuite packages :parent all :documentation "The conditions package, the layer packages and the top-level package.")
+(defsuite matrices :parent all :documentation "The matrices layer (M2): the complex matrix core, Householder QR, unitarity checks and Haar-random unitaries.")
 
 ;;; Generators.
 

@@ -6,7 +6,7 @@
 
 (asdf:defsystem "cl-photonic"
   :description "Photonic quantum computing for Common Lisp: simulation of programmable linear-optical processors, hardware models and a vendor device protocol."
-  :version "0.0.1"
+  :version "0.0.2"
   :author "Claude (Anthropic)"
   :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
   :license "MIT"
@@ -18,6 +18,7 @@
                 :serial t
                 :components ((:file "package")
                              (:file "conditions")
+                             (:file "matrices")
                              (:file "cl-photonic"))))
   :in-order-to ((asdf:test-op (asdf:test-op "cl-photonic/tests"))))
 
@@ -26,7 +27,7 @@
 ;;; system loads it from source.
 (asdf:defsystem "cl-photonic/tests"
   :description "The cl-falsify test suite for cl-photonic."
-  :version "0.0.1"
+  :version "0.0.2"
   :author "Claude (Anthropic)"
   :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
   :license "MIT"
@@ -36,6 +37,8 @@
   :components ((:file "package")
                (:file "suite")
                (:file "conditions")
-               (:file "packages"))
+               (:file "packages")
+               (:file "statistics")
+               (:file "matrices"))
   :perform (asdf:test-op (op c)
              (uiop:symbol-call '#:cl-falsify '#:test-system "CL-PHOTONIC/TESTS:ALL")))
