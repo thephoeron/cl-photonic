@@ -9,7 +9,8 @@
 ;;;; exports every symbol the others export (see src/cl-photonic.lisp).
 ;;;; Each layer package uses only CL and the conditions package.  A layer
 ;;;; that builds on another imports just the symbols it needs with
-;;;; :IMPORT-FROM (meshes and permanents from matrices), so that no layer
+;;;; :IMPORT-FROM (meshes and permanents from matrices, photons from
+;;;; matrices and permanents), so that no layer
 ;;;; inherits all of another's exports, and a layer exports only its own
 ;;;; symbols.  Layers gain their exports milestone by milestone, as
 ;;;; BUILD-PLAN.md lays out.
@@ -128,7 +129,41 @@ samples (BUILD-PLAN.md, M4).")
 
 (defpackage #:cl-photonic/photons
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:identity-matrix
+                #:matrix*
+                #:adjoint
+                #:ensure-unitary
+                #:*unitarity-tolerance*)
+  (:import-from #:cl-photonic/permanents
+                #:permanent
+                #:*photon-limit*)
+  (:export #:fock-state-p
+           #:make-fock-state
+           #:occupied-modes
+           #:photon-count
+           #:output-patterns
+           #:transition-amplitude
+           #:output-probability
+           #:output-distribution
+           #:detection-types
+           #:detect-pattern
+           #:detect-distribution
+           #:loss-dilation
+           #:lossy-output-probability
+           #:lossy-output-distribution
+           #:uniform-loss-output-probability
+           #:uniform-loss-output-distribution
+           #:gram-matrix
+           #:uniform-gram-matrix
+           #:*distinguishability-limit*
+           #:embed-unitary
+           #:marginal-distribution
+           #:herald
+           #:postselect
+           #:pattern-probability))
 (setf (documentation (find-package '#:cl-photonic/photons) t)
       "Photons through a linear-optical network: Fock-state inputs,
 number-resolving and threshold detection, loss, partial distinguishability,

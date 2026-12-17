@@ -33,14 +33,16 @@ NAME.lisp of the system."
 
 (defun restore ()
   "Load the real source again, over whatever a break changed.  The
-DEFVARs of *UNITARITY-TOLERANCE*, *CELL-CONVENTION* and *PHOTON-LIMIT* set them
+DEFVARs of *UNITARITY-TOLERANCE*, *CELL-CONVENTION*, *PHOTON-LIMIT* and
+*DISTINGUISHABILITY-LIMIT* set them
 only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/matrices:*unitarity-tolerance*)
   (makunbound 'cl-photonic/meshes:*cell-convention*)
   (makunbound 'cl-photonic/permanents:*photon-limit*)
+  (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "cl-photonic"
-                    "tests/statistics" "tests/permanents"))
+    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "cl-photonic"
+                    "tests/statistics" "tests/permanents" "tests/photons"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -422,14 +424,140 @@ with OLD replaced by NEW."
      (cl-photonic/tests::every-permanents-export-is-covered))
     ("the permanents layer imports a second matrices symbol"
      ((import 'cl-photonic/matrices:identity-matrix '#:cl-photonic/permanents))
-     (cl-photonic/tests::every-permanents-export-is-covered))))
+     (cl-photonic/tests::every-permanents-export-is-covered))
+    ("Fock states count each listed mode once"
+     ((:edit "photons" "(incf (nth m state))" "(setf (nth m state) 1)"))
+     (cl-photonic/tests::fock-states-known))
+    ("pattern order puts more photons first"
+     ((:edit "photons" "(< na nb)" "(> na nb)"))
+     (cl-photonic/tests::detection-known cl-photonic/tests::threshold-detection-merges))
+    ("pattern order puts the smaller count first"
+     ((:edit "photons" "when (/= x y) return (> x y)" "when (/= x y) return (< x y)"))
+     (cl-photonic/tests::detection-known cl-photonic/tests::threshold-detection-merges))
+    ("patterns are listed with the smaller count first"
+     ((:edit "photons" "(loop for first from photons downto 0 collect first)" "(loop for first from 0 to photons collect first)"))
+     (cl-photonic/tests::fock-states-known cl-photonic/tests::fock-state-properties))
+    ("the amplitude divides by the factorials, not their square root"
+     ((:edit "photons" "(sqrt (coerce (* (factorial-product input) (factorial-product output)) 'double-float))" "(coerce (* (factorial-product input) (factorial-product output)) 'double-float)"))
+     (cl-photonic/tests::two-photon-known cl-photonic/tests::amplitudes-match-fock-space))
+    ("the transfer matrix is transposed"
+     ((:edit "photons" "(setf (aref m l k) (aref unitary r c))" "(setf (aref m l k) (aref unitary c r))"))
+     (cl-photonic/tests::amplitudes-match-fock-space))
+    ("an amplitude between different photon numbers is computed anyway"
+     ((:edit "photons" "  (if (/= (reduce #'+ input) (reduce #'+ output))
+      #C(0d0 0d0)" "  (if nil
+      #C(0d0 0d0)"))
+     (cl-photonic/tests::two-photon-known))
+    ("the probability ignores the Gram matrix"
+     ((:edit "photons" "(gram (partially-distinguishable-probability unitary input output gram))" "(nil nil)"))
+     (cl-photonic/tests::gram-extremes-known cl-photonic/tests::hom-dip-visibility))
+    ("the Gram weights drop their phases"
+     ((:edit "photons" "(setf weight (* weight (aref gram (aref sigma k) k)))" "(setf weight (* weight (abs (aref gram (aref sigma k) k))))"))
+     (cl-photonic/tests::partial-distinguishability-matches-fock-space))
+    ("the input's norm is prod s_i! whatever the Gram matrix"
+     ((:edit "photons" "(* norm (coerce (factorial-product output) 'double-float))" "(* (factorial-product input) (coerce (factorial-product output) 'double-float))"))
+     (cl-photonic/tests::gram-extremes-known cl-photonic/tests::partial-distinguishability-matches-fock-space))
+    ("the permuted transfer matrix is not conjugated"
+     ((:edit "photons" "(conjugate (aref m l (aref sigma k)))" "(aref m l (aref sigma k))"))
+     (cl-photonic/tests::gram-extremes-known cl-photonic/tests::partial-distinguishability-matches-fock-space))
+    ("GRAM-MATRIX doesn't normalise the states"
+     ((:edit "photons" "(map 'vector (lambda (x) (/ x norm)) v)" "v"))
+     (cl-photonic/tests::gram-matrices-known))
+    ("UNIFORM-GRAM-MATRIX leaves the overlap on the diagonal"
+     ((:edit "photons" "(dotimes (i photons gram)
+      (setf (aref gram i i) #C(1d0 0d0)))" "gram"))
+     (cl-photonic/tests::gram-matrices-known cl-photonic/tests::hom-dip-visibility))
+    ("a Gram matrix need not be Hermitian"
+     ((:edit "photons" "(unless (<= (abs (- (aref gram i j) (conjugate (aref gram j i)))) tolerance)" "(unless t"))
+     (cl-photonic/tests::gram-matrix-checks))
+    ("a Gram matrix need not be positive semidefinite"
+     ((:edit "photons" "(unless (>= (nth-value 1 (hermitian-function gram #'identity)) (- tolerance))" "(unless t"))
+     (cl-photonic/tests::gram-matrix-checks))
+    ("the distinguishability limit is never applied"
+     ((:edit "photons" "(check-photons operator photons *distinguishability-limit* '*distinguishability-limit* 20)" "(check-photons operator photons)"))
+     (cl-photonic/tests::photons-limits))
+    ("the default distinguishability limit is 10, not the timing table's 8"
+     ((setf cl-photonic/photons:*distinguishability-limit* 10))
+     (cl-photonic/tests::photons-limits))
+    ("threshold detection reports photon counts"
+     ((:edit "photons" "      (mapcar (lambda (n) (min n 1)) pattern)
+      (copy-list pattern)" "      (copy-list pattern)
+      (copy-list pattern)"))
+     (cl-photonic/tests::detection-known))
+    ("DETECTION-TYPES hands out its own list"
+     ((:edit "photons" "(list :number-resolving :threshold)" "'(:number-resolving :threshold)"))
+     (cl-photonic/tests::detection-known))
+    ("merging keeps the last probability instead of adding"
+     ((:edit "photons" "(incf (gethash (car e) table 0d0) (coerce (cdr e) 'double-float))" "(setf (gethash (car e) table) (coerce (cdr e) 'double-float))"))
+     (cl-photonic/tests::detection-known cl-photonic/tests::threshold-detection-merges cl-photonic/tests::postselect-passes-a-copy))
+    ("a mode list may repeat a mode"
+     ((:edit "photons" "(= (length modes) (length (remove-duplicates modes)))" "t"))
+     (cl-photonic/tests::ancillas-known))
+    ("the marginal sorts its modes"
+     ((:edit "photons" "(cons (restrict (car e) modes) (cdr e))" "(cons (restrict (car e) (sort (copy-list modes) #'<)) (cdr e))"))
+     (cl-photonic/tests::ancillas-known cl-photonic/tests::ancilla-photons-pass-untouched))
+    ("heralding keeps the herald modes"
+     ((:edit "photons" "collect (cons (restrict (car e) rest) (cdr e))" "collect (cons (car e) (cdr e))"))
+     (cl-photonic/tests::ancillas-known cl-photonic/tests::heralding-is-postselection-and-marginal))
+    ("conditioning doesn't renormalise"
+     ((:edit "photons" "(cons (car e) (/ (cdr e) total))" "(cons (car e) (cdr e))"))
+     (cl-photonic/tests::ancillas-known cl-photonic/tests::heralding-is-postselection-and-marginal))
+    ("POSTSELECT hands its predicate the pattern itself"
+     ((:edit "photons" "(funcall predicate (copy-list (car e)))" "(funcall predicate (car e))"))
+     (cl-photonic/tests::postselect-passes-a-copy))
+    ("EMBED-UNITARY transposes the network"
+     ((:edit "photons" "(setf (aref result r c) (aref unitary a b))" "(setf (aref result r c) (aref unitary b a))"))
+     (cl-photonic/tests::ancillas-known cl-photonic/tests::ancilla-photons-pass-untouched))
+    ("the dilation's corner is -T, not -T+"
+     ((:edit "photons" "(aref w (+ i n) (+ j n)) (- (conjugate (aref transmission j i)))" "(aref w (+ i n) (+ j n)) (- (aref transmission i j))"))
+     (cl-photonic/tests::loss-dilation-properties))
+    ("the dilation's off-diagonal blocks are swapped"
+     ((:edit "photons" "(aref w i (+ j n)) (aref top i j)
+                    (aref w (+ i n) j) (aref bottom i j)" "(aref w i (+ j n)) (aref bottom i j)
+                    (aref w (+ i n) j) (aref top i j)"))
+     (cl-photonic/tests::loss-dilation-properties cl-photonic/tests::lossy-input-loss-matches-fock-space))
+    ("a transmission matrix that amplifies is accepted"
+     ((:edit "photons" "(when (> largest (+ 1d0 tolerance))" "(when nil"))
+     (cl-photonic/tests::loss-dilation-known))
+    ("the eigenvalue method rotates the wrong way"
+     ((:edit "photons" "(/ (float-sign theta 1d0)" "(/ (- (float-sign theta 1d0))"))
+     (cl-photonic/tests::loss-dilation-properties))
+    ("the eigenvalue method's phase step skips the eigenvectors"
+     ((:edit "photons" "(setf (aref v k q) (* (aref v k q) (conjugate e)))" "(setf (aref v k q) (aref v k q))"))
+     (cl-photonic/tests::loss-dilation-properties))
+    ("the eigenvalue method's overflow guard comes too late"
+     ((:edit "photons" "(> (abs theta) 1d150)" "(> (abs theta) 1d300)"))
+     (cl-photonic/tests::loss-dilation-tiny-pivot))
+    ("a lossy probability counts only patterns with no photon lost"
+     ((:edit "photons" "(loop for environment in (patterns-with modes lost)" "(loop for environment in (list (make-list modes :initial-element 0))"))
+     (cl-photonic/tests::lossy-known cl-photonic/tests::lossy-output-loss-matches-thinning))
+    ("uniform loss swaps eta and 1 - eta"
+     ((:edit "photons" "(* (expt efficiency k) (expt (- 1 efficiency) (- n k))" "(* (expt (- 1 efficiency) k) (expt efficiency (- n k))"))
+     (cl-photonic/tests::uniform-loss-known cl-photonic/tests::uniform-loss-matches-dilation))
+    ("the uniform-loss shortcut ignores the Gram matrix"
+     ((:edit "photons" "(cond ((> k n) 0d0)
+          (gram" "(cond ((> k n) 0d0)
+          (nil"))
+     (cl-photonic/tests::uniform-loss-matches-dilation cl-photonic/tests::bunched-loss-interferes))
+    ("the uniform dilation loses photons with probability eta"
+     ((:edit "photons" "(lose (sqrt (- 1 efficiency)))" "(lose (sqrt efficiency))"))
+     (cl-photonic/tests::uniform-loss-matches-dilation))
+    ("the tests' Fock-space model forgets the factorials"
+     ((:edit "tests/photons" "(* (expt (abs c) 2) (reduce #'* (mapcar #'factorial key)))" "(expt (abs c) 2)"))
+     (cl-photonic/tests::partial-distinguishability-matches-fock-space))
+    ("the photons package exports a stray symbol"
+     ((export (intern "STRAY-PHOTON" '#:cl-photonic/photons) '#:cl-photonic/photons))
+     (cl-photonic/tests::every-photons-export-is-covered))
+    ("the photons layer imports a third permanents symbol"
+     ((import 'cl-photonic/permanents:permanent-methods '#:cl-photonic/photons))
+     (cl-photonic/tests::every-photons-export-is-covered))))
 
 (defun undo-package-breaks ()
   "Take back the package changes that reloading the source doesn't undo."
   (let ((top (find-package '#:cl-photonic)))
     (dolist (spec '(("STRAY-EXPORT" #:cl-photonic/conditions) ("LAYER-ONLY" #:cl-photonic/reports)
                     ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices) ("STRAY-MESH" #:cl-photonic/meshes)
-                    ("STRAY-PERMANENT" #:cl-photonic/permanents)))
+                    ("STRAY-PERMANENT" #:cl-photonic/permanents) ("STRAY-PHOTON" #:cl-photonic/photons)))
       (destructuring-bind (name package) spec
         (let ((s (find-symbol name package)))
           (when s
@@ -439,6 +567,8 @@ with OLD replaced by NEW."
             (unintern s package)))))
     (when (eq (find-symbol "IDENTITY-MATRIX" '#:cl-photonic/permanents) 'cl-photonic/matrices:identity-matrix)
       (unintern 'cl-photonic/matrices:identity-matrix '#:cl-photonic/permanents))
+    (when (eq (find-symbol "PERMANENT-METHODS" '#:cl-photonic/photons) 'cl-photonic/permanents:permanent-methods)
+      (unintern 'cl-photonic/permanents:permanent-methods '#:cl-photonic/photons))
     (unuse-package '#:cl-photonic/matrices '#:cl-photonic/meshes)
     (unuse-package '#:cl-photonic/reports '#:cl-photonic/hardware)
     (use-package '(#:cl-photonic/conditions #:cl-photonic/matrices #:cl-photonic/permanents
