@@ -18,6 +18,7 @@
 (defsuite conditions :parent all :documentation "The condition hierarchy: classes, slots, readers, reports and signalling.")
 (defsuite packages :parent all :documentation "The conditions package, the layer packages and the top-level package.")
 (defsuite matrices :parent all :documentation "The matrices layer (M2): the complex matrix core, Householder QR, unitarity checks and Haar-random unitaries.")
+(defsuite meshes :parent all :documentation "The meshes layer (M3): cell conventions, mesh structure and layouts, rebuilding unitaries, the Clements and Reck decompositions, permutations and hostile arguments.")
 
 ;;; Generators.
 

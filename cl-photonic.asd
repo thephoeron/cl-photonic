@@ -19,6 +19,7 @@
                 :components ((:file "package")
                              (:file "conditions")
                              (:file "matrices")
+                             (:file "meshes")
                              (:file "cl-photonic"))))
   :in-order-to ((asdf:test-op (asdf:test-op "cl-photonic/tests"))))
 
@@ -39,6 +40,7 @@
                (:file "conditions")
                (:file "packages")
                (:file "statistics")
-               (:file "matrices"))
+               (:file "matrices")
+               (:file "meshes"))
   :perform (asdf:test-op (op c)
              (uiop:symbol-call '#:cl-falsify '#:test-system "CL-PHOTONIC/TESTS:ALL")))
