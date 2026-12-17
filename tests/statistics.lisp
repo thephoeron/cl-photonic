@@ -20,15 +20,18 @@ there it is computed from the equivalent theta-function form 1 -
 (sqrt(2 pi)/X) sum_{k>=1} exp(-(2k-1)^2 pi^2 / (8 X^2))."
   (let ((x (coerce x 'double-float))
         (p (coerce pi 'double-float)))
-    (cond ((<= x 0.2d0) 1d0)          ; Q(0.2) = 1 - 2e-27
-          ((< x 1d0)
-           (- 1d0 (* (/ (sqrt (* 2 p)) x)
-                     (loop for k from 1 to 10
-                           sum (exp (- (/ (* (expt (- (* 2 k) 1) 2) p p)
-                                          (* 8 x x))))))))
-          (t
-           (* 2 (loop for k from 1 to 100
-                      sum (* (if (oddp k) 1 -1) (exp (* -2 k k x x)))))))))
+    ;; EXP of a large negative number underflows to an error on some
+    ;; implementations (CLISP, ABCL) instead of returning zero.
+    (flet ((safe-exp (a) (if (< a -700d0) 0d0 (exp a))))
+      (cond ((<= x 0.2d0) 1d0)        ; Q(0.2) = 1 - 2e-27
+            ((< x 1d0)
+             (- 1d0 (* (/ (sqrt (* 2 p)) x)
+                       (loop for k from 1 to 10
+                             sum (safe-exp (- (/ (* (expt (- (* 2 k) 1) 2) p p)
+                                            (* 8 x x))))))))
+            (t
+             (* 2 (loop for k from 1 to 100
+                        sum (* (if (oddp k) 1 -1) (safe-exp (* -2 k k x x))))))))))
 
 (defun ks-test (samples cdf)
   "The one-sample Kolmogorov-Smirnov test of SAMPLES, a list of reals,

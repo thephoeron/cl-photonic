@@ -133,11 +133,14 @@ with OLD replaced by NEW."
      (cl-photonic/tests::top-level-package))
     ;; M2, the matrices layer.
     ("COMPLEX-MATRIX-P accepts any two-dimensional array"
-     ((:edit "matrices" "(unless (typep (row-major-aref object i) '(complex double-float))" "(unless t"))
+     ((:edit "matrices" "(unless (complex-double-p (row-major-aref object i))" "(unless t"))
      (cl-photonic/tests::complex-matrix-type))
     ("entries lose their imaginary parts"
      ((:edit "matrices" "(coerce (imagpart value) 'double-float))" "0d0)"))
      (cl-photonic/tests::construction-known cl-photonic/tests::product-known))
+    ("a real entry gets the imaginary part -0.0"
+     ((:edit "matrices" "(complex (coerce value 'double-float) 0d0)" "(complex (coerce value 'double-float) -0d0)"))
+     (cl-photonic/tests::construction-known))
     ("MAKE-COMPLEX-MATRIX ignores its initial element"
      ((:edit "matrices" "(setf (row-major-aref m i) value)" "(setf (row-major-aref m i) (* 0 value))"))
      (cl-photonic/tests::construction-known))
@@ -222,7 +225,7 @@ with OLD replaced by NEW."
      ((:edit "matrices" "(phase (phase-of (aref r j j)))" "(phase (aref r j j))"))
      (cl-photonic/tests::random-unitary-properties))
     ("the test's Kolmogorov tail uses exp(-k^2 x^2)"
-     ((:edit "tests/statistics" "(exp (* -2 k k x x))" "(exp (* -1 k k x x))"))
+     ((:edit "tests/statistics" "(safe-exp (* -2 k k x x))" "(safe-exp (* -1 k k x x))"))
      (cl-photonic/tests::kolmogorov-tail-known))
     ;; Using the conjugate phases in the correction is not here: for N = 2 it
     ;; still gives exactly Haar unitaries (U.diag(conj(d)^2), with d_j the

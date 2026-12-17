@@ -34,15 +34,23 @@
   (unless (typep value '(integer 0))
     (argument-fail operator name value "a non-negative integer")))
 
+(defun complex-double-p (object)
+  "True when OBJECT is a complex number whose real and imaginary parts are
+both double-floats.  The parts are checked one by one: TYPEP with
+(COMPLEX DOUBLE-FLOAT) goes by UPGRADED-COMPLEX-PART-TYPE, which an
+implementation may make DOUBLE-FLOAT for single-float parts too."
+  (and (complexp object)
+       (typep (realpart object) 'double-float)
+       (typep (imagpart object) 'double-float)))
+
 (defun complex-matrix-p (object)
   "True when OBJECT is a complex matrix: a two-dimensional array whose
 elements are all complex double-floats."
   (and (arrayp object)
        (= (array-rank object) 2)
-       (or (equal (array-element-type object) '(complex double-float))
-           (dotimes (i (array-total-size object) t)
-             (unless (typep (row-major-aref object i) '(complex double-float))
-               (return nil))))))
+       (dotimes (i (array-total-size object) t)
+         (unless (complex-double-p (row-major-aref object i))
+           (return nil)))))
 
 (deftype complex-matrix ()
   "A two-dimensional array whose elements are all complex double-floats."
@@ -70,8 +78,10 @@ elements are all complex double-floats."
 Unlike COERCE, this returns a complex even when the imaginary part is zero."
   (unless (numberp value)
     (argument-fail operator name value "a number"))
-  (complex (coerce (realpart value) 'double-float)
-           (coerce (imagpart value) 'double-float)))
+  (if (realp value)
+      (complex (coerce value 'double-float) 0d0)  ; IMAGPART of -3.5 may be -0.0
+      (complex (coerce (realpart value) 'double-float)
+               (coerce (imagpart value) 'double-float))))
 
 ;;; ------------------------------------------------------------------
 ;;; F2.1  The complex matrix core

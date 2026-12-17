@@ -468,4 +468,7 @@ entries (name n p-value), where p-value is a double-float."
     (dolist (s named)
       (expect (or (fboundp s) (boundp s) (eq s 'complex-matrix))
               (format nil "~S is a function or a variable" s)))
-    (expect (subtypep 'complex-matrix 'array) "COMPLEX-MATRIX is a type of array")))
+    (multiple-value-bind (subtype-p certain) (subtypep 'complex-matrix 'array)
+      ;; SUBTYPEP may answer "don't know" (NIL, NIL) for a SATISFIES type,
+      ;; as ECL and Clasp do; it must never answer "no" (NIL, T).
+      (expect (or subtype-p (not certain)) "COMPLEX-MATRIX is a type of array"))))
