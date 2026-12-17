@@ -507,15 +507,44 @@ TOLERANCE that DISTRIBUTION lacks."
   (let ((*unitarity-tolerance* 0.5d0))
     (expect (unitaryp (loss-dilation (cm '(1.1d0))) :tolerance 0.5d0) "within a looser tolerance a slight gain passes")))
 
-(deftest loss-dilation-tiny-pivot (:suite photons :claim "LOSS-DILATION stays exact when T+ T has an off-diagonal entry around 1e-170 beside entries near 1: the eigenvalue method's rotation for a pivot far smaller than its diagonal gap does not overflow")
-  ;; T is the Cholesky factor of H = [[0.25, 1e-170, 0], [1e-170, 0.5, 0.1],
-  ;; [0, 0.1, 0.6]], so T+ T = H, whose first pivot gives theta ~ 1e169.
+(defmacro with-strict-float-traps (&body body)
+  "Run BODY with floating-point underflow and overflow signalled, as
+CLISP and ABCL signal underflow by default.  On SBCL, whose default
+leaves underflow quiet, the traps are set for BODY and restored after it;
+elsewhere BODY runs as the implementation has its traps."
+  #+sbcl `(let ((modes (sb-int:get-floating-point-modes)))
+            (unwind-protect
+                 (progn (sb-int:set-floating-point-modes
+                         :traps '(:underflow :overflow :invalid :divide-by-zero))
+                        ,@body)
+              (apply #'sb-int:set-floating-point-modes modes)))
+  #-sbcl `(progn ,@body))
+
+(deftest loss-dilation-tiny-pivot (:suite photons :claim "The eigenvalue method sets a pivot negligible beside its diagonal entries to zero rather than rotating it: for an off-diagonal entry of 1e-170 beside 0.25 and 0.5, in a matrix that still needs a rotation elsewhere, nothing overflows, and LOSS-DILATION stays exact when T+ T has an entry of 1e-152 beside entries near 1")
+  ;; Rotating the pivot 1e-170 of H = [[0.25, 1e-170, 0], [1e-170, 0.5,
+  ;; 0.1], [0, 0.1, 0.6]] would need theta ~ 1e169, whose square overflows;
+  ;; the entry 0.1 keeps the method from stopping before it reaches that
+  ;; pivot.  The internal HERMITIAN-FUNCTIONS is called directly, because
+  ;; LOSS-DILATION would first form T+ T, whose products of entries near
+  ;; 1e-170 leave the normal range and signal FLOATING-POINT-UNDERFLOW on
+  ;; CLISP and ABCL.
+  (let ((h (cm (list 0.25d0 1d-170 0) (list 1d-170 0.5d0 0.1d0) (list 0 0.1d0 0.6d0))))
+    (multiple-value-bind (roots smallest largest)
+        (with-strict-float-traps (cl-photonic/photons::hermitian-functions h #'sqrt))
+      (expect (< (frobenius-distance (matrix* (first roots) (first roots)) h) 1d-15)
+              (format nil "square root ~S" (first roots)))
+      (expect (and (= smallest 0.25d0) (< (abs (- largest (/ (+ 1.1d0 (sqrt 0.05d0)) 2))) 1d-15))
+              (format nil "eigenvalues ~S ~S" smallest largest))))
+  ;; T is the Cholesky factor of H = [[0.25, 1e-152, 0], [1e-152, 0.5, 0.1],
+  ;; [0, 0.1, 0.6]], so T+ T = H, with a pivot of 1e-152 that is negligible
+  ;; too.  At 1e-152, T+ T and the unitarity check stay within the normal
+  ;; range, so this runs on Lisps that trap underflow.
   (let* ((r11 (sqrt 0.5d0))
          (r12 (/ 0.1d0 r11))
-         (tr (cm (list 0.5d0 2d-170 0)
+         (tr (cm (list 0.5d0 2d-152 0)
                  (list 0 r11 r12)
                  (list 0 0 (sqrt (- 0.6d0 (* r12 r12))))))
-         (w (loss-dilation tr)))
+         (w (with-strict-float-traps (loss-dilation tr))))
     (expect (< (unitarity-deviation w) 1d-14) (format nil "deviation ~S" (unitarity-deviation w)))
     (expect (< (abs (- (aref w 3 0) (sqrt 0.75d0))) 1d-15) "sqrt(1 - 0.25) where the tiny entry barely matters")))
 

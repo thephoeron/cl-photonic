@@ -189,7 +189,7 @@ with OLD replaced by NEW."
      ((:edit "matrices" "(conjugate (aref matrix i j))" "(aref matrix i j)"))
      (cl-photonic/tests::adjoint-and-norms-known cl-photonic/tests::adjoint-properties))
     ("the Frobenius norm is squared"
-     ((:edit "matrices" "(sqrt (sum-of-squares matrix))" "(sum-of-squares matrix)"))
+     ((:edit "matrices" "(* scale (sqrt sum))" "(* scale scale sum)"))
      (cl-photonic/tests::adjoint-and-norms-known cl-photonic/tests::frobenius-properties))
     ("the Frobenius distance adds instead of subtracting"
      ((:edit "matrices" "(- (row-major-aref matrix i) (row-major-aref other i))"
@@ -525,8 +525,8 @@ with OLD replaced by NEW."
     ("the eigenvalue method's phase step skips the eigenvectors"
      ((:edit "photons" "(setf (aref v k q) (* (aref v k q) (conjugate e)))" "(setf (aref v k q) (aref v k q))"))
      (cl-photonic/tests::loss-dilation-properties))
-    ("the eigenvalue method's overflow guard comes too late"
-     ((:edit "photons" "(> (abs theta) 1d150)" "(> (abs theta) 1d300)"))
+    ("the eigenvalue method rotates a negligible pivot"
+     ((:edit "photons" "(* 1d-17 (+ (abs app) (abs aqq)))" "(* 1d-300 (+ (abs app) (abs aqq)))"))
      (cl-photonic/tests::loss-dilation-tiny-pivot))
     ("a lossy probability counts only patterns with no photon lost"
      ((:edit "photons" "(loop for environment in (patterns-with modes lost)" "(loop for environment in (list (make-list modes :initial-element 0))"))

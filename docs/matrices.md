@@ -115,7 +115,10 @@ The conjugate transpose *M*\*.
 ### `frobenius-norm` *matrix*, `frobenius-distance` *matrix other*
 
 ‖*M*‖ = (Σ |*m*ᵢⱼ|²)^½, and ‖*M* − *N*‖ for two matrices of the same
-dimensions (else `dimension-mismatch`). Both are double-floats.
+dimensions (else `dimension-mismatch`). Both are double-floats. The
+entries are divided by the largest of their parts before they are
+squared, so no square overflows or leaves the normal range: CLISP and
+ABCL signal `floating-point-underflow` when a product does.
 
 ```lisp
 (frobenius-norm (make-complex-matrix 2 2 :initial-contents '((3 0) (0 #C(0 4)))))

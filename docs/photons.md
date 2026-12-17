@@ -201,7 +201,16 @@ to rounding. Two separate eigensystems put errors of about 10⁻⁸ into
 *W* wherever a singular value is 0 or 1, and *W* then fails the
 unitarity check. The eigensystem is computed by the cyclic Jacobi method
 with complex rotations: each pivot is made real by a phase, then zeroed
-by a real rotation.
+by a real rotation. A pivot negligible beside its two diagonal entries,
+at most 10⁻¹⁷ of their sum, is set to zero instead, so that no rotation
+squares a huge angle or multiplies two tiny numbers.
+
+CLISP and ABCL signal `floating-point-underflow` when a product leaves
+the normal range of double-floats, where SBCL by default rounds it
+quietly. The layer keeps its own arithmetic in range for transmission
+matrices whose entries are 0 or at least about 10⁻¹⁵², but on those
+Lisps a matrix with smaller entries can still signal from the matrix
+products themselves.
 
 ### `loss-dilation` *transmission*
 
