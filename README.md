@@ -1,24 +1,100 @@
 # cl-photonic
 
-A planned Common Lisp framework for photonic quantum computing: simulation
-of programmable linear-optical processors, hardware models (QuiX Quantum's
+A Common Lisp framework for photonic quantum computing: simulation of
+programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: pitch only. No code yet.**
+**Status: skeleton (milestone M1 of [BUILD-PLAN.md](BUILD-PLAN.md)).** The
+system, its packages, its condition hierarchy, the test harness and CI are
+in place. The layers export nothing yet; they are built milestone by
+milestone.
 
 - [PITCH.md](PITCH.md): the approved pitch, with the design decisions,
   layering, limits and implementation plan.
 - [SURVEY.md](SURVEY.md): the novelty survey (metadata only) of prior art
   in Common Lisp and other languages.
 - [BUILD-PLAN.md](BUILD-PLAN.md): the implementation plan as milestones,
-  features and tasks.
+  features and tasks, and the design decisions D1–D4.
+- [docs/](docs/README.md): the API documentation, one page per layer.
+
+## Packages
+
+| Package | Layer | Milestone |
+|---------|-------|-----------|
+| `cl-photonic` | everything below, re-exported | — |
+| `cl-photonic.conditions` | the condition hierarchy | M1 |
+| `cl-photonic.matrices` | complex matrices, QR, Haar-random unitaries | M2 |
+| `cl-photonic.meshes` | Clements and Reck meshes | M3 |
+| `cl-photonic.permanents` | exact permanents | M4 |
+| `cl-photonic.photons` | Fock states, detection, loss, distinguishability | M5 |
+| `cl-photonic.sampling` | boson sampling | M6 |
+| `cl-photonic.hardware` | processor models and QuiX presets | M7 |
+| `cl-photonic.devices` | the device protocol and sample records | M8 |
+| `cl-photonic.reports` | plain-data results | M9 |
+
+Each layer uses only `common-lisp` and `cl-photonic.conditions`, so each is
+usable alone. cl-photonic is pure Common Lisp, with no foreign libraries,
+and does not depend on open-blackfire or protocol-phi.
+
+## Loading
+
+cl-photonic has no dependencies. With the repository where ASDF finds it
+(for example in `~/quicklisp/local-projects/`):
+
+```lisp
+(asdf:load-system "cl-photonic")
+```
+
+## Running the Tests
+
+The tests use [cl-falsify][], which is not in Quicklisp yet: clone it into
+`~/quicklisp/local-projects/` first, so the test system loads it from
+source. Then:
+
+```lisp
+(ql:quickload "cl-photonic/tests")
+(asdf:test-system "cl-photonic")
+```
+
+Each test states the prediction it could falsify and records its seed, so
+any failure can be replayed. Passing results mean the predictions survived
+the trials run: they are corroborated, not proven.
+
+Two tools in `tests/tools/` run on SBCL from the repository root:
+
+- `sbcl --non-interactive --no-userinit --load tests/tools/coverage.lisp`
+  measures coverage with sb-cover and writes an HTML report to `coverage/`.
+- `sbcl --non-interactive --no-userinit --load tests/tools/deliberate-breaks.lisp`
+  breaks the library on purpose, one way at a time, and checks that the
+  tests aimed at each break catch it.
+
+[cl-falsify]: https://github.com/thephoeron/cl-falsify
+
+## Platform Support
+
+CI runs the test suite on GitHub Actions for every push and pull request
+that changes Lisp code, a system definition or the CI itself, on Ubuntu
+24.04 (x86-64), with each Lisp installed from its most recent binary
+release. Only SBCL has to pass for a run to pass; every implementation's
+result is shown.
+
+| Implementation | Version | Result |
+|----------------|---------|--------|
+| SBCL | 2.6.11 (sbcl.org binary release) | not run yet |
+| Clozure CL | 1.14 (GitHub binary release) | not run yet |
+| ECL | Ubuntu 24.04 package | not run yet |
+| ABCL | 1.9.2 (abcl.org binary release) | not run yet |
+| Clasp | Clasp developers' nightly Ubuntu 24.04 package | not run yet |
+| CLISP | Ubuntu 24.04 package | not run yet |
+| CMUCL | 21f (common-lisp.net binary release) | not run yet |
 
 ## About this library
 
-The pitch and survey were written by Claude (Anthropic). "the Phoeron"
-Colin J.E. Lupton <thephoeron@protonmail.com> chose the idea, made the
-design decisions recorded in the pitch, and maintains the project.
+cl-photonic, its pitch, survey and build plan were written by Claude
+(Anthropic). "the Phoeron" Colin J.E. Lupton <thephoeron@protonmail.com>
+chose the idea, made the design decisions recorded in the pitch and the
+build plan, and maintains the project.
 
 ## License
 
