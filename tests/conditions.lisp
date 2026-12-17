@@ -64,9 +64,11 @@ non-integer as ~A would)."
                                                            :value -1 :expected "a positive integer")))
   (expect-equal "expected dimensions (4 4), but got (3 3)."
                 (report-of (make-condition 'dimension-mismatch :expected '(4 4) :actual '(3 3))))
-  (expect-equal "the matrix is not unitary: its deviation 0.5d0 exceeds the tolerance 1.0d-12."
-                (let ((*read-default-float-format* 'single-float))
-                  (report-of (make-condition 'not-unitary :deviation 0.5d0 :tolerance 1d-12))))
+  ;; How a double-float prints (0.5d0, 0.5D0, 1.d-12) differs between
+  ;; implementations, so the floats are printed here as the report prints them.
+  (expect-equal (with-plain-printing
+                  (format nil "the matrix is not unitary: its deviation ~S exceeds the tolerance ~S." 0.5d0 1d-12))
+                (report-of (make-condition 'not-unitary :deviation 0.5d0 :tolerance 1d-12)))
   (expect-equal "PERMANENT: 30 photons exceed the limit of 25 for exact computation."
                 (report-of (make-condition 'photon-limit-exceeded :operator 'permanent :photons 30 :limit 25)))
   (expect-equal "the device fixed interferometer does not support phase setting."
