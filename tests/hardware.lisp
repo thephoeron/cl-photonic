@@ -6,6 +6,9 @@
 
 (in-package #:cl-photonic/tests)
 
+;; PI is a long-float, which some Lisps keep wider than a double-float.
+(defparameter +pi+ (coerce pi (quote double-float)))
+
 ;;; Tests of the hardware layer (BUILD-PLAN.md, M7).  A perfect processor
 ;;; is checked against the meshes layer (M3), which shares no code with its
 ;;; transfer matrix: driven by MESH-DRIVES it must realise the mesh's
@@ -103,7 +106,7 @@ unit phase on each column (:TBS-THEN-PS) or row (:PS-THEN-TBS)."
 (defun two-mode-cell (convention psi phi)
   "The perfect cell of CONVENTION at internal phase PSI and phase PHI:
 D(PHI) e^(i PSI/2) R(theta), or e^(i PSI/2) R(theta) D(PHI), theta = (pi - PSI)/2."
-  (let* ((theta (/ (- pi psi) 2))
+  (let* ((theta (/ (- +pi+ psi) 2))
          (r (scaled (cm (list (cos theta) (- (sin theta))) (list (sin theta) (cos theta))) (cis (/ psi 2))))
          (d (cm (list (cis phi) 0) (list 0 1))))
     (if (eq convention :tbs-then-ps) (matrix* d r) (matrix* r d))))
@@ -240,7 +243,7 @@ D(PHI) e^(i PSI/2) R(theta), or e^(i PSI/2) R(theta) D(PHI), theta = (pi - PSI)/
          ;; shifter's 4 solve to heater phases 0 and 4 under this crosstalk;
          ;; 0 is below the 0.5 rad margin, so the beam splitter is asked for
          ;; 2 pi more.
-         (mesh (make-mesh 2 :cells (list (make-mesh-cell 0 (/ (- pi 2) 2) 4)) :phases '(0 0)))
+         (mesh (make-mesh 2 :cells (list (make-mesh-cell 0 (/ (- +pi+ 2) 2) 4)) :phases '(0 0)))
          (drives (mesh-drives p mesh)))
     (expect (every (lambda (d) (<= 0 d)) drives) "non-negative drives")
     ;; With the default phase responses each drive is its heater phase.
@@ -340,12 +343,12 @@ D(PHI) e^(i PSI/2) R(theta), or e^(i PSI/2) R(theta) D(PHI), theta = (pi - PSI)/
          (a (random-coupler-errors 5 1/10 :random-state (make-random-state state)))
          (b (random-coupler-errors 5 1/10 :random-state (make-random-state state))))
     (expect (every #'= a b) "reproducible")
-    (expect (every (lambda (e) (<= (abs e) (/ pi 4))) a) "within pi/4"))
+    (expect (every (lambda (e) (<= (abs e) (/ +pi+ 4))) a) "within pi/4"))
   ;; A uniform of 1 - 1e-15 makes the Box-Muller radius about 8.3, so a
   ;; spread of 1/5 asks for an error beyond pi/4.
   (let* ((values (list (- 1d0 1d-15) 0d0))
          (errors (random-coupler-errors 2 1/5 :uniform (lambda () (if values (pop values) 0.5d0)))))
-    (expect (< (abs (- (aref errors 0) (/ pi 4))) 1d-15) "clipped at pi/4")))
+    (expect (< (abs (- (aref errors 0) (/ +pi+ 4))) 1d-15) "clipped at pi/4")))
 
 ;;; ------------------------------------------------------------------
 ;;; F7.4  Characterisation
@@ -493,7 +496,7 @@ pooled until each bin expects 5 or more."
   ;; The target needs heater phases 2 pi - 0.3 and 2 pi - 0.2, so from
   ;; drives of 0.05 the nearest optimum is below 0.
   (let* ((p (make-processor 2))
-         (u (transfer-matrix p (list (- (* 2 pi) 0.3d0) (- (* 2 pi) 0.2d0))))
+         (u (transfer-matrix p (list (- (* 2 +pi+) 0.3d0) (- (* 2 +pi+) 0.2d0))))
          (drives (cl-photonic/hardware::refine p (make-array 2 :element-type 'double-float :initial-element 0.05d0)
                                                (cl-photonic/hardware::loss-scaled-target p u) 2)))
     (expect (every (lambda (d) (<= 0 d 1000)) drives) "drives near 0 stay within [0, 1000]"))
@@ -641,7 +644,7 @@ something else."
   (with-strict-float-traps
     (let* ((p (make-processor 3 :facet-loss 100 :propagation-loss 10 :path-lengths 100 :excess-loss 100
                                 :phase-responses (make-phase-response :gain 1000 :exponent 4)
-                                :coupler-errors (make-list 6 :initial-element (/ pi 4))))
+                                :coupler-errors (make-list 6 :initial-element (/ +pi+ 4))))
            (drives (make-list 6 :initial-element 1000)))
       (expect (complex-matrix-p (transfer-matrix p drives)) "transfer matrix")
       (expect (realp (insertion-loss p drives)) "insertion loss")
@@ -653,7 +656,7 @@ something else."
     ;; Through five modes of crossed couplers and 1300 dB, the corner
     ;; paths fall near 1e-129: below 1e-120, so dark.
     (let* ((p (make-processor 5 :facet-loss 100 :propagation-loss 10 :path-lengths 100 :excess-loss 100
-                                :coupler-errors (make-list 20 :initial-element (/ pi 4))))
+                                :coupler-errors (make-list 20 :initial-element (/ +pi+ 4))))
            (m (transfer-matrix p (make-list 20 :initial-element 1000))))
       (expect (and (zerop (aref m 0 4)) (zerop (aref m 4 0))) "paths below 1e-120 are dark")
       (expect (< 1d-115 (abs (aref m 0 3)) 1d-110) "a path near 1e-113 is kept"))

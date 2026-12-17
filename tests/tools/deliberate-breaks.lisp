@@ -646,7 +646,7 @@ with OLD replaced by NEW."
      ((:edit "hardware" "when (< (aref h k) +heater-margin+) collect k)" "when (< (aref h k) -1d0) collect k)"))
      (cl-photonic/tests::hardware-mesh-drives-with-wraps))
     ("the internal phase is 2 theta, not pi - 2 theta"
-     ((:edit "hardware" "(psi (- pi (* 2 (mesh-cell-theta cell))))" "(psi (* 2 (mesh-cell-theta cell)))"))
+     ((:edit "hardware" "(psi (- +pi+ (* 2 (mesh-cell-theta cell))))" "(psi (* 2 (mesh-cell-theta cell)))"))
      (cl-photonic/tests::hardware-mesh-drives-realise-mesh cl-photonic/tests::hardware-program-unitary-known))
     ("the beam splitters' common phase is not carried on"
      ((:edit "hardware" "(p (* y (cis (/ psi 2)))))" "(p y))"))

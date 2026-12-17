@@ -83,6 +83,10 @@ circular list."
       (argument-fail operator name value
                      (or expected (format nil "a real from ~A to ~A" low high)))))
 
+;; PI is a long-float, which some Lisps (Clasp, CLISP) keep wider than a
+;; double-float, and a long-float in any sum makes the whole sum one.
+(defparameter +pi+ (coerce pi (quote double-float)))
+
 (defconstant +negligible+ 1d-120
   "Parts of numbers below this size are set to zero before they are
 multiplied, so that no product reaches the subnormal range.")
@@ -265,7 +269,7 @@ Signals ARGUMENT-ERROR for anything else."
                               (argument-fail 'make-processor 'coupler-errors coupler-errors
                                              (format nil "NIL or a sequence of ~D angles" elements))
                               (real-vector 'make-processor 'coupler-errors coupler-errors elements
-                                           (- (/ pi 4)) (/ pi 4))))
+                                           (- (/ +pi+ 4)) (/ +pi+ 4))))
      :crosstalk (check-crosstalk crosstalk elements)
      :facet-loss (check-real 'make-processor 'facet-loss facet-loss 0 100)
      :propagation-loss (check-real 'make-processor 'propagation-loss propagation-loss 0 10)
@@ -330,8 +334,8 @@ Element 2k is cell k's tunable beam splitter (internal phase), element
 (defun tbs-entries (psi e1 e2)
   "The entries of the tunable beam splitter (-i) B(pi/4 + E2) diag(e^(i
 PSI), 1) B(pi/4 + E1) diag(1, -1)."
-  (multiple-value-bind (c1 s1) (coupler (+ (/ pi 4) e1))
-    (multiple-value-bind (c2 s2) (coupler (+ (/ pi 4) e2))
+  (multiple-value-bind (c1 s1) (coupler (+ (/ +pi+ 4) e1))
+    (multiple-value-bind (c2 s2) (coupler (+ (/ +pi+ 4) e2))
       (let* ((p (cis psi))
              ;; M = B2 diag(p, 1) B1, entry by entry.
              (m11 (+ (* c2 p c1) (* s2 s1)))
@@ -460,7 +464,7 @@ phase barely moves near drive 0.)")
 its PHASES modulo 2 pi, inverting the offsets and the crosstalk."
   (let* ((n (length phases))
          (x (processor-crosstalk processor))
-         (two-pi (* 2 pi))
+         (two-pi (* 2 +pi+))
          (want (make-array n :element-type 'double-float)))
     (dotimes (k n)
       (let ((offset (phase-response-offset (aref (processor-phase-responses processor) k))))
@@ -511,7 +515,7 @@ theta for each tunable beam splitter and phi for each phase shifter."
                    (loop for k below count collect k)))
       (let* ((cell (aref cells k))
              (m (mesh-cell-mode cell))
-             (psi (- pi (* 2 (mesh-cell-theta cell))))
+             (psi (- +pi+ (* 2 (mesh-cell-theta cell))))
              (x (aref delta m))
              (y (aref delta (1+ m)))
              (p (* y (cis (/ psi 2)))))
@@ -721,7 +725,7 @@ RANDOM-STATE with CL:RANDOM."
   (if (< k 10)
       (loop for i from 2 to k sum (log (coerce i 'double-float)) into s finally (return (+ 0d0 s)))
       (let ((x (coerce (1+ k) 'double-float)))
-        (+ (* (- x 0.5d0) (log x)) (- x) (* 0.5d0 (log (* 2 pi)))
+        (+ (* (- x 0.5d0) (log x)) (- x) (* 0.5d0 (log (* 2 +pi+)))
            (/ 1 (* 12 x)) (- (/ 1 (* 360 (expt x 3)))) (/ 1 (* 1260 (expt x 5)))))))
 
 (defun poisson (mean uniform)
@@ -761,7 +765,7 @@ two uniforms a count whatever the mean."
 (defun gaussian (uniform)
   "A standard normal deviate by the Box-Muller transform."
   (let ((u (- 1d0 (funcall uniform))) (v (funcall uniform)))
-    (* (sqrt (* -2d0 (log u))) (cos (* 2 pi v)))))
+    (* (sqrt (* -2d0 (log u))) (cos (* 2 +pi+ v)))))
 
 (defun check-noise (operator photons detector-noise)
   "Check PHOTONS (NIL or a real from 1e-6 to 1e9) and
@@ -1018,7 +1022,7 @@ numbers come from UNIFORM or RANDOM-STATE, as for CHARACTERISE."
   (check-modes 'random-coupler-errors modes)
   (let ((spread (check-real 'random-coupler-errors 'spread spread 0 1/5))
         (uniform (uniform-source 'random-coupler-errors random-state uniform))
-        (limit (/ pi 4)))
+        (limit (/ +pi+ 4)))
     (let ((errors (make-array (* modes (1- modes)) :element-type 'double-float)))
       (dotimes (k (length errors) errors)
         (setf (aref errors k) (max (- limit) (min limit (* spread (gaussian uniform)))))))))
