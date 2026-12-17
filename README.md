@@ -82,13 +82,13 @@ result is shown. Results as of the CI run of 2026-12-17:
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 16 tests, 463 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 16 tests, 463 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 16 tests, 463 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 16 tests, 463 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 16 tests, 463 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 16 tests, 463 trials |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 16 tests, 463 trials |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 35 tests, 1525 trials |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 35 tests, 1525 trials |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 35 tests, 1525 trials |
+| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 35 tests, 1525 trials |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 35 tests, 1525 trials |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 35 tests, 1525 trials |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 35 tests, 1525 trials |
 
 ## About this library
 
