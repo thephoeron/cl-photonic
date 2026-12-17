@@ -11,25 +11,31 @@ hierarchy three levels deep:
 
 Each milestone starts only after Colin approves it, as the pitch says. Pitch
 step 0 (the novelty survey) is done; see [SURVEY.md](SURVEY.md). Pitch step 9
-(the open-blackfire back end) changes open-blackfire, not this repository, so
-it is listed under "Outside this repository" and has no milestone here.
+(the open-blackfire back end) changes open-blackfire, not this repository (D4
+below), so it is listed under "Outside this repository" and has no milestone
+here.
 
 Every feature's tests use cl-falsify and follow the same evidence standard as
 Colin's other public libraries: every exported symbol tested, branch coverage
 measured on SBCL with sb-cover, and each test shown able to fail.
 
-## Open decisions
+## Decisions
 
-These are Colin's to make. None of them is decided by this plan.
+Colin decided these on 2026-12-17.
 
-- **D1, the name** (before M1): `cl-photonic` is a working name. The pitch's
-  alternatives are `cl-linear-optics`, `interferometry` and `cl-boson`.
-- **D2, linear algebra** (before M2): pure Common Lisp, or magicl with its
-  foreign libraries. The pitch leans to pure Common Lisp for v0.1.
-- **D3, raw sample records** (before M8): whether the device protocol returns
-  raw sample records as well as probability tables, as the pitch suggests.
+- **D1, the name** (before M1): the library keeps the name `cl-photonic`. The
+  pitch's alternatives were `cl-linear-optics`, `interferometry` and
+  `cl-boson`.
+- **D2, linear algebra** (before M2): pure Common Lisp, with no magicl or
+  other foreign libraries in v0.1. Matrices are plain two-dimensional arrays
+  of complex double-floats at the API, so magicl can be added later if it is
+  ever needed.
+- **D3, raw sample records** (before M8): raw sample records are the device
+  protocol's main output, and probability tables are computed from them.
+  Each record keeps the full occupation of every mode, not a qubit reading.
 - **D4, where the open-blackfire adapter lives** (before the open-blackfire
-  work): the pitch suggests the open-blackfire side.
+  work): on the open-blackfire side, as a photonic back end. cl-photonic
+  does not depend on open-blackfire or protocol-phi.
 
 ## M1. Skeleton
 
@@ -191,7 +197,10 @@ These are Colin's to make. None of them is decided by this plan.
 
 ### F8.3 Sample records
 
-- Return raw sample records, if Colin decides so under D3.
+- Return raw sample records as the protocol's main output (D3), each with the
+  detection pattern per mode, the detector model, the device and its phase
+  setting, a calibration reference, a timestamp and a simulated-or-live
+  flag, and compute probability tables from them.
 
 ## M9. Experiments and reports
 
@@ -226,6 +235,6 @@ These are Colin's to make. None of them is decided by this plan.
 
 - **open-blackfire back end** (pitch step 9): maps protocol-phi's qubits onto
   modes through Colin's hyperlattice formalism. It would be planned with
-  Colin separately, in open-blackfire, once D4 is decided.
+  Colin separately, in open-blackfire, as D4 decides.
 - **Live QuiX device**: waits for QuiX's documentation of Alquor 2.0's Python
   interface, which isn't public as far as the survey found.
