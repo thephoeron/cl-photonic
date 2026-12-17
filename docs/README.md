@@ -8,7 +8,7 @@ each is usable alone.
 | Page | Package | Milestone | Status |
 |------|---------|-----------|--------|
 | [Conditions](conditions.md) | `cl-photonic/conditions` | M1 | documented |
-| [Matrices](matrices.md) | `cl-photonic/matrices` | M2 | stub |
+| [Matrices](matrices.md) | `cl-photonic/matrices` | M2 | documented |
 | [Meshes](meshes.md) | `cl-photonic/meshes` | M3 | stub |
 | [Permanents](permanents.md) | `cl-photonic/permanents` | M4 | stub |
 | [Photons](photons.md) | `cl-photonic/photons` | M5 | stub |

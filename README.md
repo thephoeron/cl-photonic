@@ -5,10 +5,11 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: skeleton (milestone M1 of [BUILD-PLAN.md](BUILD-PLAN.md)).** The
-system, its packages, its condition hierarchy, the test harness and CI are
-in place. The layers export nothing yet; they are built milestone by
-milestone.
+**Status: milestone M2 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.2.**
+The system, its packages, its condition hierarchy, the test harness and CI
+are in place (M1), and so is the matrices layer (M2): complex matrices,
+Householder QR, unitarity checks and Haar-random unitaries. The other
+layers export nothing yet; they are built milestone by milestone.
 
 - [PITCH.md](PITCH.md): the approved pitch, with the design decisions,
   layering, limits and implementation plan.
