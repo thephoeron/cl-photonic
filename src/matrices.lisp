@@ -92,14 +92,28 @@ implementation offers (COMPLEX DOUBLE-FLOAT) arrays."
   (make-array (list rows columns) :element-type '(complex double-float)
                                   :initial-element #C(0d0 0d0)))
 
+(defun proper-sequence-p (object)
+  "True when OBJECT is a vector or a proper list: one that ends in NIL,
+not a dotted or circular list, which LENGTH, MAP and EVERY may reject
+with an error of their own."
+  (or (vectorp object)
+      (loop for fast = object then (cddr fast)
+            for slow = object then (cdr slow)
+            for first = t then nil
+            do (cond ((null fast) (return t))
+                     ((atom fast) (return nil))
+                     ((null (cdr fast)) (return t))
+                     ((atom (cdr fast)) (return nil))
+                     ((and (not first) (eq fast slow)) (return nil))))))
+
 (defun contents-dimensions (operator contents columns)
   "The dimensions of CONTENTS, a two-dimensional array or a sequence of
 sequences of equal length, as a list (rows columns).  An empty sequence
 has no rows to show its columns, so it counts as COLUMNS wide."
   (cond ((and (arrayp contents) (= (array-rank contents) 2))
          (array-dimensions contents))
-        ((and (typep contents 'sequence)
-              (every (lambda (row) (typep row 'sequence)) contents))
+        ((and (proper-sequence-p contents)
+              (every #'proper-sequence-p contents))
          (let ((lengths (map 'list #'length contents)))
            (unless (every (lambda (n) (= n (first lengths))) lengths)
              (argument-fail operator 'initial-contents contents
@@ -168,7 +182,7 @@ basis vector of mode (ELT PERMUTATION J): P[p(j), j] = 1, and every other
 entry is 0.  So a photon entering mode J leaves mode p(j), and the matrix
 of p then q, (PERMUTATION-MATRIX r) with r(j) = q(p(j)), is the product
 (MATRIX* (PERMUTATION-MATRIX q) (PERMUTATION-MATRIX p))."
-  (let* ((n (if (typep permutation 'sequence)
+  (let* ((n (if (proper-sequence-p permutation)
                 (length permutation)
                 (argument-fail 'permutation-matrix 'permutation permutation
                                "a sequence of the integers 0 to N-1, each once")))

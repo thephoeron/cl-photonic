@@ -33,11 +33,12 @@ NAME.lisp of the system."
 
 (defun restore ()
   "Load the real source again, over whatever a break changed.  The
-DEFVAR of *UNITARITY-TOLERANCE* sets it only when it is unbound, so it is
-made unbound first."
+DEFVARs of *UNITARITY-TOLERANCE* and *CELL-CONVENTION* set them only when
+they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/matrices:*unitarity-tolerance*)
+  (makunbound 'cl-photonic/meshes:*cell-convention*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "matrices" "cl-photonic" "tests/statistics"))
+    (dolist (name '("package" "conditions" "matrices" "meshes" "cl-photonic" "tests/statistics"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -243,15 +244,113 @@ with OLD replaced by NEW."
     ("a uniform outside [0, 1) is accepted"
      ((:edit "matrices" "(unless (and (realp u) (<= 0 u) (< u 1))" "(unless (realp u)"))
      (cl-photonic/tests::random-unitary-known))
+    ("dotted lists pass the matrices layer's sequence check"
+     ((:edit "matrices" "((atom (cdr fast)) (return nil))" "((atom (cdr fast)) (return t))"))
+     (cl-photonic/tests::construction-errors cl-photonic/tests::identity-and-permutation-known))
     ("the matrices package exports a stray symbol"
      ((export (intern "STRAY-MATRIX" '#:cl-photonic/matrices) '#:cl-photonic/matrices))
-     (cl-photonic/tests::every-matrices-export-is-covered))))
+     (cl-photonic/tests::every-matrices-export-is-covered))
+    ;; M3: the meshes layer.
+    ("the default cell convention is PS-then-TBS"
+     ((setf cl-photonic/meshes:*cell-convention* :ps-then-tbs))
+     (cl-photonic/tests::cell-matrix-known cl-photonic/tests::decomposition-convention-default))
+    ("CELL-CONVENTIONS hands out its own list"
+     ((:edit "meshes" "(copy-list +cell-conventions+)" "+cell-conventions+"))
+     (cl-photonic/tests::cell-matrix-known))
+    ("the TBS-then-PS cell's lower-left entry has the wrong sign"
+     ((:edit "meshes" "(:tbs-then-ps (values (* e c) (* e (- s)) (complex s 0d0) (complex c 0d0)))"
+             "(:tbs-then-ps (values (* e c) (* e (- s)) (complex (- s) 0d0) (complex c 0d0)))"))
+     (cl-photonic/tests::cell-matrix-known cl-photonic/tests::cell-matrix-properties))
+    ("the PS-then-TBS cell puts its phase on the output, as TBS-then-PS does"
+     ((:edit "meshes" "(:ps-then-tbs (values (* e c) (complex (- s) 0d0) (* e s) (complex c 0d0)))"
+             "(:ps-then-tbs (values (* e c) (* e (- s)) (complex s 0d0) (complex c 0d0)))"))
+     (cl-photonic/tests::cell-matrix-known cl-photonic/tests::cell-matrix-properties))
+    ("the bar state's cosine is 0"
+     ((:edit "meshes" "(let ((c (if (zerop theta) 1d0 (cos theta)))" "(let ((c (if (zerop theta) 0d0 (cos theta)))"))
+     (cl-photonic/tests::cell-matrix-known cl-photonic/tests::permutation-known))
+    ("CELL-MATRIX doesn't check theta"
+     ((:edit "meshes" "(let ((theta (check-angle 'cell-matrix 'theta theta))" "(let ((theta theta)"))
+     (cl-photonic/tests::hostile-arguments))
+    ("MAKE-MESH accepts a cell on the last mode"
+     ((:edit "meshes" "(< (1+ (mesh-cell-mode cell)) modes)" "(<= (mesh-cell-mode cell) modes)"))
+     (cl-photonic/tests::mesh-structure-known))
+    ("MAKE-MESH doesn't check a layout's positions"
+     ((:edit "meshes" "(when (and layout (not (equal" "(when (and nil layout (not (equal"))
+     (cl-photonic/tests::mesh-structure-known))
+    ("dotted lists pass the meshes layer's sequence check"
+     ((:edit "meshes" "((atom (cdr fast)) (return nil))" "((atom (cdr fast)) (return t))"))
+     (cl-photonic/tests::hostile-arguments))
+    ("CHECK-ANGLE lets an overflowing bignum through to COERCE"
+     ((:edit "meshes" "(handler-case (coerce value 'double-float) (error () nil))" "(coerce value 'double-float)"))
+     (cl-photonic/tests::hostile-arguments))
+    ("every cell goes one layer after the last cell on its lower mode only"
+     ((:edit "meshes" "(let ((layer (1+ (max (gethash m last -1) (gethash (1+ m) last -1)))))"
+             "(let ((layer (1+ (gethash m last -1))))"))
+     (cl-photonic/tests::mesh-layers-known cl-photonic/tests::layout-modes-known))
+    ("LAYOUT-MODES gives the nulling order, not the column order"
+     ((:edit "meshes" "(in-layer-order modes modes)))" "modes))"))
+     (cl-photonic/tests::layout-modes-known cl-photonic/tests::layout-properties))
+    ("the Clements order nulls the even diagonals by columns too"
+     ((:edit "meshes" "collect (list :left (- (+ n j) i 1) (1- j))" "collect (list :right (- (+ n j) i 1) (1- j))"))
+     (cl-photonic/tests::layout-modes-known cl-photonic/tests::decomposition-properties))
+    ("the Reck order nulls each row from the right"
+     ((:edit "meshes" "append (loop for c from 0 below r collect (list :right r c))"
+             "append (loop for c from (1- r) downto 0 collect (list :right r c))"))
+     (cl-photonic/tests::decomposition-properties))
+    ("MESH-UNITARY applies the cells from output to input"
+     ((:edit "meshes" "(loop for cell across (mesh-cells mesh)" "(loop for cell across (reverse (mesh-cells mesh))"))
+     (cl-photonic/tests::mesh-unitary-known cl-photonic/tests::decomposition-properties))
+    ("MESH-UNITARY applies the phases twice for TBS-then-PS and never for PS-then-TBS"
+     ((:edit "meshes" "(when (eq convention :ps-then-tbs) (apply-phases))" "(when (eq convention :tbs-then-ps) (apply-phases))"))
+     (cl-photonic/tests::mesh-unitary-known))
+    ("the column rotation doesn't conjugate x"
+     ((:edit "meshes" "(g12 (/ (conjugate x) n))" "(g12 (/ x n))"))
+     (cl-photonic/tests::decomposition-properties))
+    ("the row rotation's g21 has the wrong sign"
+     ((:edit "meshes" "(g21 (/ (- y) n))" "(g21 (/ y n))"))
+     (cl-photonic/tests::decomposition-properties))
+    ("PS-then-TBS factoring takes theta as atan(c, s)"
+     ((:edit "meshes" "(values (atan s c) (phase-angle (/ w11 a)) a b)" "(values (atan c s) (phase-angle (/ w11 a)) a b)"))
+     (cl-photonic/tests::decomposition-properties))
+    ("TBS-then-PS factoring takes both input phases from w21"
+     ((:edit "meshes" "(t (let ((a (unit-phase w21)) (b (unit-phase w22)))" "(t (let ((a (unit-phase w21)) (b (unit-phase w21)))"))
+     (cl-photonic/tests::decomposition-properties))
+    ("a PS-then-TBS cross cell swaps its output phases"
+     ((:edit "meshes" "((zerop c) (values +half-pi+ 0d0 (unit-phase (- w12)) (unit-phase w21)))"
+             "((zerop c) (values +half-pi+ 0d0 (unit-phase w21) (unit-phase (- w12))))"))
+     (cl-photonic/tests::permutation-known cl-photonic/tests::permutation-properties))
+    ("PS-then-TBS carries its phases from the output, as TBS-then-PS does"
+     ((:edit "meshes" "(progn (mapc #'absorb factors) (setf cells (nreverse cells)))" "(mapc #'absorb (reverse factors))"))
+     (cl-photonic/tests::decomposition-properties))
+    ("phases are left negative"
+     ((:edit "meshes" "(when (minusp a) (incf a +2pi+))" ""))
+     (cl-photonic/tests::decomposition-properties))
+    ("the decomposition's cells aren't put in layer order"
+     ((:edit "meshes" "(let ((ordered (in-layer-order cells (mapcar #'mesh-cell-mode cells))))" "(let ((ordered cells))"))
+     (cl-photonic/tests::decomposition-properties))
+    ("the decompositions ignore their tolerance"
+     ((:edit "meshes" "(ensure-unitary unitary :tolerance tolerance :operator operator)" "(ensure-unitary unitary :operator operator)"))
+     (cl-photonic/tests::decomposition-errors))
+    ("the decompositions accept a negative tolerance"
+     ((:edit "meshes" "(unless (and (realp tolerance) (>= tolerance 0))" "(unless (realp tolerance)"))
+     (cl-photonic/tests::decomposition-errors))
+    ("PROGRAM-PERMUTATION programs the inverse permutation"
+     ((:edit "meshes" "(handler-case (permutation-matrix permutation)" "(handler-case (cl-photonic/matrices:adjoint (permutation-matrix permutation))"))
+     (cl-photonic/tests::permutation-known cl-photonic/tests::permutation-properties))
+    ("PROGRAM-PERMUTATION lets PERMUTATION-MATRIX's error through as it is"
+     ((:edit "meshes" "(argument-error ()
+                    (argument-fail 'program-permutation" "(type-error ()
+                    (argument-fail 'program-permutation"))
+     (cl-photonic/tests::permutation-known))
+    ("the meshes package exports a stray symbol"
+     ((export (intern "STRAY-MESH" '#:cl-photonic/meshes) '#:cl-photonic/meshes))
+     (cl-photonic/tests::every-meshes-export-is-covered))))
 
 (defun undo-package-breaks ()
   "Take back the package changes that reloading the source doesn't undo."
   (let ((top (find-package '#:cl-photonic)))
     (dolist (spec '(("STRAY-EXPORT" #:cl-photonic/conditions) ("LAYER-ONLY" #:cl-photonic/reports)
-                    ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices)))
+                    ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices) ("STRAY-MESH" #:cl-photonic/meshes)))
       (destructuring-bind (name package) spec
         (let ((s (find-symbol name package)))
           (when s

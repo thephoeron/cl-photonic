@@ -7,9 +7,11 @@
 ;;;; The packages of cl-photonic: one for the conditions every layer
 ;;;; signals, one per layer, and the top-level package CL-PHOTONIC, which
 ;;;; exports every symbol the others export (see src/cl-photonic.lisp).
-;;;; Each layer is usable alone, so each one uses only CL and the
-;;;; conditions package.  Layers gain their exports milestone by milestone,
-;;;; as BUILD-PLAN.md lays out.
+;;;; Each layer package uses only CL and the conditions package.  A layer
+;;;; that builds on another imports just the symbols it needs with
+;;;; :IMPORT-FROM (meshes from matrices), so that no layer inherits all of
+;;;; another's exports, and a layer exports only its own symbols.  Layers
+;;;; gain their exports milestone by milestone, as BUILD-PLAN.md lays out.
 ;;;;
 ;;;; Each package gets its docstring from SETF DOCUMENTATION after its
 ;;;; DEFPACKAGE rather than from DEFPACKAGE's :DOCUMENTATION option, because
@@ -75,7 +77,37 @@ of complex double-floats (BUILD-PLAN.md, M2).")
 
 (defpackage #:cl-photonic/meshes
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:copy-matrix
+                #:identity-matrix
+                #:permutation-matrix
+                #:ensure-unitary
+                #:*unitarity-tolerance*)
+  (:export #:*cell-convention*
+           #:cell-conventions
+           #:cell-matrix
+           #:mesh-cell
+           #:make-mesh-cell
+           #:mesh-cell-p
+           #:mesh-cell-mode
+           #:mesh-cell-theta
+           #:mesh-cell-phi
+           #:mesh
+           #:make-mesh
+           #:mesh-p
+           #:mesh-modes
+           #:mesh-cells
+           #:mesh-phases
+           #:mesh-layout
+           #:mesh-convention
+           #:layout-modes
+           #:mesh-layers
+           #:mesh-unitary
+           #:clements-decomposition
+           #:reck-decomposition
+           #:program-permutation))
 (setf (documentation (find-package '#:cl-photonic/meshes) t)
       "Meshes of tunable beam splitters and phase shifters: cell
 conventions, Clements and Reck decompositions in both directions, and

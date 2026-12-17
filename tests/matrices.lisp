@@ -132,6 +132,8 @@ to its packages, so they are compared by name."
   (expect-argument-error (initial-contents) (make-complex-matrix 2 2 :initial-contents 5))
   (expect-argument-error (initial-contents) (make-complex-matrix 1 2 :initial-contents '(1 2)))
   (expect-argument-error (initial-contents) (make-complex-matrix 1 2 :initial-contents '((1 "two"))))
+  (expect-argument-error (initial-contents) (make-complex-matrix 1 2 :initial-contents '((1 . 2))))
+  (expect-argument-error (initial-contents) (make-complex-matrix 1 2 :initial-contents '((1 2) . 3)))
   (expect-equal '(make-complex-matrix (2 2) (2 3))
                 (handler-case (make-complex-matrix 2 2 :initial-contents '((1 2 3) (4 5 6)))
                   (dimension-mismatch (c) (list (photonic-condition-operator c)
@@ -166,7 +168,8 @@ to its packages, so they are compared by name."
   (expect (same-entries-p (identity-matrix 4) (permutation-matrix '(0 1 2 3))))
   (expect-equal '(0 0) (array-dimensions (permutation-matrix '())))
   (expect-argument-error (n identity-matrix) (identity-matrix -1))
-  (dolist (bad '((0 0) (0 2) (1 2) (0 1.0) (0 "1") (-1 0) 5 #2A((0 1))))
+  (dolist (bad (list '(0 0) '(0 2) '(1 2) '(0 1.0) '(0 "1") '(-1 0) 5 #2A((0 1)) '(0 . 1) '(1 0 . 2)
+                   (let ((loop (list 0 1))) (setf (cdr (last loop)) loop) loop)))
     (expect-argument-error (permutation permutation-matrix) (permutation-matrix bad))))
 
 (deftest product-known (:suite matrices :claim "MATRIX* multiplies left to right, copies a single matrix and checks dimensions")

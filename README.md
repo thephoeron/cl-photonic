@@ -5,11 +5,14 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: milestone M2 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.2.**
+**Status: milestone M3 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.3.**
 The system, its packages, its condition hierarchy, the test harness and CI
-are in place (M1), and so is the matrices layer (M2): complex matrices,
-Householder QR, unitarity checks and Haar-random unitaries. The other
-layers export nothing yet; they are built milestone by milestone.
+are in place (M1), and so are the matrices layer (M2): complex matrices,
+Householder QR, unitarity checks and Haar-random unitaries; and the meshes
+layer (M3): TBS and PS cells in two conventions, the Clements and Reck
+decompositions, rebuilding a unitary from a mesh, and permutation
+programming. The other layers export nothing yet; they are built
+milestone by milestone.
 
 - [PITCH.md](PITCH.md): the approved pitch, with the design decisions,
   layering, limits and implementation plan.
@@ -34,9 +37,12 @@ layers export nothing yet; they are built milestone by milestone.
 | `cl-photonic/devices` | the device protocol and sample records | M8 |
 | `cl-photonic/reports` | plain-data results | M9 |
 
-Each layer uses only `common-lisp` and `cl-photonic/conditions`, so each is
-usable alone. cl-photonic is pure Common Lisp, with no foreign libraries,
-and does not depend on open-blackfire or protocol-phi.
+Each layer uses only `common-lisp` and `cl-photonic/conditions`. A layer
+that builds on another imports just the symbols it needs from it (the
+meshes layer imports seven from the matrices layer), so each layer is
+usable alone or with the layers it builds on. cl-photonic is pure Common
+Lisp, with no foreign libraries, and does not depend on open-blackfire or
+protocol-phi.
 
 ## Loading
 
@@ -82,13 +88,13 @@ result is shown. Results as of the CI run of 2026-12-17:
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 35 tests, 1525 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 35 tests, 1525 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 35 tests, 1525 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 35 tests, 1525 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 35 tests, 1525 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 35 tests, 1525 trials |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 35 tests, 1525 trials |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 51 tests, 2286 trials |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 51 tests, 2286 trials |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 51 tests, 2286 trials |
+| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 51 tests, 2286 trials |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 51 tests, 2286 trials |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 51 tests, 2286 trials |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 51 tests, 2286 trials |
 
 ## About this library
 
