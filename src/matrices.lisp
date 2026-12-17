@@ -235,20 +235,36 @@ product so far."
       (dotimes (j columns)
         (setf (aref result j i) (conjugate (aref matrix i j)))))))
 
-(defun sum-of-squares (matrix &optional other)
-  "The sum of |m_ij|^2 over MATRIX, or over MATRIX - OTHER when OTHER is given."
-  (let ((sum 0d0))
-    (dotimes (i (array-total-size matrix) sum)
-      (let ((e (if other
-                   (- (row-major-aref matrix i) (row-major-aref other i))
-                   (row-major-aref matrix i))))
-        (incf sum (+ (* (realpart e) (realpart e)) (* (imagpart e) (imagpart e))))))))
+(defun scaled-norm (matrix &optional other)
+  "The square root of the sum of |m_ij|^2 over MATRIX, or over MATRIX -
+OTHER when OTHER is given, as a double-float.  The parts are divided by
+the largest of them before they are squared, and a part below 1e-150 of
+the largest, whose square cannot change the sum, is left out, so no square
+overflows or underflows: CLISP and ABCL signal FLOATING-POINT-UNDERFLOW
+when a product leaves the normal range."
+  (flet ((entry (i)
+           (if other
+               (- (row-major-aref matrix i) (row-major-aref other i))
+               (row-major-aref matrix i))))
+    (let ((scale 0d0)
+          (sum 0d0))
+      (dotimes (i (array-total-size matrix))
+        (let ((e (entry i)))
+          (setf scale (max scale (abs (realpart e)) (abs (imagpart e))))))
+      (if (zerop scale)
+          0d0
+          (dotimes (i (array-total-size matrix) (* scale (sqrt sum)))
+            (let ((e (entry i)))
+              (dolist (part (list (realpart e) (imagpart e)))
+                (let ((ratio (/ (abs part) scale)))
+                  (when (> ratio 1d-150)
+                    (incf sum (* ratio ratio)))))))))))
 
 (defun frobenius-norm (matrix)
   "The Frobenius norm of the complex matrix MATRIX: the square root of the
 sum of the squared moduli of its entries, as a double-float."
   (check-matrix 'frobenius-norm 'matrix matrix)
-  (sqrt (sum-of-squares matrix)))
+  (scaled-norm matrix))
 
 (defun frobenius-distance (a b)
   "The Frobenius norm of A - B, for complex matrices A and B of the same
@@ -258,7 +274,7 @@ dimensions, as a double-float.  Signals DIMENSION-MISMATCH otherwise."
   (unless (equal (array-dimensions a) (array-dimensions b))
     (error 'dimension-mismatch :operator 'frobenius-distance
                                :expected (array-dimensions a) :actual (array-dimensions b)))
-  (sqrt (sum-of-squares a b)))
+  (scaled-norm a b))
 
 ;;; ------------------------------------------------------------------
 ;;; F2.2  Householder QR and unitarity checks

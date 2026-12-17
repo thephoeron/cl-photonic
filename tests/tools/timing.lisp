@@ -7,7 +7,8 @@
 ;;;; The timing table of docs/permanents.md (BUILD-PLAN.md, F4.2): the
 ;;;; wall-clock time of one permanent of a Haar-random unitary, by Glynn's
 ;;;; and Ryser's formulas, for 10 to 28 photons (every even count to 18,
-;;;; then every count).  From the repository root:
+;;;; then every count), and the timing table of docs/photons.md (below).
+;;;; From the repository root:
 ;;;;   sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp
 ;;;; It prints the table in Markdown.  Each time is the fastest of three
 ;;;; batches below 20 photons and of one from 20 on, a batch running the
@@ -45,4 +46,23 @@ counts the time per call, since the clock may tick in milliseconds."
            (format t "| ~D | ~,5F | ~,5F |~%" n
                    (seconds (lambda () (permanent u :method :glynn)) runs)
                    (seconds (lambda () (permanent u :method :ryser)) runs))
+           (finish-output)))
+
+;;; The timing table of docs/photons.md (BUILD-PLAN.md, F5.3): the
+;;; wall-clock time of one OUTPUT-PROBABILITY of N partially
+;;; distinguishable photons, one in each of the first N modes of a
+;;; Haar-random 2N-mode unitary, to one in each of the first N, with every
+;;; pairwise overlap 1/2, so that no term of the sum over the N!
+;;; permutations vanishes.  For 2 to 9 photons, one batch each (10 photons
+;;; take minutes).
+
+(format t "~2&*DISTINGUISHABILITY-LIMIT* ~D~2%" *distinguishability-limit*)
+(format t "| Photons | Partially distinguishable (s) |~%|---------|-------------------------------|~%")
+(loop for n from 2 to 9
+      do (let* ((u (random-unitary (* 2 n) :random-state (sb-ext:seed-random-state n)))
+                (pattern (append (make-list n :initial-element 1) (make-list n :initial-element 0)))
+                (gram (uniform-gram-matrix n 1/2))
+                (*distinguishability-limit* 20))
+           (format t "| ~D | ~,5F |~%" n
+                   (seconds (lambda () (output-probability u pattern pattern :gram gram)) 1))
            (finish-output)))

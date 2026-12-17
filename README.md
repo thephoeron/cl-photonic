@@ -5,7 +5,7 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: milestone M4 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.4.**
+**Status: milestone M5 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.5.**
 The system, its packages, its condition hierarchy, the test harness and CI
 are in place (M1), and so are the matrices layer (M2): complex matrices,
 Householder QR, unitarity checks and Haar-random unitaries; and the meshes
@@ -13,7 +13,11 @@ layer (M3): TBS and PS cells in two conventions, the Clements and Reck
 decompositions, rebuilding a unitary from a mesh, and permutation
 programming; and the permanents layer (M4): exact permanents by Ryser's and
 Glynn's formulas in Gray-code order, and a photon limit past which the
-library refuses an exact permanent. The other layers export nothing yet;
+library refuses an exact permanent; and the photons layer (M5): Fock
+states, output probabilities by permanents, number-resolving and threshold
+detection, exact loss by unitary dilation and a uniform-loss shortcut,
+partial distinguishability through a Gram matrix, and ancilla modes with
+heralding and postselection. The other layers export nothing yet;
 they are built milestone by milestone.
 
 - [PITCH.md](PITCH.md): the approved pitch, with the design decisions,
@@ -41,8 +45,9 @@ they are built milestone by milestone.
 
 Each layer uses only `common-lisp` and `cl-photonic/conditions`. A layer
 that builds on another imports just the symbols it needs from it (the
-meshes layer imports seven from the matrices layer, and the permanents
-layer imports one), so each layer is usable alone or with the layers it
+meshes layer imports seven from the matrices layer, the permanents layer
+imports one, and the photons layer imports seven from the matrices layer
+and two from the permanents layer), so each layer is usable alone or with the layers it
 builds on. cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 
@@ -78,8 +83,10 @@ Three tools in `tests/tools/` run on SBCL from the repository root:
   breaks the library on purpose, one way at a time, and checks that the
   tests aimed at each break catch it.
 - `sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp`
-  times one permanent by each formula for 10 to 28 photons and prints a
-  Markdown table (see [docs/permanents.md](docs/permanents.md)).
+  times one permanent by each formula for 10 to 28 photons, and one
+  probability of partially distinguishable photons for 2 to 9 photons, and
+  prints Markdown tables (see [docs/permanents.md](docs/permanents.md) and
+  [docs/photons.md](docs/photons.md)).
 
 [cl-falsify]: https://github.com/thephoeron/cl-falsify
 
@@ -93,13 +100,13 @@ result is shown. Results as of the CI run of 2026-12-17:
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 61 tests, 2892 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 61 tests, 2892 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 61 tests, 2892 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 61 tests, 2892 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 61 tests, 2892 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 61 tests, 2892 trials |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 61 tests, 2892 trials |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 90 tests, 4858 trials |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 90 tests, 4858 trials |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 90 tests, 4858 trials |
+| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 90 tests, 4858 trials |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 90 tests, 4858 trials |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 90 tests, 4858 trials |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 90 tests, 4858 trials |
 
 ## About this library
 
