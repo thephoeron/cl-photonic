@@ -9,7 +9,9 @@ imports one, the photons layer imports seven from the matrices layer
 and two from the permanents layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
 photons layer, and the hardware layer imports three from the matrices
-layer and eleven from the meshes layer), so each layer is usable alone or with the layers it
+layer and eleven from the meshes layer, and the devices layer imports two
+from the meshes layer, five from the photons layer, two from the sampling
+layer and ten from the hardware layer), so each layer is usable alone or with the layers it
 builds on.
 
 | Page | Package | Milestone | Status |
@@ -21,7 +23,7 @@ builds on.
 | [Photons](photons.md) | `cl-photonic/photons` | M5 | documented |
 | [Sampling](sampling.md) | `cl-photonic/sampling` | M6 | documented |
 | [Hardware](hardware.md) | `cl-photonic/hardware` | M7 | documented |
-| [Devices](devices.md) | `cl-photonic/devices` | M8 | stub |
+| [Devices](devices.md) | `cl-photonic/devices` | M8 | documented |
 | [Reports](reports.md) | `cl-photonic/reports` | M9 | stub |
 
 The milestones are those of [BUILD-PLAN.md](../BUILD-PLAN.md).

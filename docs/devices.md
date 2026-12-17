@@ -1,14 +1,373 @@
 # Devices
 
-Package: `cl-photonic/devices`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M8.
+Package: `cl-photonic/devices`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
+milestone M8 (features F8.1 to F8.3).
 
-**Status: stub.** This layer exports nothing yet. Its API is documented
-here as it is built.
+The layer defines the device protocol, the generic functions every vendor
+architecture implements: a device's modes, detector model and phase
+setting, programming it to a unitary or a mesh, injecting an input,
+detecting, characterising it and, where it can, its exact output
+distribution. It implements the protocol for a simulated device on a
+processor of the [hardware layer](hardware.md), with the detector model
+set by the user, and returns raw sample records as the protocol's main
+output (decision D3): every record keeps the full occupation of every mode
+as the detectors report it, and probability tables are computed from the
+records. It is pure Common Lisp. It uses `common-lisp` and
+`cl-photonic/conditions`, and imports two symbols from
+[`cl-photonic/meshes`](meshes.md) (`mesh-p`, `mesh-unitary`), five from
+[`cl-photonic/photons`](photons.md) (`fock-state-p`, `detection-types`,
+`detect-pattern`, `detect-distribution`, `lossy-output-distribution`), two
+from [`cl-photonic/sampling`](sampling.md) (`lossy-boson-samples`,
+`sample-distribution`) and ten from [`cl-photonic/hardware`](hardware.md)
+(`processor-p`, `processor-name`, `processor-modes`,
+`processor-element-count`, `transfer-matrix`, `mesh-drives`,
+`programming-distance`, `program-unitary`, `characterise`,
+`quix-20-mode-processor`).
 
-The layer will define the device protocol as generic functions that every
-vendor architecture implements, a simulated QuiX device on the M7 hardware
-model, and raw sample records as the protocol's main output (decision D3).
-A device asked for an operation it lacks signals `unsupported-operation`
-(see [conditions](conditions.md)).
+No live device is implemented: a live device needs a vendor's control
+software, which is outside this library. The protocol is written so that
+one can be added as a subclass of `device` without changing the layer.
+
+Every example below was run against the library on SBCL 2.6.11; printed
+results are as SBCL prints them. The examples use the hardware page's
+3-mode processor with loss and the 3-mode discrete Fourier transform, and
+a device whose clock always reads the same time:
+
+```lisp
+(defparameter *p*
+  (make-processor 3 :facet-loss 1 :propagation-loss 1/10 :path-lengths 2 :excess-loss 3/10))
+
+(defparameter *u*
+  (let ((w (cis (/ (* 2 pi) 3))) (s (sqrt (/ 1d0 3))))
+    (make-complex-matrix 3 3 :initial-contents
+      (loop for a below 3 collect (loop for b below 3 collect (* s (expt w (* a b))))))))
+
+(defparameter *device* (make-simulated-device *p* :clock (constantly 3975000000)))
+```
+
+## The protocol (F8.1)
+
+Every operation is a generic function whose first argument is the device.
+Each has a method for the class `device` that signals
+`unsupported-operation` (see [conditions](conditions.md)), so a vendor's
+subclass that leaves an operation out says so by name rather than with a
+missing-method error, and a method for anything else that signals
+`argument-error`:
+
+```lisp
+(defclass my-chip (device) ())
+
+(device-modes (make-instance 'my-chip :name "My chip"))
+;; signals UNSUPPORTED-OPERATION:
+;; DEVICE-MODES: the device My chip does not support DEVICE-MODES.
+```
+
+An argument error, dimension mismatch, non-unitary matrix, photon limit or
+method substitution from a lower layer inside an operation is signalled
+again as that operation's, with the same details:
+
+```lisp
+(detect *device* -1)
+;; signals ARGUMENT-ERROR:
+;; DETECT: the argument COUNT should be a non-negative integer below 17592186044416, but it is -1.
+```
+
+### class `device`
+
+A photonic device, the class every vendor architecture's devices
+specialise. Its one slot is its name, a string, given by `:name`.
+
+### `device-name` *device*
+
+The device's name.
+
+```lisp
+(device-name *device*)
+"Simulated device"
+```
+
+### `device-modes` *device*
+
+The number of modes.
+
+```lisp
+(device-modes *device*)
+3
+```
+
+### `device-detection` *device*
+
+The detector model: `:number-resolving` or `:threshold`, as in the
+[photons layer](photons.md).
+
+```lisp
+(device-detection *device*)
+:NUMBER-RESOLVING
+```
+
+### `device-simulated-p` *device*
+
+True for a simulated device, false for a live one.
+
+```lisp
+(device-simulated-p *device*)
+T
+```
+
+### `device-phases` *device*
+
+The phase setting: a fresh vector of the device's drives, one per element
+(the hardware layer's drives for a simulated device).
+
+### `set-phases` *device* *drives*
+
+Sets the phase setting to *drives* and returns it as a fresh vector of
+double-floats.
+
+### `device-calibration` *device*
+
+The calibration reference in effect, a fresh property list. A simulated
+device starts with the model itself, and each `characterise-device`
+replaces it.
+
+```lisp
+(device-calibration *device*)
+(:ID 0 :METHOD :MODEL :PROCESSOR "")
+```
+
+### `program-device` *device* *target* `&key` *iterations*
+
+Sets the phases to realise *target*, a mesh of the
+[meshes layer](meshes.md) or a unitary, and returns the drives and the
+device's distance from the target. A simulated device programs a mesh
+with the hardware layer's `mesh-drives` and a unitary with
+`program-unitary` (*iterations* steps, 20 by default); the distance is
+`programming-distance`, to the mesh's unitary for a mesh.
+
+```lisp
+(program-device *device* (clements-decomposition *u*))
+#(1.5707963267948961d0 6.636865628050824d0 1.2309594173407747d0
+  4.4505895925855405d0 1.5707963267948968d0 5.235987755982988d0)
+3.3622657836741263d-16
+
+(device-phases *device*)
+#(1.5707963267948961d0 6.636865628050824d0 1.2309594173407747d0
+  4.4505895925855405d0 1.5707963267948968d0 5.235987755982988d0)
+```
+
+### `inject` *device* *input* `&key` *gram*
+
+Sets the light the device takes: the Fock state *input*, with the photons'
+internal states given by the Gram matrix *gram* as in the photons layer
+(indistinguishable photons when it is `nil`). Returns *input*. A simulated
+device checks *input* and *gram* as the sampling layer does.
+
+```lisp
+(inject *device* '(1 1 0))
+(1 1 0)
+```
+
+### `detect` *device* *count* `&key` *random-state* *uniform*
+
+*count* runs of the device with its injected input, as a fresh list of
+sample records. A simulated device draws the patterns with the sampling
+layer's `lossy-boson-samples` from its transfer matrix, loss included, and
+passes each through its detector model; *random-state* and *uniform* are
+as for the sampling layer. Every record of one call carries the same
+timestamp, read once from the device's clock.
+
+```lisp
+(defparameter *records* (detect *device* 1000 :random-state (sb-ext:seed-random-state 2)))
+
+(first *records*)
+#S(SAMPLE-RECORD
+   :PATTERN (2 0 0)
+   :DETECTION :NUMBER-RESOLVING
+   :DEVICE "Simulated device"
+   :PHASES #(1.5707963267948961d0 6.636865628050824d0 1.2309594173407747d0
+             4.4505895925855405d0 1.5707963267948968d0 5.235987755982988d0)
+   :CALIBRATION (:ID 0 :METHOD :MODEL :PROCESSOR "")
+   :TIMESTAMP 3975000000
+   :INPUT (1 1 0)
+   :SIMULATED-P T)
+```
+
+### `exact-distribution` *device*
+
+The exact distribution of what the detectors report for the injected
+input, for a device that can compute it: an alist (pattern . probability)
+as the photons layer gives it. A simulated device gives the photons
+layer's `lossy-output-distribution` of its transfer matrix through
+`detect-distribution` for its detector model.
+
+```lisp
+(exact-distribution *device*)
+(((0 0 0) . 0.19154511563613968d0) ((1 0 0) . 0.16407570611567412d0)
+ ((0 1 0) . 0.16407570611567404d0) ((0 0 1) . 0.164075706115674d0)
+ ((2 0 0) . 0.07027283689263064d0) ((1 1 0) . 0.03513641844631533d0)
+ ((1 0 1) . 0.03513641844631531d0) ((0 2 0) . 0.07027283689263066d0)
+ ((0 1 1) . 0.03513641844631537d0) ((0 0 2) . 0.07027283689263064d0))
+```
+
+### `characterise-device` *device* `&key` *photons* *detector-noise* *random-state* *uniform*
+
+Characterises the device and returns its estimated |T| and the calibration
+reference it now records. A simulated device uses the hardware layer's
+`characterise` at its phase setting, with the same keywords, and records
+`(:id n :method :characterised :timestamp t :photons p :detector-noise d)`,
+*n* counting its characterisations from 1. Records drawn afterwards carry
+the new reference.
+
+```lisp
+(characterise-device *device* :photons 1000 :random-state (sb-ext:seed-random-state 3))
+#2A((#C(0.408656334834051d0 0.0d0) #C(0.4207136793592526d0 0.0d0)
+     #C(0.42544094772365293d0 0.0d0))
+    (#C(0.43703546766824314d0 0.0d0) #C(0.408656334834051d0 0.0d0)
+     #C(0.39496835316262996d0 0.0d0))
+    (#C(0.4472135954999579d0 0.0d0) #C(0.4230839160261236d0 0.0d0)
+     #C(0.433589667773576d0 0.0d0)))
+(:ID 1 :METHOD :CHARACTERISED :TIMESTAMP 3975000000 :PHOTONS 1000
+ :DETECTOR-NOISE 0)
+
+(sample-record-calibration (first (detect *device* 1 :random-state (sb-ext:seed-random-state 4))))
+(:ID 1 :METHOD :CHARACTERISED :TIMESTAMP 3975000000 :PHOTONS 1000
+ :DETECTOR-NOISE 0)
+```
+
+## The simulated device (F8.2)
+
+### class `simulated-device`
+
+A device simulated on a processor of the hardware layer. Its processor is
+`simulated-device-processor`.
+
+### `make-simulated-device` *processor* `&key` *name* *detection* *phases* *clock*
+
+A simulated device on *processor*, with detectors of the type *detection*
+(`:number-resolving`, the default, or `:threshold`), named *name* (by
+default "Simulated " and the processor's name, or "Simulated device" for a
+processor without one), with its phases at *phases* (one drive per
+element, all 0 by default). *clock*, a function of no arguments returning
+a universal time (`get-universal-time` by default), stamps its records
+and calibrations.
+
+A threshold device reports only a click or no click in each mode, so a
+bunched occupation is lost from its records:
+
+```lisp
+(defparameter *clicks* (make-simulated-device *p* :detection :threshold :phases (device-phases *device*)))
+
+(inject *clicks* '(2 0 0))
+(2 0 0)
+
+(exact-distribution *clicks*)
+(((0 0 0) . 0.19154511563613963d0) ((1 0 0) . 0.19921212456198928d0)
+ ((0 1 0) . 0.1992121245619894d0) ((0 0 1) . 0.19921212456198953d0)
+ ((1 1 0) . 0.07027283689263064d0) ((1 0 1) . 0.07027283689263063d0)
+ ((0 1 1) . 0.07027283689263072d0))
+```
+
+### `make-quix-device` `&key` *detection* *clock*
+
+A simulated device on the hardware layer's `quix-20-mode-processor`,
+named "Simulated QuiX 20-mode processor". The preset models the chip
+alone, without detectors, so the detector model is the user's choice.
+
+```lisp
+(defparameter *quix* (make-quix-device))
+
+(device-modes *quix*)
+20
+
+(nth-value 1 (program-device *quix* (embed-unitary *u* '(0 1 2) 20)))
+8.665765577708824d-16
+```
+
+## Sample records (F8.3)
+
+### structure `sample-record`
+
+One run of a device, with the readers `sample-record-pattern` (what the
+detectors reported in each mode), `sample-record-detection` (the detector
+model), `sample-record-device` (the device's name), `sample-record-phases`
+(its phase setting, a vector of drives), `sample-record-calibration` (the
+calibration reference in effect), `sample-record-timestamp` (a universal
+time), `sample-record-input` (the Fock state injected) and
+`sample-record-simulated-p`; `sample-record-p` tests for one. Each record
+has its own copies, so changing the device afterwards changes no record.
+
+### `make-sample-record` `&key` *pattern* *detection* *device* *phases* *calibration* *timestamp* *input* *simulated-p*
+
+A sample record, for a live device's implementation to return from
+`detect`. *pattern* is a list of non-negative integers (each 0 or 1 for
+threshold detection), *phases* a sequence of reals (kept as a vector of
+double-floats), *calibration* a property list, *timestamp* a universal
+time and *input* a Fock state of as many modes as *pattern*.
+
+```lisp
+(make-sample-record :pattern '(1 0 1) :device "My chip" :phases '(0 1/2) :timestamp 3975000000
+                    :input '(1 1 0) :simulated-p nil)
+#S(SAMPLE-RECORD
+   :PATTERN (1 0 1)
+   :DETECTION :NUMBER-RESOLVING
+   :DEVICE "My chip"
+   :PHASES #(0.0d0 0.5d0)
+   :CALIBRATION NIL
+   :TIMESTAMP 3975000000
+   :INPUT (1 1 0)
+   :SIMULATED-P NIL)
+```
+
+### `records-distribution` *records*
+
+The probability table of *records*, a non-empty list of sample records of
+one detector model and as many modes: each pattern reported, with the
+fraction of the records that report it, as the sampling layer's
+`sample-distribution` gives it.
+
+```lisp
+(records-distribution *records*)
+(((0 0 0) . 0.194d0) ((1 0 0) . 0.156d0) ((0 1 0) . 0.171d0)
+ ((0 0 1) . 0.163d0) ((2 0 0) . 0.077d0) ((1 1 0) . 0.034d0) ((1 0 1) . 0.03d0)
+ ((0 2 0) . 0.07d0) ((0 1 1) . 0.034d0) ((0 0 2) . 0.071d0))
+```
+
+## Limits and underflow
+
+A simulated device's limits are those of the layers it uses: the photon
+limits of the photons and sampling layers, and the hardware layer's
+bounds on its figures. With underflow trapped (CLISP and ABCL trap it
+where SBCL flushes to zero), a device on the darkest processor the
+hardware layer allows still programs, detects, characterises and gives
+its exact distribution: the photons layer sets parts of a loss dilation
+below 1e-120 to zero, and parts of an amplitude below 1e-150 before
+squaring it (both added in M8, when this layer's tests found the
+underflows). For partly distinguishable photons through such a
+processor, the photons layer can still underflow on those Lisps, because
+it does not flush the products inside a Gram-weighted permanent.
+
+## How the layer is tested
+
+The cl-falsify suite `devices` has 15 tests: a lossless device programmed
+to a Haar-random unitary's mesh against the photons layer's distribution
+of that unitary, with both detector models; a lossy device with coupler
+errors, crosstalk and partial distinguishability against the photons
+layer's lossy distribution; `detect` against the sampling layer's samples
+from the same deviates; Pearson's test of 3000 records against the exact
+distribution for five inputs; records, threshold records and
+`make-sample-record`; programming, characterisation and the QuiX device;
+every operation on a device that implements none of the protocol; errors
+of the lower layers signalled again under the device's operator; hostile
+arguments; strict float traps; and a check that every export is tested.
+Under sb-cover every branch of `src/devices.lisp` is taken, and each of
+the deliberate breaks of the layer in `tests/tools/deliberate-breaks.lisp`
+is caught.
+
+## Sources
+
+The layer adds no physics of its own: its simulated device is the
+hardware layer's model sampled by the sampling layer, so its sources are
+those of [hardware](hardware.md), [sampling](sampling.md) and
+[photons](photons.md).
 
 See also: [the documentation index](README.md).

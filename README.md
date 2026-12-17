@@ -5,7 +5,7 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: milestone M7 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.7.**
+**Status: milestone M8 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.8.**
 The system, its packages, its condition hierarchy, the test harness and CI
 are in place (M1), and so are the matrices layer (M2): complex matrices,
 Householder QR, unitarity checks and Haar-random unitaries; and the meshes
@@ -25,8 +25,12 @@ processor models with phase responses, thermal crosstalk, coupler errors
 and loss, programming a processor to a unitary by its mesh and by
 Levenberg-Marquardt refinement, characterisation with shot and detector
 noise, and presets for QuiX Quantum's published 20-mode processor and
-announced Alquor. The other layers export nothing yet;
-they are built milestone by milestone.
+announced Alquor; and the device layer (M8): a protocol of generic
+functions every vendor architecture's devices implement, a simulated device
+on any processor of the hardware layer (with a QuiX 20-mode preset), and
+sample records that keep each run's pattern, detector model, phases,
+calibration, timestamp and input. The reports layer exports nothing yet;
+it is built in milestone M9.
 
 - [PITCH.md](PITCH.md): the approved pitch, with the design decisions,
   layering, limits and implementation plan.
@@ -58,7 +62,9 @@ imports one, the photons layer imports seven from the matrices layer
 and two from the permanents layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
 photons layer, and the hardware layer imports three from the matrices
-layer and eleven from the meshes layer), so each layer is usable alone or with the layers it
+layer and eleven from the meshes layer, and the devices layer imports two
+from the meshes layer, five from the photons layer, two from the sampling
+layer and ten from the hardware layer), so each layer is usable alone or with the layers it
 builds on. cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 
@@ -112,13 +118,13 @@ result is shown. Results as of the CI run of 2026-12-17:
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 105 tests, 5081 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 105 tests, 5081 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 105 tests, 5081 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 105 tests, 5081 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 105 tests, 5081 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 105 tests, 5081 trials |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 105 tests, 5081 trials |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 145 tests, 6611 trials |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 145 tests, 6611 trials |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 145 tests, 6611 trials |
+| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 145 tests, 6611 trials |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 145 tests, 6611 trials |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 145 tests, 6611 trials |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 145 tests, 6611 trials |
 
 ## About this library
 

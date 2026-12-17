@@ -253,7 +253,58 @@ programming under imperfections and simulated characterisation
 
 (defpackage #:cl-photonic/devices
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:import-from #:cl-photonic/meshes
+                #:mesh-p
+                #:mesh-unitary)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:detection-types
+                #:detect-pattern
+                #:detect-distribution
+                #:lossy-output-distribution)
+  (:import-from #:cl-photonic/sampling
+                #:lossy-boson-samples
+                #:sample-distribution)
+  (:import-from #:cl-photonic/hardware
+                #:processor-p
+                #:processor-name
+                #:processor-modes
+                #:processor-element-count
+                #:transfer-matrix
+                #:mesh-drives
+                #:programming-distance
+                #:program-unitary
+                #:characterise
+                #:quix-20-mode-processor)
+  (:export #:device
+           #:device-name
+           #:device-modes
+           #:device-detection
+           #:device-simulated-p
+           #:device-phases
+           #:device-calibration
+           #:set-phases
+           #:program-device
+           #:inject
+           #:detect
+           #:characterise-device
+           #:exact-distribution
+           #:simulated-device
+           #:simulated-device-processor
+           #:make-simulated-device
+           #:make-quix-device
+           #:sample-record
+           #:make-sample-record
+           #:sample-record-p
+           #:sample-record-pattern
+           #:sample-record-detection
+           #:sample-record-device
+           #:sample-record-phases
+           #:sample-record-calibration
+           #:sample-record-timestamp
+           #:sample-record-input
+           #:sample-record-simulated-p
+           #:records-distribution))
 (setf (documentation (find-package '#:cl-photonic/devices) t)
       "The device protocol, as generic functions every vendor
 architecture implements, its simulated QuiX device, and raw sample records

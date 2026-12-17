@@ -384,11 +384,14 @@ orthogonal."
 
 (defun probability (unitary input output gram)
   "The probability of OUTPUT from INPUT through UNITARY, with the photons
-indistinguishable when GRAM is NIL; zero when the photon counts differ."
+indistinguishable when GRAM is NIL; zero when the photon counts differ.
+A part of the amplitude below 1e-150 counts as zero, so that its square
+never reaches the subnormal range."
   (cond ((/= (reduce #'+ input) (reduce #'+ output)) 0d0)
         (gram (partially-distinguishable-probability unitary input output gram))
-        (t (let ((a (amplitude unitary input output)))
-             (+ (expt (realpart a) 2) (expt (imagpart a) 2))))))
+        (t (flet ((square (x) (if (< (abs x) 1d-150) 0d0 (* x x))))
+             (let ((a (amplitude unitary input output)))
+               (+ (square (realpart a)) (square (imagpart a))))))))
 
 (defun check-input (operator unitary input &optional (name 'input))
   "Check the Fock state INPUT against the square matrix UNITARY and the
@@ -718,6 +721,13 @@ square roots come from one eigensystem of T+ T, as the header explains."
                     (aref w i (+ j n)) (aref top i j)
                     (aref w (+ i n) j) (aref bottom i j)
                     (aref w (+ i n) (+ j n)) (- (conjugate (aref transmission j i))))))
+          ;; Parts below 1e-120 are set to zero, so that checking W's
+          ;; unitarity multiplies no two of them into the subnormal range.
+          (dotimes (i (* 2 n))
+            (dotimes (j (* 2 n))
+              (let ((z (aref w i j)))
+                (flet ((flush (x) (if (< (abs x) 1d-120) (float-sign x 0d0) x)))
+                  (setf (aref w i j) (complex (flush (realpart z)) (flush (imagpart z))))))))
           (ensure-unitary w :operator operator))))))
 
 (defun loss-dilation (transmission)

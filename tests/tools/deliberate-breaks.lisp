@@ -41,9 +41,9 @@ only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/permanents:*photon-limit*)
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "sampling" "hardware"
+    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "sampling" "hardware" "devices"
                     "cl-photonic" "tests/statistics" "tests/permanents" "tests/photons" "tests/sampling"
-                    "tests/hardware"))
+                    "tests/hardware" "tests/devices"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -721,7 +721,98 @@ with OLD replaced by NEW."
      (cl-photonic/tests::every-hardware-export-is-covered))
     ("the hardware layer imports a fourth matrices symbol"
      ((import 'cl-photonic/matrices:identity-matrix '#:cl-photonic/hardware))
-     (cl-photonic/tests::every-hardware-export-is-covered))))
+     (cl-photonic/tests::every-hardware-export-is-covered))
+    ("a device error is signalled as the lower layer's"
+     ((:edit "devices" "(argument-fail ,op (argument-error-name c) (argument-error-value c)" "(argument-fail (photonic-condition-operator c) (argument-error-name c) (argument-error-value c)"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator))
+    ("a dimension mismatch below is not signalled again"
+     ((:edit "devices" "(error 'dimension-mismatch :operator ,op" "(error 'dimension-mismatch :operator (photonic-condition-operator c)"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator))
+    ("a substitution below is muffled"
+     ((:edit "devices" "(warn 'method-substituted :operator ,op" "(progn 'method-substituted :operator ,op"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator))
+    ("the photon limit is reported with the wrong limit"
+     ((:edit "devices" ":limit (photon-limit-exceeded-limit c)" ":limit (photon-limit-exceeded-photons c)"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator))
+    ("a non-device gets UNSUPPORTED-OPERATION"
+     ((:edit "devices" "(argument-fail operator 'device device \"a device\"))" "(unsupported operator device))"))
+     (cl-photonic/tests::devices-unsupported-operations cl-photonic/tests::devices-hostile-arguments))
+    ("the default name ignores the processor's"
+     ((:edit "devices" "(if (string= name \"\") \"device\" name)" "\"device\""))
+     (cl-photonic/tests::devices-records-known))
+    ("phases are shared, not copied"
+     ((:edit "devices" "(defmethod device-phases ((device simulated-device))
+  (copy-seq (%phases device)))" "(defmethod device-phases ((device simulated-device))
+  (%phases device))"))
+     (cl-photonic/tests::devices-records-known))
+    ("records share the device's phase vector"
+     ((:edit "devices" ":phases (copy-seq phases)" ":phases phases"))
+     (cl-photonic/tests::devices-records-known))
+    ("a mesh is programmed transposed"
+     ((:edit "devices" "(let ((drives (mesh-drives processor target)))" "(let ((drives (reverse (mesh-drives processor target))))"))
+     (cl-photonic/tests::devices-programmed-mesh-matches-photons))
+    ("PROGRAM-DEVICE ignores ITERATIONS"
+     ((:edit "devices" "(program-unitary processor target :iterations iterations)" "(program-unitary processor target)"))
+     (cl-photonic/tests::devices-program-unitary-known))
+    ("INJECT forgets the Gram matrix"
+     ((:edit "devices" "(setf (%input device) (copy-list input) (%gram device) gram)" "(setf (%input device) (copy-list input) (%gram device) nil)"))
+     (cl-photonic/tests::devices-lossy-matches-photons cl-photonic/tests::devices-samples-fit-exact-distribution))
+    ("INJECT accepts a state of the wrong size"
+     ((:edit "devices" "(= (length input) modes))" "(<= (length input) modes))"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator cl-photonic/tests::devices-hostile-arguments))
+    ("threshold detection is ignored"
+     ((:edit "devices" ":pattern (detect-pattern pattern detection)" ":pattern pattern"))
+     (cl-photonic/tests::devices-threshold-records cl-photonic/tests::devices-samples-fit-exact-distribution))
+    ("DETECT ignores the Gram matrix"
+     ((:edit "devices" "input count :gram (%gram device)" "input count :gram nil"))
+     (cl-photonic/tests::devices-samples-fit-exact-distribution cl-photonic/tests::devices-detect-matches-sampling))
+    ("every record has its own timestamp"
+     ((:edit "devices" ":timestamp time
+                                     :input" ":timestamp (timestamp 'detect device)
+                                     :input"))
+     (cl-photonic/tests::devices-records-known))
+    ("a clock returning a negative time is accepted"
+     ((:edit "devices" "(unless (typep time '(integer 0))" "(unless (integerp time)"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator))
+    ("characterisations are not counted"
+     ((:edit "devices" "(list :id (incf (%calibrations device)) :method :characterised" "(list :id 1 :method :characterised"))
+     (cl-photonic/tests::devices-characterise-known))
+    ("the exact distribution ignores the detectors"
+     ((:edit "devices" "(detect-distribution (lossy-output-distribution (device-matrix device) input :gram (%gram device))
+                           (%detection device))" "(detect-distribution (lossy-output-distribution (device-matrix device) input :gram (%gram device))
+                           :number-resolving)"))
+     (cl-photonic/tests::devices-samples-fit-exact-distribution))
+    ("a threshold record may count two photons"
+     ((:edit "devices" "(notevery (lambda (n) (<= n 1)) pattern)" "(notevery (lambda (n) (<= n 2)) pattern)"))
+     (cl-photonic/tests::devices-make-sample-record-known))
+    ("a record keeps the caller's pattern list"
+     ((:edit "devices" "(%make-sample-record :pattern (copy-list pattern)" "(%make-sample-record :pattern pattern"))
+     (cl-photonic/tests::devices-make-sample-record-known))
+    ("SIMULATED-P keeps any true value"
+     ((:edit "devices" ":simulated-p (and simulated-p t)" ":simulated-p simulated-p"))
+     (cl-photonic/tests::devices-make-sample-record-known))
+    ("RECORDS-DISTRIBUTION mixes detector models"
+     ((:edit "devices" "(and (eq (sample-record-detection r) (sample-record-detection first))" "(and t"))
+     (cl-photonic/tests::devices-make-sample-record-known cl-photonic/tests::devices-hostile-arguments))
+    ("the QuiX device has threshold detectors"
+     ((:edit "devices" "(defun make-quix-device (&key (detection :number-resolving)" "(defun make-quix-device (&key (detection :threshold)"))
+     (cl-photonic/tests::devices-quix-device-known))
+    ("a device's calibration starts empty"
+     ((:edit "devices" "(setf (%calibration device) (list :id 0 :method :model :processor (processor-name processor)))" "(setf (%calibration device) nil)"))
+     (cl-photonic/tests::devices-records-known))
+    ("the devices package exports a stray symbol"
+     ((export (intern "STRAY-DEVICE" '#:cl-photonic/devices) '#:cl-photonic/devices))
+     (cl-photonic/tests::every-devices-export-is-covered))
+    ("the devices layer imports a third sampling symbol"
+     ((import 'cl-photonic/sampling:boson-samples '#:cl-photonic/devices))
+     (cl-photonic/tests::every-devices-export-is-covered))
+    ("negligible parts of the dilation are kept"
+     ((:edit "photons" "(flet ((flush (x) (if (< (abs x) 1d-120) (float-sign x 0d0) x)))" "(flet ((flush (x) x))"))
+     (cl-photonic/tests::loss-dilation-flushes-negligible-parts))
+    ("negligible amplitudes are squared"
+     ((:edit "photons" "(flet ((square (x) (if (< (abs x) 1d-150) 0d0 (* x x))))" "(flet ((square (x) (* x x)))"))
+     (cl-photonic/tests::devices-strict-float-traps cl-photonic/tests::loss-dilation-flushes-negligible-parts))
+))
 
 (defun undo-package-breaks ()
   "Take back the package changes that reloading the source doesn't undo."
@@ -729,7 +820,8 @@ with OLD replaced by NEW."
     (dolist (spec '(("STRAY-EXPORT" #:cl-photonic/conditions) ("LAYER-ONLY" #:cl-photonic/reports)
                     ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices) ("STRAY-MESH" #:cl-photonic/meshes)
                     ("STRAY-PERMANENT" #:cl-photonic/permanents) ("STRAY-PHOTON" #:cl-photonic/photons)
-                    ("STRAY-SAMPLE" #:cl-photonic/sampling) ("STRAY-HARDWARE" #:cl-photonic/hardware)))
+                    ("STRAY-SAMPLE" #:cl-photonic/sampling) ("STRAY-HARDWARE" #:cl-photonic/hardware)
+                    ("STRAY-DEVICE" #:cl-photonic/devices)))
       (destructuring-bind (name package) spec
         (let ((s (find-symbol name package)))
           (when s
@@ -745,6 +837,8 @@ with OLD replaced by NEW."
       (unintern 'cl-photonic/permanents:permanent-methods '#:cl-photonic/photons))
     (when (eq (find-symbol "IDENTITY-MATRIX" '#:cl-photonic/hardware) 'cl-photonic/matrices:identity-matrix)
       (unintern 'cl-photonic/matrices:identity-matrix '#:cl-photonic/hardware))
+    (when (eq (find-symbol "BOSON-SAMPLES" '#:cl-photonic/devices) 'cl-photonic/sampling:boson-samples)
+      (unintern 'cl-photonic/sampling:boson-samples '#:cl-photonic/devices))
     (unuse-package '#:cl-photonic/matrices '#:cl-photonic/meshes)
     (unuse-package '#:cl-photonic/reports '#:cl-photonic/hardware)
     (use-package '(#:cl-photonic/conditions #:cl-photonic/matrices #:cl-photonic/permanents
