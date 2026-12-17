@@ -171,7 +171,22 @@ ancillas, heralding and postselection (BUILD-PLAN.md, M5).")
 
 (defpackage #:cl-photonic/sampling
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:ensure-unitary
+                #:*unitarity-tolerance*)
+  (:import-from #:cl-photonic/permanents
+                #:*photon-limit*)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:output-distribution
+                #:lossy-output-distribution
+                #:loss-dilation
+                #:*distinguishability-limit*)
+  (:export #:sampling-methods
+           #:boson-samples
+           #:lossy-boson-samples
+           #:sample-distribution))
 (setf (documentation (find-package '#:cl-photonic/sampling) t)
       "Boson sampling: Clifford-Clifford sampling, and sampling with
 loss and partial distinguishability (BUILD-PLAN.md, M6).")
