@@ -690,7 +690,7 @@ eta)).  A hash table from pattern to probability."
   (expect-equal 0d0 (uniform-loss-output-probability (balanced) '(1 0) '(1 1) 1/2))
   (expect-argument-error (transmission uniform-loss-output-probability) (uniform-loss-output-probability (balanced) '(1 0) '(1 0) 1.5))
   (expect-argument-error (transmission uniform-loss-output-distribution) (uniform-loss-output-distribution (balanced) '(1 0) -0.1))
-  (expect-argument-error (transmission uniform-loss-output-distribution) (uniform-loss-output-distribution (balanced) '(1 0) #C(0.5 0)))
+  (expect-argument-error (transmission uniform-loss-output-distribution) (uniform-loss-output-distribution (balanced) '(1 0) #C(0.5 0.1)))
   (expect-argument-error (unitary uniform-loss-output-distribution) (uniform-loss-output-distribution (make-complex-matrix 2 3) '(1 0) 1))
   (expect (typep (nth-value 1 (ignore-errors (uniform-loss-output-distribution (cm '(1 1) '(0 1)) '(1 0) 1)))
                  'not-unitary)))
