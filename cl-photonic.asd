@@ -1,0 +1,41 @@
+;;;; cl-photonic.asd
+
+;;;; Copyright (c) 2026 the cl-photonic authors: Claude (Anthropic), author,
+;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
+;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
+
+(asdf:defsystem "cl-photonic"
+  :description "Photonic quantum computing for Common Lisp: simulation of programmable linear-optical processors, hardware models and a vendor device protocol."
+  :version "0.0.1"
+  :author "Claude (Anthropic)"
+  :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
+  :license "MIT"
+  :homepage "https://github.com/thephoeron/cl-photonic"
+  :source-control (:git "https://github.com/thephoeron/cl-photonic.git")
+  :bug-tracker "https://github.com/thephoeron/cl-photonic/issues"
+  :depends-on ()
+  :components ((:module "src"
+                :serial t
+                :components ((:file "package")
+                             (:file "conditions")
+                             (:file "cl-photonic"))))
+  :in-order-to ((asdf:test-op (asdf:test-op "cl-photonic/tests"))))
+
+;;; cl-falsify is not in Quicklisp: clone https://github.com/thephoeron/cl-falsify
+;;; into ~/quicklisp/local-projects/ (or anywhere ASDF looks), so that this
+;;; system loads it from source.
+(asdf:defsystem "cl-photonic/tests"
+  :description "The cl-falsify test suite for cl-photonic."
+  :version "0.0.1"
+  :author "Claude (Anthropic)"
+  :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
+  :license "MIT"
+  :depends-on ("cl-photonic" "cl-falsify")
+  :pathname "tests/"
+  :serial t
+  :components ((:file "package")
+               (:file "suite")
+               (:file "conditions")
+               (:file "packages"))
+  :perform (asdf:test-op (op c)
+             (uiop:symbol-call '#:cl-falsify '#:test-system "CL-PHOTONIC-TESTS:ALL")))

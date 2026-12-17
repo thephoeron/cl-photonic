@@ -1,0 +1,20 @@
+# cl-photonic documentation
+
+cl-photonic has one package per layer, a package for its conditions, and
+the top-level package `cl-photonic`, which exports every symbol the others
+export. Each layer uses only `common-lisp` and `cl-photonic.conditions`, so
+each is usable alone.
+
+| Page | Package | Milestone | Status |
+|------|---------|-----------|--------|
+| [Conditions](conditions.md) | `cl-photonic.conditions` | M1 | documented |
+| [Matrices](matrices.md) | `cl-photonic.matrices` | M2 | stub |
+| [Meshes](meshes.md) | `cl-photonic.meshes` | M3 | stub |
+| [Permanents](permanents.md) | `cl-photonic.permanents` | M4 | stub |
+| [Photons](photons.md) | `cl-photonic.photons` | M5 | stub |
+| [Sampling](sampling.md) | `cl-photonic.sampling` | M6 | stub |
+| [Hardware](hardware.md) | `cl-photonic.hardware` | M7 | stub |
+| [Devices](devices.md) | `cl-photonic.devices` | M8 | stub |
+| [Reports](reports.md) | `cl-photonic.reports` | M9 | stub |
+
+The milestones are those of [BUILD-PLAN.md](../BUILD-PLAN.md).
