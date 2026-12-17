@@ -1,0 +1,70 @@
+;;;; tests/suite.lisp
+
+;;;; Copyright (c) 2026 the cl-photonic authors: Claude (Anthropic), author,
+;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
+;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
+
+(in-package #:cl-photonic-tests)
+
+;;; The cl-falsify suites for cl-photonic.  Run them with
+;;; (asdf:test-system "cl-photonic"), or (cl-falsify:run 'cl-photonic-tests:all).
+;;;
+;;; Property tests run 150 trials and ask for a failure rate below 1/50:
+;;; (trials-needed 1/50) is 149 failure-free trials at the default 95%
+;;; confidence, so a pass bounds the rate below 2%.  A pass corroborates a
+;;; claim; it never proves it.
+
+(defsuite all :documentation "Every test of cl-photonic.")
+(defsuite conditions :parent all :documentation "The condition hierarchy: classes, slots, readers, reports and signalling.")
+(defsuite packages :parent all :documentation "The conditions package, the layer packages and the top-level package.")
+
+;;; Generators.
+
+(defun operators ()
+  "Values of a condition's operator slot: NIL (not known) or a symbol."
+  (one-of '(nil make-unitary compile-mesh permanent sample set-phases :keyword-op)))
+
+(defun slot-values ()
+  "Values stored in a condition's slots: integers, floats, strings, symbols,
+lists, NIL and strings with characters outside ASCII."
+  (make-generator (lambda (prng)
+                    (case (prng-below prng 7)
+                      (0 nil)
+                      (1 (- (prng-below prng 2001) 1000))
+                      (2 (prng-float prng))
+                      (3 (draw (string-of :alphabet "abcXYZ -" :min-length 0 :max-length 8) prng))
+                      (4 (draw (one-of '(ryser glynn clifford-clifford :threshold :number-resolving)) prng))
+                      (5 (list (prng-below prng 64) (prng-below prng 64)))
+                      (t (coerce (list (code-char 955) (code-char 8364) #\x) 'string))))
+                  "slot values"))
+
+(defmacro with-plain-printing (&body body)
+  "Run BODY with *PACKAGE* the tests package and the pretty printer off, so
+that symbols print without a package prefix and no report breaks a line."
+  `(let ((*package* (find-package '#:cl-photonic-tests)) (*print-pretty* nil)) ,@body))
+
+(defun report-of (condition)
+  "The text CONDITION's report prints, with plain printing (WITH-PLAIN-PRINTING)."
+  (with-plain-printing (princ-to-string condition)))
+
+(defun contains (haystack needle)
+  "True when the string NEEDLE occurs in the string HAYSTACK."
+  (and (search needle haystack) t))
+
+;;; The packages, as the library defines them.
+
+(defparameter +conditions-package+ (find-package '#:cl-photonic.conditions))
+
+(defparameter +layer-packages+
+  (mapcar #'find-package '(#:cl-photonic.matrices #:cl-photonic.meshes #:cl-photonic.permanents
+                           #:cl-photonic.photons #:cl-photonic.sampling #:cl-photonic.hardware
+                           #:cl-photonic.devices #:cl-photonic.reports))
+  "The eight layer packages, in the order of BUILD-PLAN.md.")
+
+(defparameter +top-package+ (find-package '#:cl-photonic))
+
+(defun external-symbols (package)
+  "PACKAGE's external symbols, as a fresh list."
+  (let ((symbols '()))
+    (do-external-symbols (s package) (push s symbols))
+    symbols))
