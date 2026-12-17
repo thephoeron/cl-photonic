@@ -19,7 +19,7 @@
 ;;;;     photonic-warning
 ;;;;       method-substituted
 
-(in-package #:cl-photonic.conditions)
+(in-package #:cl-photonic/conditions)
 
 (defun report-operator (condition stream)
   "Begin a report with the operator that signalled CONDITION, when it is known."

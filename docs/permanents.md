@@ -1,6 +1,6 @@
 # Permanents
 
-Package: `cl-photonic.permanents`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M4.
+Package: `cl-photonic/permanents`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M4.
 
 **Status: stub.** This layer exports nothing yet. Its API is documented
 here as it is built.

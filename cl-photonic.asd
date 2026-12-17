@@ -38,4 +38,4 @@
                (:file "conditions")
                (:file "packages"))
   :perform (asdf:test-op (op c)
-             (uiop:symbol-call '#:cl-falsify '#:test-system "CL-PHOTONIC-TESTS:ALL")))
+             (uiop:symbol-call '#:cl-falsify '#:test-system "CL-PHOTONIC/TESTS:ALL")))

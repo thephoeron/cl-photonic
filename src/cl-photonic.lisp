@@ -13,14 +13,14 @@
 (in-package #:cl-photonic)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (dolist (name '(#:cl-photonic.conditions
-                  #:cl-photonic.matrices
-                  #:cl-photonic.meshes
-                  #:cl-photonic.permanents
-                  #:cl-photonic.photons
-                  #:cl-photonic.sampling
-                  #:cl-photonic.hardware
-                  #:cl-photonic.devices
-                  #:cl-photonic.reports))
+  (dolist (name '(#:cl-photonic/conditions
+                  #:cl-photonic/matrices
+                  #:cl-photonic/meshes
+                  #:cl-photonic/permanents
+                  #:cl-photonic/photons
+                  #:cl-photonic/sampling
+                  #:cl-photonic/hardware
+                  #:cl-photonic/devices
+                  #:cl-photonic/reports))
     (do-external-symbols (symbol (find-package name))
       (export (list symbol) '#:cl-photonic))))

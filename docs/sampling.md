@@ -1,6 +1,6 @@
 # Sampling
 
-Package: `cl-photonic.sampling`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M6.
+Package: `cl-photonic/sampling`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M6.
 
 **Status: stub.** This layer exports nothing yet. Its API is documented
 here as it is built.

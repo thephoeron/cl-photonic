@@ -6,7 +6,7 @@
 
 (in-package #:cl-user)
 
-(defpackage #:cl-photonic-tests
+(defpackage #:cl-photonic/tests
   (:use #:cl #:cl-photonic #:cl-falsify)
   (:documentation "The cl-falsify test suite for cl-photonic.")
   (:export #:all))

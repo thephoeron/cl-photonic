@@ -18,7 +18,7 @@
 
 (in-package #:cl-user)
 
-(defpackage #:cl-photonic.conditions
+(defpackage #:cl-photonic/conditions
   (:use #:cl)
   (:export #:photonic-condition
            #:photonic-condition-operator
@@ -44,84 +44,84 @@
            #:method-substituted-requested
            #:method-substituted-used
            #:method-substituted-reason))
-(setf (documentation (find-package '#:cl-photonic.conditions) t)
+(setf (documentation (find-package '#:cl-photonic/conditions) t)
       "The condition hierarchy of cl-photonic, shared by every layer.")
 
-(defpackage #:cl-photonic.matrices
-  (:use #:cl #:cl-photonic.conditions)
+(defpackage #:cl-photonic/matrices
+  (:use #:cl #:cl-photonic/conditions)
   (:export))
-(setf (documentation (find-package '#:cl-photonic.matrices) t)
+(setf (documentation (find-package '#:cl-photonic/matrices) t)
       "Complex double-float matrices: products, adjoints, identity and
 permutation matrices, Householder QR, unitarity checks and Haar-random
 unitaries, in pure Common Lisp.  Matrices are plain two-dimensional arrays
 of complex double-floats (BUILD-PLAN.md, M2).")
 
-(defpackage #:cl-photonic.meshes
-  (:use #:cl #:cl-photonic.conditions)
+(defpackage #:cl-photonic/meshes
+  (:use #:cl #:cl-photonic/conditions)
   (:export))
-(setf (documentation (find-package '#:cl-photonic.meshes) t)
+(setf (documentation (find-package '#:cl-photonic/meshes) t)
       "Meshes of tunable beam splitters and phase shifters: cell
 conventions, Clements and Reck decompositions in both directions, and
 permutation programming (BUILD-PLAN.md, M3).")
 
-(defpackage #:cl-photonic.permanents
-  (:use #:cl #:cl-photonic.conditions)
+(defpackage #:cl-photonic/permanents
+  (:use #:cl #:cl-photonic/conditions)
   (:export))
-(setf (documentation (find-package '#:cl-photonic.permanents) t)
+(setf (documentation (find-package '#:cl-photonic/permanents) t)
       "Exact matrix permanents: Ryser's and Glynn's formulas with
 Gray-code ordering, and the photon count past which the library refuses or
 samples (BUILD-PLAN.md, M4).")
 
-(defpackage #:cl-photonic.photons
-  (:use #:cl #:cl-photonic.conditions)
+(defpackage #:cl-photonic/photons
+  (:use #:cl #:cl-photonic/conditions)
   (:export))
-(setf (documentation (find-package '#:cl-photonic.photons) t)
+(setf (documentation (find-package '#:cl-photonic/photons) t)
       "Photons through a linear-optical network: Fock-state inputs,
 number-resolving and threshold detection, loss, partial distinguishability,
 ancillas, heralding and postselection (BUILD-PLAN.md, M5).")
 
-(defpackage #:cl-photonic.sampling
-  (:use #:cl #:cl-photonic.conditions)
+(defpackage #:cl-photonic/sampling
+  (:use #:cl #:cl-photonic/conditions)
   (:export))
-(setf (documentation (find-package '#:cl-photonic.sampling) t)
+(setf (documentation (find-package '#:cl-photonic/sampling) t)
       "Boson sampling: Clifford-Clifford sampling, and sampling with
 loss and partial distinguishability (BUILD-PLAN.md, M6).")
 
-(defpackage #:cl-photonic.hardware
-  (:use #:cl #:cl-photonic.conditions)
+(defpackage #:cl-photonic/hardware
+  (:use #:cl #:cl-photonic/conditions)
   (:export))
-(setf (documentation (find-package '#:cl-photonic.hardware) t)
+(setf (documentation (find-package '#:cl-photonic/hardware) t)
       "Models of programmable photonic processors: processor
 descriptions, QuiX Quantum presets from their published figures,
 programming under imperfections and simulated characterisation
 (BUILD-PLAN.md, M7).")
 
-(defpackage #:cl-photonic.devices
-  (:use #:cl #:cl-photonic.conditions)
+(defpackage #:cl-photonic/devices
+  (:use #:cl #:cl-photonic/conditions)
   (:export))
-(setf (documentation (find-package '#:cl-photonic.devices) t)
+(setf (documentation (find-package '#:cl-photonic/devices) t)
       "The device protocol, as generic functions every vendor
 architecture implements, its simulated QuiX device, and raw sample records
 (BUILD-PLAN.md, M8).")
 
-(defpackage #:cl-photonic.reports
-  (:use #:cl #:cl-photonic.conditions)
+(defpackage #:cl-photonic/reports
+  (:use #:cl #:cl-photonic/conditions)
   (:export))
-(setf (documentation (find-package '#:cl-photonic.reports) t)
+(setf (documentation (find-package '#:cl-photonic/reports) t)
       "Plain-data results as s-expressions: probability tables, sample
 lists, fidelity reports and exported phase settings (BUILD-PLAN.md, M9).")
 
 (defpackage #:cl-photonic
   (:use #:cl
-        #:cl-photonic.conditions
-        #:cl-photonic.matrices
-        #:cl-photonic.meshes
-        #:cl-photonic.permanents
-        #:cl-photonic.photons
-        #:cl-photonic.sampling
-        #:cl-photonic.hardware
-        #:cl-photonic.devices
-        #:cl-photonic.reports)
+        #:cl-photonic/conditions
+        #:cl-photonic/matrices
+        #:cl-photonic/meshes
+        #:cl-photonic/permanents
+        #:cl-photonic/photons
+        #:cl-photonic/sampling
+        #:cl-photonic/hardware
+        #:cl-photonic/devices
+        #:cl-photonic/reports)
   (:export))
 (setf (documentation (find-package '#:cl-photonic) t)
       "A framework for photonic quantum computing: simulation of

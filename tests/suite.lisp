@@ -4,10 +4,10 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-(in-package #:cl-photonic-tests)
+(in-package #:cl-photonic/tests)
 
 ;;; The cl-falsify suites for cl-photonic.  Run them with
-;;; (asdf:test-system "cl-photonic"), or (cl-falsify:run 'cl-photonic-tests:all).
+;;; (asdf:test-system "cl-photonic"), or (cl-falsify:run 'cl-photonic/tests:all).
 ;;;
 ;;; Property tests run 150 trials and ask for a failure rate below 1/50:
 ;;; (trials-needed 1/50) is 149 failure-free trials at the default 95%
@@ -41,7 +41,7 @@ lists, NIL and strings with characters outside ASCII."
 (defmacro with-plain-printing (&body body)
   "Run BODY with *PACKAGE* the tests package and the pretty printer off, so
 that symbols print without a package prefix and no report breaks a line."
-  `(let ((*package* (find-package '#:cl-photonic-tests)) (*print-pretty* nil)) ,@body))
+  `(let ((*package* (find-package '#:cl-photonic/tests)) (*print-pretty* nil)) ,@body))
 
 (defun report-of (condition)
   "The text CONDITION's report prints, with plain printing (WITH-PLAIN-PRINTING)."
@@ -53,12 +53,12 @@ that symbols print without a package prefix and no report breaks a line."
 
 ;;; The packages, as the library defines them.
 
-(defparameter +conditions-package+ (find-package '#:cl-photonic.conditions))
+(defparameter +conditions-package+ (find-package '#:cl-photonic/conditions))
 
 (defparameter +layer-packages+
-  (mapcar #'find-package '(#:cl-photonic.matrices #:cl-photonic.meshes #:cl-photonic.permanents
-                           #:cl-photonic.photons #:cl-photonic.sampling #:cl-photonic.hardware
-                           #:cl-photonic.devices #:cl-photonic.reports))
+  (mapcar #'find-package '(#:cl-photonic/matrices #:cl-photonic/meshes #:cl-photonic/permanents
+                           #:cl-photonic/photons #:cl-photonic/sampling #:cl-photonic/hardware
+                           #:cl-photonic/devices #:cl-photonic/reports))
   "The eight layer packages, in the order of BUILD-PLAN.md.")
 
 (defparameter +top-package+ (find-package '#:cl-photonic))

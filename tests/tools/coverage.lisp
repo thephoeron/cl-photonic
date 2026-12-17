@@ -18,6 +18,6 @@
 (asdf:load-system "cl-photonic" :force '("cl-photonic"))
 (declaim (optimize (sb-cover:store-coverage-data 0)))
 (asdf:load-system "cl-photonic/tests" :force '("cl-photonic/tests"))
-(let ((report (cl-falsify:run 'cl-photonic-tests:all)))
+(let ((report (cl-falsify:run 'cl-photonic/tests:all)))
   (sb-cover:report (merge-pathnames "coverage/" (uiop:getcwd)))
   (uiop:quit (if (cl-falsify:report-passed-p report) 0 1)))

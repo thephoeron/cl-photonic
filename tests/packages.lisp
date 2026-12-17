@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-(in-package #:cl-photonic-tests)
+(in-package #:cl-photonic/tests)
 
 ;;; One test per package.  Each layer is usable alone (PITCH.md), so a layer
 ;;; package uses CL and the conditions package and nothing else.
@@ -21,19 +21,19 @@ conditions package, and is documented as BUILD-PLAN.md's MILESTONE."
        (let ((package (find-package ',layer)))
          (expect package "the package exists")
          (expect (member package +layer-packages+) "it is one of the eight layers")
-         (expect-equal (list "CL-PHOTONIC.CONDITIONS" "COMMON-LISP") (package-uses package))
+         (expect-equal (list "CL-PHOTONIC/CONDITIONS" "COMMON-LISP") (package-uses package))
          (expect (stringp (documentation package t)) "it has a docstring")
          (expect (contains (documentation package t) ,(format nil "BUILD-PLAN.md, ~A" milestone)) "it names its milestone")
          (expect (member package (package-use-list +top-package+)) "the top-level package uses it")))))
 
-(define-layer-test #:cl-photonic.matrices "M2")
-(define-layer-test #:cl-photonic.meshes "M3")
-(define-layer-test #:cl-photonic.permanents "M4")
-(define-layer-test #:cl-photonic.photons "M5")
-(define-layer-test #:cl-photonic.sampling "M6")
-(define-layer-test #:cl-photonic.hardware "M7")
-(define-layer-test #:cl-photonic.devices "M8")
-(define-layer-test #:cl-photonic.reports "M9")
+(define-layer-test #:cl-photonic/matrices "M2")
+(define-layer-test #:cl-photonic/meshes "M3")
+(define-layer-test #:cl-photonic/permanents "M4")
+(define-layer-test #:cl-photonic/photons "M5")
+(define-layer-test #:cl-photonic/sampling "M6")
+(define-layer-test #:cl-photonic/hardware "M7")
+(define-layer-test #:cl-photonic/devices "M8")
+(define-layer-test #:cl-photonic/reports "M9")
 
 (deftest conditions-package (:suite packages :claim "The conditions package uses only CL and is documented")
   (expect-equal (list "COMMON-LISP") (package-uses +conditions-package+))

@@ -1,6 +1,6 @@
 # Meshes
 
-Package: `cl-photonic.meshes`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M3.
+Package: `cl-photonic/meshes`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M3.
 
 **Status: stub.** This layer exports nothing yet. Its API is documented
 here as it is built.

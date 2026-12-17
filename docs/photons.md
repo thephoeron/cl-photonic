@@ -1,6 +1,6 @@
 # Photons
 
-Package: `cl-photonic.photons`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M5.
+Package: `cl-photonic/photons`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M5.
 
 **Status: stub.** This layer exports nothing yet. Its API is documented
 here as it is built.

@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-(in-package #:cl-photonic-tests)
+(in-package #:cl-photonic/tests)
 
 ;;; Each concrete condition: its class, its direct parent, its slots as
 ;;; (initarg reader how-the-report-prints-it), and a fixed piece of its

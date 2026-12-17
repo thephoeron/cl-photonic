@@ -1,6 +1,6 @@
 # Matrices
 
-Package: `cl-photonic.matrices`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M2.
+Package: `cl-photonic/matrices`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M2.
 
 **Status: stub.** This layer exports nothing yet. Its API is documented
 here as it is built.

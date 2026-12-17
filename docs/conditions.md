@@ -1,6 +1,6 @@
 # Conditions
 
-Package: `cl-photonic.conditions`, also exported from `cl-photonic`.
+Package: `cl-photonic/conditions`, also exported from `cl-photonic`.
 
 Every condition cl-photonic signals is a `photonic-condition`, so one
 handler can take all of them. Errors mean the call can't go on as asked;

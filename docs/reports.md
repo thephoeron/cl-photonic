@@ -1,6 +1,6 @@
 # Reports
 
-Package: `cl-photonic.reports`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M9.
+Package: `cl-photonic/reports`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M9.
 
 **Status: stub.** This layer exports nothing yet. Its API is documented
 here as it is built.

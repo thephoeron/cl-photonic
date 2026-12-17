@@ -23,17 +23,17 @@ milestone.
 | Package | Layer | Milestone |
 |---------|-------|-----------|
 | `cl-photonic` | everything below, re-exported | — |
-| `cl-photonic.conditions` | the condition hierarchy | M1 |
-| `cl-photonic.matrices` | complex matrices, QR, Haar-random unitaries | M2 |
-| `cl-photonic.meshes` | Clements and Reck meshes | M3 |
-| `cl-photonic.permanents` | exact permanents | M4 |
-| `cl-photonic.photons` | Fock states, detection, loss, distinguishability | M5 |
-| `cl-photonic.sampling` | boson sampling | M6 |
-| `cl-photonic.hardware` | processor models and QuiX presets | M7 |
-| `cl-photonic.devices` | the device protocol and sample records | M8 |
-| `cl-photonic.reports` | plain-data results | M9 |
+| `cl-photonic/conditions` | the condition hierarchy | M1 |
+| `cl-photonic/matrices` | complex matrices, QR, Haar-random unitaries | M2 |
+| `cl-photonic/meshes` | Clements and Reck meshes | M3 |
+| `cl-photonic/permanents` | exact permanents | M4 |
+| `cl-photonic/photons` | Fock states, detection, loss, distinguishability | M5 |
+| `cl-photonic/sampling` | boson sampling | M6 |
+| `cl-photonic/hardware` | processor models and QuiX presets | M7 |
+| `cl-photonic/devices` | the device protocol and sample records | M8 |
+| `cl-photonic/reports` | plain-data results | M9 |
 
-Each layer uses only `common-lisp` and `cl-photonic.conditions`, so each is
+Each layer uses only `common-lisp` and `cl-photonic/conditions`, so each is
 usable alone. cl-photonic is pure Common Lisp, with no foreign libraries,
 and does not depend on open-blackfire or protocol-phi.
 
