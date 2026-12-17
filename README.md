@@ -5,7 +5,7 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: milestone M5 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.5.**
+**Status: milestone M6 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.6.**
 The system, its packages, its condition hierarchy, the test harness and CI
 are in place (M1), and so are the matrices layer (M2): complex matrices,
 Householder QR, unitarity checks and Haar-random unitaries; and the meshes
@@ -17,7 +17,10 @@ library refuses an exact permanent; and the photons layer (M5): Fock
 states, output probabilities by permanents, number-resolving and threshold
 detection, exact loss by unitary dilation and a uniform-loss shortcut,
 partial distinguishability through a Gram matrix, and ancilla modes with
-heralding and postselection. The other layers export nothing yet;
+heralding and postselection; and the sampling layer (M6): exact boson
+sampling by Clifford and Clifford's algorithm, for indistinguishable,
+partially distinguishable and lossy photons, with χ² tests of the
+samples against the exact distributions. The other layers export nothing yet;
 they are built milestone by milestone.
 
 - [PITCH.md](PITCH.md): the approved pitch, with the design decisions,
@@ -46,8 +49,10 @@ they are built milestone by milestone.
 Each layer uses only `common-lisp` and `cl-photonic/conditions`. A layer
 that builds on another imports just the symbols it needs from it (the
 meshes layer imports seven from the matrices layer, the permanents layer
-imports one, and the photons layer imports seven from the matrices layer
-and two from the permanents layer), so each layer is usable alone or with the layers it
+imports one, the photons layer imports seven from the matrices layer
+and two from the permanents layer, and the sampling layer imports three
+from the matrices layer, one from the permanents layer and five from the
+photons layer), so each layer is usable alone or with the layers it
 builds on. cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 
@@ -83,10 +88,11 @@ Three tools in `tests/tools/` run on SBCL from the repository root:
   breaks the library on purpose, one way at a time, and checks that the
   tests aimed at each break catch it.
 - `sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp`
-  times one permanent by each formula for 10 to 28 photons, and one
+  times one permanent by each formula for 10 to 28 photons, one
   probability of partially distinguishable photons for 2 to 9 photons, and
-  prints Markdown tables (see [docs/permanents.md](docs/permanents.md) and
-  [docs/photons.md](docs/photons.md)).
+  one boson sample for 4 to 20 photons, and prints Markdown tables (see
+  [docs/permanents.md](docs/permanents.md), [docs/photons.md](docs/photons.md)
+  and [docs/sampling.md](docs/sampling.md)).
 
 [cl-falsify]: https://github.com/thephoeron/cl-falsify
 
@@ -100,13 +106,13 @@ result is shown. Results as of the CI run of 2026-12-17:
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 90 tests, 4858 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 90 tests, 4858 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 90 tests, 4858 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 90 tests, 4858 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 90 tests, 4858 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 90 tests, 4858 trials |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 90 tests, 4858 trials |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 105 tests, 5081 trials |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 105 tests, 5081 trials |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 105 tests, 5081 trials |
+| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 105 tests, 5081 trials |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 105 tests, 5081 trials |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 105 tests, 5081 trials |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 105 tests, 5081 trials |
 
 ## About this library
 

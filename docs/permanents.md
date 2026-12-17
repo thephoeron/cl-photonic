@@ -118,10 +118,11 @@ would take far longer than anyone would wait.
 ;; => "PERMANENT: 30 photons exceed the limit of 25 for exact computation."
 ```
 
-At M4 the library only refuses. The pitch says that past the limit the
-library "refuses or samples, and says which"; sampling comes with the
-sampling layer (M6), which is where
-[`method-substituted`](conditions.md) will be signalled.
+The pitch says that past the limit the library "refuses or samples, and
+says which". The [sampling layer](sampling.md) (M6) samples exactly up
+to the same limit and refuses past it too; it signals
+[`method-substituted`](conditions.md) when it uses a method other than
+the one asked for.
 
 ### Timing
 

@@ -41,8 +41,8 @@ only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/permanents:*photon-limit*)
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "cl-photonic"
-                    "tests/statistics" "tests/permanents" "tests/photons"))
+    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "sampling" "cl-photonic"
+                    "tests/statistics" "tests/permanents" "tests/photons" "tests/sampling"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -550,14 +550,77 @@ with OLD replaced by NEW."
      (cl-photonic/tests::every-photons-export-is-covered))
     ("the photons layer imports a third permanents symbol"
      ((import 'cl-photonic/permanents:permanent-methods '#:cl-photonic/photons))
-     (cl-photonic/tests::every-photons-export-is-covered))))
+     (cl-photonic/tests::every-photons-export-is-covered))
+    ;; The sampling layer (M6).
+    ("Clifford-Clifford draws rows by |amplitude|, not its square"
+     ((:edit "sampling" "(setf (aref weights i) (squared-modulus zr zi))" "(setf (aref weights i) (sqrt (squared-modulus zr zi)))"))
+     (cl-photonic/tests::clifford-clifford-matches-exact))
+    ("Clifford-Clifford takes the columns in input order, unshuffled"
+     ((:edit "sampling" "(order (shuffled (let ((v (make-array n))) (dotimes (k n v) (setf (aref v k) k))) uniform))"
+             "(order (let ((v (make-array n))) (dotimes (k n v) (setf (aref v k) k))))"))
+     (cl-photonic/tests::clifford-clifford-matches-exact))
+    ("the column-deleted minors drop Ryser's sign (-1)^|S|"
+     ((:edit "sampling" "(when (oddp size)
+                   (setf pr (- pr) pi* (- pi*)))" ""))
+     (cl-photonic/tests::clifford-clifford-matches-exact cl-photonic/tests::sampling-known))
+    ("the internal states are the Cholesky factor's rows, unconjugated"
+     ((:edit "sampling" "(complex (aref (car c) k) (- (aref (cdr c) k)))" "(complex (aref (car c) k) (aref (cdr c) k))"))
+     (cl-photonic/tests::distinguishable-sampling-matches-exact))
+    ("Clifford-Clifford sampling ignores the Gram matrix"
+     ((:edit "sampling" "(clifford-clifford-sample unitary input-modes states uniform modes)"
+             "(clifford-clifford-sample unitary input-modes nil uniform modes)"))
+     (cl-photonic/tests::distinguishable-sampling-matches-exact cl-photonic/tests::sampling-known))
+    ("lossy samples count the loss modes' photons in the network's modes"
+     ((:edit "sampling" "(let ((mode (floor row d)))" "(let ((mode (mod (floor row d) modes)))"))
+     (cl-photonic/tests::lossy-sampling-matches-exact cl-photonic/tests::sampling-known))
+    ("a bunched input goes to Clifford-Clifford, unsubstituted"
+     ((:edit "sampling" "(when (and (eq method :clifford-clifford) (not (collision-free-p input)))" "(when nil"))
+     (cl-photonic/tests::table-method-matches-exact cl-photonic/tests::sampled-patterns-are-possible))
+    ("the :TABLE method draws every pattern alike"
+     ((:edit "sampling" "(weights (map 'vector (lambda (e) (coerce (cdr e) 'double-float)) distribution))"
+             "(weights (map 'vector (constantly 1d0) distribution))"))
+     (cl-photonic/tests::table-method-matches-exact))
+    ("parts are never flushed, so their products underflow"
+     ((:edit "sampling" "(if (< (abs x) +negligible+) 0d0 x)" "x"))
+     (cl-photonic/tests::sampling-strict-float-traps))
+    ("Gram sampling is held to *DISTINGUISHABILITY-LIMIT* too"
+     ((:edit "sampling" "(when (and gram (eq method :table))" "(when gram"))
+     (cl-photonic/tests::sampling-limits cl-photonic/tests::many-photon-marginals))
+    ("a Gram matrix that isn't positive semidefinite is accepted"
+     ((:edit "sampling" "(argument-fail operator 'gram gram \"a Gram matrix, which is positive semidefinite\")" "nil"))
+     (cl-photonic/tests::sampling-argument-errors))
+    ("a uniform source's numbers aren't checked"
+     ((:edit "sampling" "(argument-fail operator 'uniform u \"a real in [0, 1)\")" "nil"))
+     (cl-photonic/tests::sampling-argument-errors))
+    ("SAMPLE-DISTRIBUTION gives counts, not frequencies"
+     ((:edit "sampling" "(/ (coerce n 'double-float) total)" "(coerce n 'double-float)"))
+     (cl-photonic/tests::sample-distribution-known))
+    ("SAMPLE-DISTRIBUTION shares the samples' lists"
+     ((:edit "sampling" "(push (cons (copy-list p)" "(push (cons p"))
+     (cl-photonic/tests::sample-distribution-known))
+    ("SAMPLING-METHODS hands out its own list"
+     ((:edit "sampling" "(list :clifford-clifford :table))" "'(:clifford-clifford :table))"))
+     (cl-photonic/tests::sampling-known))
+    ("the tests' chi-squared tail counts one degree of freedom too many"
+     ((:edit "tests/statistics" "(let* ((a (/ df 2d0))" "(let* ((a (/ (1+ df) 2d0))"))
+     (cl-photonic/tests::chi-squared-tail-known))
+    ("the tests' chi-squared test never pools small bins"
+     ((:edit "tests/statistics" "((>= e 5) (push (cons o e) bins))" "((plusp e) (push (cons o e) bins))"))
+     (cl-photonic/tests::chi-squared-tail-known))
+    ("the sampling package exports a stray symbol"
+     ((export (intern "STRAY-SAMPLE" '#:cl-photonic/sampling) '#:cl-photonic/sampling))
+     (cl-photonic/tests::every-sampling-export-is-covered))
+    ("the sampling layer imports a fourth matrices symbol"
+     ((import 'cl-photonic/matrices:identity-matrix '#:cl-photonic/sampling))
+     (cl-photonic/tests::every-sampling-export-is-covered))))
 
 (defun undo-package-breaks ()
   "Take back the package changes that reloading the source doesn't undo."
   (let ((top (find-package '#:cl-photonic)))
     (dolist (spec '(("STRAY-EXPORT" #:cl-photonic/conditions) ("LAYER-ONLY" #:cl-photonic/reports)
                     ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices) ("STRAY-MESH" #:cl-photonic/meshes)
-                    ("STRAY-PERMANENT" #:cl-photonic/permanents) ("STRAY-PHOTON" #:cl-photonic/photons)))
+                    ("STRAY-PERMANENT" #:cl-photonic/permanents) ("STRAY-PHOTON" #:cl-photonic/photons)
+                    ("STRAY-SAMPLE" #:cl-photonic/sampling)))
       (destructuring-bind (name package) spec
         (let ((s (find-symbol name package)))
           (when s
@@ -567,6 +630,8 @@ with OLD replaced by NEW."
             (unintern s package)))))
     (when (eq (find-symbol "IDENTITY-MATRIX" '#:cl-photonic/permanents) 'cl-photonic/matrices:identity-matrix)
       (unintern 'cl-photonic/matrices:identity-matrix '#:cl-photonic/permanents))
+    (when (eq (find-symbol "IDENTITY-MATRIX" '#:cl-photonic/sampling) 'cl-photonic/matrices:identity-matrix)
+      (unintern 'cl-photonic/matrices:identity-matrix '#:cl-photonic/sampling))
     (when (eq (find-symbol "PERMANENT-METHODS" '#:cl-photonic/photons) 'cl-photonic/permanents:permanent-methods)
       (unintern 'cl-photonic/permanents:permanent-methods '#:cl-photonic/photons))
     (unuse-package '#:cl-photonic/matrices '#:cl-photonic/meshes)

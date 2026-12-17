@@ -57,3 +57,89 @@ the law of |U_ij|^2 for a Haar-random N x N unitary U (N >= 2)."
   "The distribution function of a phase uniform on (-pi, pi]."
   (let ((p (coerce pi 'double-float)))
     (/ (+ (min p (max (- p) x)) p) (* 2 p))))
+
+;;; Pearson's chi-squared goodness-of-fit test, for the samplers
+;;; (tests/sampling.lisp): a sample of output patterns against an exact
+;;; distribution.  Its tail is the regularised upper incomplete gamma
+;;; function, by its power series below a + 1 and by its continued fraction
+;;; above (Lentz's method), the standard pair of expansions (Abramowitz and
+;;; Stegun, 6.5.29 and 6.5.31).  A test of its own, CHI-SQUARED-TAIL-KNOWN,
+;;; checks it against published critical values.
+
+(defun log-gamma-half (k)
+  "ln Gamma(K/2) for a positive integer K, exactly as a sum of logarithms:
+Gamma(1) = 1, Gamma(1/2) = sqrt(pi), Gamma(a + 1) = a Gamma(a)."
+  (let ((a (if (evenp k) 1 1/2))
+        (sum (if (evenp k) 0d0 (* 0.5d0 (log (coerce pi 'double-float))))))
+    (loop while (< a (/ k 2))
+          do (incf sum (log (coerce a 'double-float)))
+             (incf a))
+    sum))
+
+(defun chi-squared-tail (x df)
+  "P(X > X) for X chi-squared with the positive integer DF degrees of
+freedom: Q(DF/2, X/2), the regularised upper incomplete gamma function."
+  (let* ((a (/ df 2d0))
+         (x (/ (coerce x 'double-float) 2)))
+    (flet ((safe-exp (y) (if (< y -700d0) 0d0 (exp y))))
+      (cond ((<= x 0d0) 1d0)
+            ((< x (+ a 1))
+             (let ((term (/ 1 a)) (sum (/ 1 a)) (ap a))
+               (loop repeat 1000
+                     do (incf ap)
+                        (setf term (* term (/ x ap)))
+                        (incf sum term)
+                     until (< term (* sum 1d-16)))
+               (- 1 (* sum (safe-exp (- (* a (log x)) x (log-gamma-half df)))))))
+            (t
+             (let* ((tiny 1d-300)
+                    (b (+ x 1 (- a)))
+                    (c (/ 1 tiny))
+                    (d (/ 1 b))
+                    (h d))
+               (loop for i from 1 to 1000
+                     do (let ((an (* (- i) (- i a))))
+                          (incf b 2)
+                          (setf d (+ (* an d) b))
+                          (when (< (abs d) tiny) (setf d tiny))
+                          (setf c (+ b (/ an c)))
+                          (when (< (abs c) tiny) (setf c tiny))
+                          (setf d (/ 1 d))
+                          (let ((delta (* d c)))
+                            (setf h (* h delta))
+                            (when (< (abs (- delta 1)) 1d-16) (loop-finish)))))
+               (* h (safe-exp (- (* a (log x)) x (log-gamma-half df))))))))))
+
+(defun chi-squared-test (samples distribution)
+  "Pearson's test of SAMPLES, a list of output patterns, against
+DISTRIBUTION, an alist (pattern . probability).  Patterns whose expected
+count is below 5 are pooled into one bin, which is merged with the
+smallest other bin when its own expected count is below 5.  Returns the
+p-value, the statistic and the degrees of freedom; the p-value is 0 when
+a pattern of probability zero, or one DISTRIBUTION doesn't list, occurs."
+  (let ((n (length samples))
+        (observed (make-hash-table :test #'equal))
+        (bins '())
+        (pooled-e 0d0) (pooled-o 0))
+    (dolist (s samples) (incf (gethash s observed 0)))
+    (dolist (entry distribution)
+      (let ((e (* n (cdr entry)))
+            (o (gethash (car entry) observed 0)))
+        (remhash (car entry) observed)
+        (cond ((and (zerop (cdr entry)) (plusp o))
+               (return-from chi-squared-test (values 0d0 :impossible 0)))
+              ((>= e 5) (push (cons o e) bins))
+              (t (incf pooled-e e) (incf pooled-o o)))))
+    (when (plusp (hash-table-count observed))
+      (return-from chi-squared-test (values 0d0 :unlisted 0)))
+    (when (plusp pooled-e)
+      (if (or (>= pooled-e 5) (null bins))
+          (push (cons pooled-o pooled-e) bins)
+          (let ((smallest (reduce (lambda (a b) (if (< (cdr a) (cdr b)) a b)) bins)))
+            (incf (car smallest) pooled-o)
+            (incf (cdr smallest) pooled-e))))
+    (let ((statistic (loop for (o . e) in bins sum (/ (expt (- o e) 2) e)))
+          (df (1- (length bins))))
+      (if (< df 1)
+          (values 1d0 statistic df)
+          (values (chi-squared-tail statistic df) statistic df)))))
