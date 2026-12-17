@@ -281,7 +281,7 @@ with OLD replaced by NEW."
      ((:edit "meshes" "((atom (cdr fast)) (return nil))" "((atom (cdr fast)) (return t))"))
      (cl-photonic/tests::hostile-arguments))
     ("CHECK-ANGLE lets an overflowing bignum through to COERCE"
-     ((:edit "meshes" "(handler-case (coerce value 'double-float) (arithmetic-error () nil))" "(coerce value 'double-float)"))
+     ((:edit "meshes" "(handler-case (coerce value 'double-float) (error () nil))" "(coerce value 'double-float)"))
      (cl-photonic/tests::hostile-arguments))
     ("every cell goes one layer after the last cell on its lower mode only"
      ((:edit "meshes" "(let ((layer (1+ (max (gethash m last -1) (gethash (1+ m) last -1)))))"

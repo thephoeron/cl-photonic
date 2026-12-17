@@ -58,8 +58,10 @@
 (defun check-angle (operator name value)
   "VALUE, a real, as a double-float; ARGUMENT-ERROR otherwise, and for a
 real too large for a double-float."
+  ;; SBCL signals FLOATING-POINT-OVERFLOW for a real too large for a
+  ;; double-float, and ABCL a TYPE-ERROR, so any error counts.
   (let ((angle (and (realp value)
-                    (handler-case (coerce value 'double-float) (arithmetic-error () nil)))))
+                    (handler-case (coerce value 'double-float) (error () nil)))))
     ;; Infinities and NaNs, where an implementation makes them, fail this too.
     (unless (and angle (<= (- most-positive-double-float) angle most-positive-double-float))
       (argument-fail operator name value "a real angle, in radians, of double-float range"))
