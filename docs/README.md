@@ -6,9 +6,10 @@ export. Each layer uses only `common-lisp` and `cl-photonic/conditions`. A
 layer that builds on another imports just the symbols it needs from it (the
 meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the photons layer imports seven from the matrices layer
-and two from the permanents layer, and the sampling layer imports three
+and two from the permanents layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
-photons layer), so each layer is usable alone or with the layers it
+photons layer, and the hardware layer imports three from the matrices
+layer and eleven from the meshes layer), so each layer is usable alone or with the layers it
 builds on.
 
 | Page | Package | Milestone | Status |
@@ -19,7 +20,7 @@ builds on.
 | [Permanents](permanents.md) | `cl-photonic/permanents` | M4 | documented |
 | [Photons](photons.md) | `cl-photonic/photons` | M5 | documented |
 | [Sampling](sampling.md) | `cl-photonic/sampling` | M6 | documented |
-| [Hardware](hardware.md) | `cl-photonic/hardware` | M7 | stub |
+| [Hardware](hardware.md) | `cl-photonic/hardware` | M7 | documented |
 | [Devices](devices.md) | `cl-photonic/devices` | M8 | stub |
 | [Reports](reports.md) | `cl-photonic/reports` | M9 | stub |
 

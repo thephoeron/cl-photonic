@@ -41,8 +41,9 @@ only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/permanents:*photon-limit*)
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "sampling" "cl-photonic"
-                    "tests/statistics" "tests/permanents" "tests/photons" "tests/sampling"))
+    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "sampling" "hardware"
+                    "cl-photonic" "tests/statistics" "tests/permanents" "tests/photons" "tests/sampling"
+                    "tests/hardware"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -612,7 +613,115 @@ with OLD replaced by NEW."
      (cl-photonic/tests::every-sampling-export-is-covered))
     ("the sampling layer imports a fourth matrices symbol"
      ((import 'cl-photonic/matrices:identity-matrix '#:cl-photonic/sampling))
-     (cl-photonic/tests::every-sampling-export-is-covered))))
+     (cl-photonic/tests::every-sampling-export-is-covered))
+    ;; The hardware layer (M7).
+    ("the directional coupler's cross term has the wrong sign"
+     ((:edit "hardware" "(values (complex (cos a) 0d0) (complex 0d0 (sin a))))" "(values (complex (cos a) 0d0) (complex 0d0 (- (sin a)))))"))
+     (cl-photonic/tests::hardware-cell-matrix-known cl-photonic/tests::hardware-coupler-errors-known))
+    ("the tunable beam splitter takes the wrong coupler in one entry"
+     ((:edit "hardware" "(m12 (+ (* c2 p s1) (* s2 c1)))" "(m12 (+ (* c2 p s1) (* s2 s1)))"))
+     (cl-photonic/tests::hardware-cell-matrix-known cl-photonic/tests::hardware-lossless-is-unitary))
+    ("a TBS-then-PS cell puts its phase shifter first"
+     ((:edit "hardware" "(:tbs-then-ps (values (* e a) (* e b) c d))" "(:tbs-then-ps (values (* a e) b (* c e) d))"))
+     (cl-photonic/tests::hardware-cell-matrix-known cl-photonic/tests::hardware-mesh-drives-realise-mesh))
+    ("the input facet loses nothing"
+     ((:edit "hardware" "(dotimes (i n) (setf (aref u i i) (complex in 0d0)))" "(dotimes (i n) (setf (aref u i i) (complex 1d0 0d0)))"))
+     (cl-photonic/tests::hardware-loss-known cl-photonic/tests::hardware-quix-preset-published-figures))
+    ("the excess loss is left out"
+     ((:edit "hardware" "     (aref (processor-excess-loss processor) mode)))" "     0))"))
+     (cl-photonic/tests::hardware-loss-known))
+    ("the insertion loss sums amplitudes, not powers"
+     ((:edit "hardware" "(loop for i below n sum (expt (abs (aref u i j)) 2))" "(loop for i below n sum (abs (aref u i j)))"))
+     (cl-photonic/tests::hardware-loss-known))
+    ("crosstalk is read transposed"
+     ((:edit "hardware" "(loop for j below n sum (* (aref x k j) (aref heaters j)) into s" "(loop for j below n sum (* (aref x j k) (aref heaters j)) into s"))
+     (cl-photonic/tests::hardware-element-phases-known cl-photonic/tests::hardware-mesh-drives-with-wraps))
+    ("the heater phase ignores the exponent"
+     ((:edit "hardware" "(* (phase-response-gain response) (expt drive (phase-response-exponent response)))" "(* (phase-response-gain response) drive)"))
+     (cl-photonic/tests::hardware-element-phases-known))
+    ("MESH-DRIVES ignores the offsets"
+     ((:edit "hardware" "(mod (- (aref phases k) offset +heater-margin+) two-pi)" "(mod (- (aref phases k) +heater-margin+) two-pi)"))
+     (cl-photonic/tests::hardware-mesh-drives-realise-mesh))
+    ("MESH-DRIVES accepts heater phases below the margin"
+     ((:edit "hardware" "when (< (aref h k) +heater-margin+) collect k)" "when (< (aref h k) -1d0) collect k)"))
+     (cl-photonic/tests::hardware-mesh-drives-with-wraps))
+    ("the internal phase is 2 theta, not pi - 2 theta"
+     ((:edit "hardware" "(psi (- pi (* 2 (mesh-cell-theta cell))))" "(psi (* 2 (mesh-cell-theta cell)))"))
+     (cl-photonic/tests::hardware-mesh-drives-realise-mesh cl-photonic/tests::hardware-program-unitary-known))
+    ("the beam splitters' common phase is not carried on"
+     ((:edit "hardware" "(p (* y (cis (/ psi 2)))))" "(p y))"))
+     (cl-photonic/tests::hardware-mesh-drives-realise-mesh))
+    ("common phases are carried the wrong way through the mesh"
+     ((:edit "hardware" "(dolist (k (if (eq (mesh-convention mesh) :tbs-then-ps)" "(dolist (k (if (eq (mesh-convention mesh) :ps-then-tbs)"))
+     (cl-photonic/tests::hardware-mesh-drives-realise-mesh))
+    ("MESH-DRIVES accepts drives beyond the largest"
+     ((:edit "hardware" "(when (find-if (lambda (d) (> d +largest-drive+)) drives)" "(when nil"))
+     (cl-photonic/tests::hardware-mesh-drives-refusals))
+    ("the unsettable phases are fitted on the wrong side"
+     ((:edit "hardware" "(columns (eq (processor-convention processor) :tbs-then-ps))" "(columns (eq (processor-convention processor) :ps-then-tbs))"))
+     (cl-photonic/tests::hardware-mesh-drives-realise-mesh cl-photonic/tests::hardware-program-unitary-known))
+    ("the programming distance is absolute, not relative"
+     ((:edit "hardware" "(sqrt (/ num den))))" "(sqrt num)))"))
+     (cl-photonic/tests::hardware-program-unitary-known))
+    ("refinement takes every step, better or worse"
+     ((:edit "hardware" "(when (< cost2 cost)" "(when t"))
+     (cl-photonic/tests::hardware-program-unitary-improves cl-photonic/tests::hardware-program-unitary-known))
+    ("PROGRAM-UNITARY swaps its two distances"
+     ((:edit "hardware" "(values (copy-seq drives) (distance drives) (distance start))" "(values (copy-seq drives) (distance start) (distance drives))"))
+     (cl-photonic/tests::hardware-program-unitary-improves))
+    ("refinement lets a drive go negative"
+     ((:edit "hardware" "(max 0d0 (+ (aref drives k) (aref delta k)))" "(+ (aref drives k) (aref delta k))"))
+     (cl-photonic/tests::hardware-program-unitary-known cl-photonic/tests::hardware-rare-branches))
+    ("CHARACTERISE reports intensities, not amplitudes"
+     ((:edit "hardware" "(complex (sqrt (max intensity 0d0)) 0d0)" "(complex (max intensity 0d0) 0d0)"))
+     (cl-photonic/tests::hardware-characterise-exact))
+    ("the small-mean Poisson sampler counts one too many"
+     ((:edit "hardware" "(product (funcall uniform))
+            (k 0))" "(product (funcall uniform))
+            (k 1))"))
+     (cl-photonic/tests::hardware-noise-distributions))
+    ("the rejection sampler's hat is too wide"
+     ((:edit "hardware" "(* 2.53d0 smu)" "(* 3.53d0 smu)"))
+     (cl-photonic/tests::hardware-noise-distributions))
+    ("the rejection sampler's acceptance is off by a factor of the mean"
+     ((:edit "hardware" "(* k log-mean)" "(* (1+ k) log-mean)"))
+     (cl-photonic/tests::hardware-noise-distributions))
+    ("the detector noise has the wrong spread"
+     ((:edit "hardware" "(sqrt (* -2d0 (log u)))" "(sqrt (* -1d0 (log u)))"))
+     (cl-photonic/tests::hardware-noise-distributions))
+    ("reconstruction takes the imaginary part with the wrong sign"
+     ((:edit "hardware" "(im (flush (- base (intensity i k h j (complex 0d0 h))))))" "(im (flush (- (intensity i k h j (complex 0d0 h)) base))))"))
+     (cl-photonic/tests::hardware-reconstruction-exact))
+    ("reconstruction forgets a conjugate below the reference column"
+     ((:edit "hardware" "(t (flush (/ (conjugate (gethash (list i j k) cross)) modulus)))" "(t (flush (/ (gethash (list i j k) cross) modulus)))"))
+     (cl-photonic/tests::hardware-reconstruction-exact))
+    ("amplitude fidelity normalises columns as rows"
+     ((:edit "hardware" "(:columns (dotimes (j c)" "(:rows (dotimes (j c)"))
+     (cl-photonic/tests::hardware-amplitude-fidelity-known))
+    ("nothing is flushed"
+     ((:edit "hardware" "(flet ((part (x) (if (< (abs x) +negligible+) 0d0 x)))" "(flet ((part (x) x))"))
+     (cl-photonic/tests::hardware-strict-float-traps))
+    ("the QuiX preset counts one facet"
+     ((:edit "hardware" "(derived (- 2.9d0 (* 2 0.9d0) (* 0.07d0 length)))" "(derived (- 2.9d0 0.9d0 (* 0.07d0 length)))"))
+     (cl-photonic/tests::hardware-quix-preset-published-figures))
+    ("the Alquor preset allows more than 4 dB"
+     ((:edit "hardware" "insertion-loss insertion-loss 0 4 \"a real from 0 to 4 (dB)\")" "insertion-loss insertion-loss 0 5 \"a real from 0 to 4 (dB)\")"))
+     (cl-photonic/tests::hardware-argument-errors cl-photonic/tests::hardware-alquor-preset-envelope))
+    ("random coupler errors are not clipped"
+     ((:edit "hardware" "(max (- limit) (min limit (* spread (gaussian uniform))))" "(* spread (gaussian uniform))"))
+     (cl-photonic/tests::hardware-random-coupler-errors-known))
+    ("negative drives are accepted"
+     ((:edit "hardware" "(<= 0 d +largest-drive+)" "(<= -1 d +largest-drive+)"))
+     (cl-photonic/tests::hardware-argument-errors))
+    ("INSERTION-LOSS doesn't check its processor"
+     ((:edit "hardware" "(check-processor 'insertion-loss processor)" ""))
+     (cl-photonic/tests::hardware-argument-errors cl-photonic/tests::hardware-hostile-arguments))
+    ("the hardware package exports a stray symbol"
+     ((export (intern "STRAY-HARDWARE" '#:cl-photonic/hardware) '#:cl-photonic/hardware))
+     (cl-photonic/tests::every-hardware-export-is-covered))
+    ("the hardware layer imports a fourth matrices symbol"
+     ((import 'cl-photonic/matrices:identity-matrix '#:cl-photonic/hardware))
+     (cl-photonic/tests::every-hardware-export-is-covered))))
 
 (defun undo-package-breaks ()
   "Take back the package changes that reloading the source doesn't undo."
@@ -620,7 +729,7 @@ with OLD replaced by NEW."
     (dolist (spec '(("STRAY-EXPORT" #:cl-photonic/conditions) ("LAYER-ONLY" #:cl-photonic/reports)
                     ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices) ("STRAY-MESH" #:cl-photonic/meshes)
                     ("STRAY-PERMANENT" #:cl-photonic/permanents) ("STRAY-PHOTON" #:cl-photonic/photons)
-                    ("STRAY-SAMPLE" #:cl-photonic/sampling)))
+                    ("STRAY-SAMPLE" #:cl-photonic/sampling) ("STRAY-HARDWARE" #:cl-photonic/hardware)))
       (destructuring-bind (name package) spec
         (let ((s (find-symbol name package)))
           (when s
@@ -634,6 +743,8 @@ with OLD replaced by NEW."
       (unintern 'cl-photonic/matrices:identity-matrix '#:cl-photonic/sampling))
     (when (eq (find-symbol "PERMANENT-METHODS" '#:cl-photonic/photons) 'cl-photonic/permanents:permanent-methods)
       (unintern 'cl-photonic/permanents:permanent-methods '#:cl-photonic/photons))
+    (when (eq (find-symbol "IDENTITY-MATRIX" '#:cl-photonic/hardware) 'cl-photonic/matrices:identity-matrix)
+      (unintern 'cl-photonic/matrices:identity-matrix '#:cl-photonic/hardware))
     (unuse-package '#:cl-photonic/matrices '#:cl-photonic/meshes)
     (unuse-package '#:cl-photonic/reports '#:cl-photonic/hardware)
     (use-package '(#:cl-photonic/conditions #:cl-photonic/matrices #:cl-photonic/permanents

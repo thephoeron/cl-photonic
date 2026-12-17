@@ -5,7 +5,7 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: milestone M6 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.6.**
+**Status: milestone M7 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.7.**
 The system, its packages, its condition hierarchy, the test harness and CI
 are in place (M1), and so are the matrices layer (M2): complex matrices,
 Householder QR, unitarity checks and Haar-random unitaries; and the meshes
@@ -20,7 +20,12 @@ partial distinguishability through a Gram matrix, and ancilla modes with
 heralding and postselection; and the sampling layer (M6): exact boson
 sampling by Clifford and Clifford's algorithm, for indistinguishable,
 partially distinguishable and lossy photons, with χ² tests of the
-samples against the exact distributions. The other layers export nothing yet;
+samples against the exact distributions; and the hardware layer (M7):
+processor models with phase responses, thermal crosstalk, coupler errors
+and loss, programming a processor to a unitary by its mesh and by
+Levenberg-Marquardt refinement, characterisation with shot and detector
+noise, and presets for QuiX Quantum's published 20-mode processor and
+announced Alquor. The other layers export nothing yet;
 they are built milestone by milestone.
 
 - [PITCH.md](PITCH.md): the approved pitch, with the design decisions,
@@ -50,9 +55,10 @@ Each layer uses only `common-lisp` and `cl-photonic/conditions`. A layer
 that builds on another imports just the symbols it needs from it (the
 meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the photons layer imports seven from the matrices layer
-and two from the permanents layer, and the sampling layer imports three
+and two from the permanents layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
-photons layer), so each layer is usable alone or with the layers it
+photons layer, and the hardware layer imports three from the matrices
+layer and eleven from the meshes layer), so each layer is usable alone or with the layers it
 builds on. cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 

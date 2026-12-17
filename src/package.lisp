@@ -193,7 +193,58 @@ loss and partial distinguishability (BUILD-PLAN.md, M6).")
 
 (defpackage #:cl-photonic/hardware
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:ensure-unitary)
+  (:import-from #:cl-photonic/meshes
+                #:cell-conventions
+                #:mesh-p
+                #:mesh-modes
+                #:mesh-cells
+                #:mesh-convention
+                #:mesh-cell-mode
+                #:mesh-cell-theta
+                #:mesh-cell-phi
+                #:layout-modes
+                #:clements-decomposition
+                #:reck-decomposition)
+  (:export #:phase-response
+           #:make-phase-response
+           #:phase-response-p
+           #:phase-response-offset
+           #:phase-response-gain
+           #:phase-response-exponent
+           #:processor
+           #:make-processor
+           #:processor-p
+           #:processor-name
+           #:processor-modes
+           #:processor-layout
+           #:processor-convention
+           #:processor-cell-modes
+           #:processor-element-count
+           #:processor-phase-responses
+           #:processor-coupler-errors
+           #:processor-crosstalk
+           #:processor-facet-loss
+           #:processor-propagation-loss
+           #:processor-path-lengths
+           #:processor-excess-loss
+           #:processor-sources
+           #:element-phases
+           #:transfer-matrix
+           #:insertion-loss
+           #:mesh-drives
+           #:programming-distance
+           #:program-unitary
+           #:characterise
+           #:normalisations
+           #:amplitude-fidelity
+           #:reconstruct-transfer-matrix
+           #:quix-20-mode-processor
+           #:alquor-processor
+           #:random-coupler-errors))
 (setf (documentation (find-package '#:cl-photonic/hardware) t)
       "Models of programmable photonic processors: processor
 descriptions, QuiX Quantum presets from their published figures,
