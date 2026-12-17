@@ -318,7 +318,7 @@ with OLD replaced by NEW."
     ("a PS-then-TBS cross cell swaps its output phases"
      ((:edit "meshes" "((zerop c) (values +half-pi+ 0d0 (unit-phase (- w12)) (unit-phase w21)))"
              "((zerop c) (values +half-pi+ 0d0 (unit-phase w21) (unit-phase (- w12))))"))
-     (cl-photonic/tests::permutation-known cl-photonic/tests::permutation-properties))
+     (cl-photonic/tests::permutation-known cl-photonic/tests::program-permutation-properties))
     ("PS-then-TBS carries its phases from the output, as TBS-then-PS does"
      ((:edit "meshes" "(progn (mapc #'absorb factors) (setf cells (nreverse cells)))" "(mapc #'absorb (reverse factors))"))
      (cl-photonic/tests::decomposition-properties))
@@ -336,7 +336,7 @@ with OLD replaced by NEW."
      (cl-photonic/tests::decomposition-errors))
     ("PROGRAM-PERMUTATION programs the inverse permutation"
      ((:edit "meshes" "(handler-case (permutation-matrix permutation)" "(handler-case (cl-photonic/matrices:adjoint (permutation-matrix permutation))"))
-     (cl-photonic/tests::permutation-known cl-photonic/tests::permutation-properties))
+     (cl-photonic/tests::permutation-known cl-photonic/tests::program-permutation-properties))
     ("PROGRAM-PERMUTATION lets PERMUTATION-MATRIX's error through as it is"
      ((:edit "meshes" "(argument-error ()
                     (argument-fail 'program-permutation" "(type-error ()
