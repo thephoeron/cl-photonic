@@ -224,6 +224,9 @@ Colin decided these on 2026-12-17.
 - Write the README with sources, limits and the "About this library"
   section.
 - Run every example in a fresh SBCL.
+- Verify the physics references against the papers: those in
+  `docs/photons.md` and `src/photons.lisp` (Scheel; Halmos; Tichy;
+  Shchesnovich) were cited from memory in M5.
 
 ### F10.2 Release readiness
 

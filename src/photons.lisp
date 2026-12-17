@@ -17,6 +17,9 @@
 ;;;; in pattern order: fewer photons first, then the larger count in the
 ;;;; earlier mode first, so (2 0) (1 1) (0 2).
 ;;;;
+;;;; The physics references below were cited from memory and are marked
+;;;; for verification during M10 (BUILD-PLAN.md, F10.1).
+;;;;
 ;;;; F5.1  Output probabilities by permanents (S. Scheel, "Permanents in
 ;;;;       linear optical networks", arXiv:quant-ph/0406127, 2004): for
 ;;;;       an input s and an output t with N photons each, the amplitude

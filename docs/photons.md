@@ -3,6 +3,11 @@
 Package: `cl-photonic/photons`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
 milestone M5 (features F5.1 to F5.4).
 
+The physics references on this page (Scheel; Halmos; Tichy;
+Shchesnovich) were cited from memory and have not yet been checked
+against the papers. They are marked for verification during M10
+(F10.1).
+
 The layer sends photons through a linear-optical network: Fock-state
 inputs and output patterns, exact output probabilities by permanents,
 number-resolving and threshold detection, exact loss by unitary dilation
