@@ -49,7 +49,24 @@
 
 (defpackage #:cl-photonic/matrices
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:export #:complex-matrix
+           #:complex-matrix-p
+           #:make-complex-matrix
+           #:matrix-rows
+           #:matrix-columns
+           #:copy-matrix
+           #:identity-matrix
+           #:permutation-matrix
+           #:matrix*
+           #:adjoint
+           #:frobenius-norm
+           #:frobenius-distance
+           #:qr-decomposition
+           #:*unitarity-tolerance*
+           #:unitarity-deviation
+           #:unitaryp
+           #:ensure-unitary
+           #:random-unitary))
 (setf (documentation (find-package '#:cl-photonic/matrices) t)
       "Complex double-float matrices: products, adjoints, identity and
 permutation matrices, Householder QR, unitarity checks and Haar-random

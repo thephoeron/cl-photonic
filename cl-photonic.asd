@@ -18,6 +18,7 @@
                 :serial t
                 :components ((:file "package")
                              (:file "conditions")
+                             (:file "matrices")
                              (:file "cl-photonic"))))
   :in-order-to ((asdf:test-op (asdf:test-op "cl-photonic/tests"))))
 
@@ -36,6 +37,8 @@
   :components ((:file "package")
                (:file "suite")
                (:file "conditions")
-               (:file "packages"))
+               (:file "packages")
+               (:file "statistics")
+               (:file "matrices"))
   :perform (asdf:test-op (op c)
              (uiop:symbol-call '#:cl-falsify '#:test-system "CL-PHOTONIC/TESTS:ALL")))

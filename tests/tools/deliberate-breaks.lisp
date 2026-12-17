@@ -18,7 +18,11 @@
 (defpackage #:cl-photonic/breaks (:use #:cl))
 (in-package #:cl-photonic/breaks)
 
-(defun source (name) (asdf:system-relative-pathname "cl-photonic" (format nil "src/~A.lisp" name)))
+(defun source (name)
+  "The source file NAME: a file of src/, or, when NAME has a slash, the file
+NAME.lisp of the system."
+  (asdf:system-relative-pathname
+   "cl-photonic" (format nil (if (find #\/ name) "~A.lisp" "src/~A.lisp") name)))
 
 (defun load-edited-source (name old new)
   "Load the source file NAME with the text OLD replaced by NEW, which must occur in it."
@@ -28,13 +32,26 @@
       (load in))))
 
 (defun restore ()
-  "Load the real source again, over whatever a break changed."
+  "Load the real source again, over whatever a break changed.  The
+DEFVAR of *UNITARITY-TOLERANCE* sets it only when it is unbound, so it is
+made unbound first."
+  (makunbound 'cl-photonic/matrices:*unitarity-tolerance*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "cl-photonic")) (load (source name)))))
+    (dolist (name '("package" "conditions" "matrices" "cl-photonic" "tests/statistics"))
+      (load (source name)))))
+
+(defun apply-break (form)
+  "Evaluate FORM, or, for (:EDIT name old new), load the source file NAME
+with OLD replaced by NEW."
+  (if (and (consp form) (eq (first form) :edit))
+      (apply #'load-edited-source (rest form))
+      (eval form)))
 
 ;;; Each break: a description, the forms that break the library, and the tests
 ;;; aimed at it.  The forms are read and evaluated in the conditions package,
-;;; so that their symbols are the library's own; the tests are read here.
+;;; so that their symbols are the library's own; the tests are read here.  A
+;;; form (:EDIT name old new) loads the source file NAME with the text OLD
+;;; replaced by NEW, so that a break inside a function needs no copy of it.
 (defmacro breaks (&rest entries)
   `(list ,@(loop for (description forms tests) in entries
                  collect `(list ,description ,(prin1-to-string forms) ',tests))))
@@ -113,13 +130,125 @@
      (cl-photonic/tests::top-level-package))
     ("the top-level package exports a symbol of its own"
      ((export (intern "TOP-ONLY" '#:cl-photonic) '#:cl-photonic))
-     (cl-photonic/tests::top-level-package))))
+     (cl-photonic/tests::top-level-package))
+    ;; M2, the matrices layer.
+    ("COMPLEX-MATRIX-P accepts any two-dimensional array"
+     ((:edit "matrices" "(unless (typep (row-major-aref object i) '(complex double-float))" "(unless t"))
+     (cl-photonic/tests::complex-matrix-type))
+    ("entries lose their imaginary parts"
+     ((:edit "matrices" "(coerce (imagpart value) 'double-float))" "0d0)"))
+     (cl-photonic/tests::construction-known cl-photonic/tests::product-known))
+    ("MAKE-COMPLEX-MATRIX ignores its initial element"
+     ((:edit "matrices" "(setf (row-major-aref m i) value)" "(setf (row-major-aref m i) (* 0 value))"))
+     (cl-photonic/tests::construction-known))
+    ("the default initial element is 1"
+     ((:edit "matrices" "&key (initial-element 0)" "&key (initial-element 1)"))
+     (cl-photonic/tests::construction-known))
+    ("an array of initial contents is read transposed"
+     ((:edit "matrices" "(aref initial-contents i j)" "(aref initial-contents j i)"))
+     (cl-photonic/tests::construction-known))
+    ("initial contents with the wrong columns are accepted"
+     ((:edit "matrices" "(unless (equal dimensions (list rows columns))" "(unless (eql (first dimensions) rows)"))
+     (cl-photonic/tests::construction-errors))
+    ("a negative size is accepted"
+     ((:edit "matrices" "(unless (typep value '(integer 0))" "(unless (typep value 'integer)"))
+     (cl-photonic/tests::construction-errors cl-photonic/tests::random-unitary-known))
+    ("MATRIX-ROWS returns the columns"
+     ((:edit "matrices" "(check-matrix 'matrix-rows 'matrix matrix)
+  (array-dimension matrix 0)" "(check-matrix 'matrix-rows 'matrix matrix)
+  (array-dimension matrix 1)"))
+     (cl-photonic/tests::construction-known))
+    ("COPY-MATRIX returns its argument"
+     ((:edit "matrices" "(dotimes (i (array-total-size matrix) copy)" "(dotimes (i 0 matrix)"))
+     (cl-photonic/tests::product-known cl-photonic/tests::product-properties))
+    ("the identity has its ones on the antidiagonal"
+     ((:edit "matrices" "(setf (aref m i i) #C(1d0 0d0))" "(setf (aref m i (- n i 1)) #C(1d0 0d0))"))
+     (cl-photonic/tests::identity-and-permutation-known cl-photonic/tests::product-properties))
+    ("permutation matrices are transposed"
+     ((:edit "matrices" "(setf (aref m (elt permutation j) j)" "(setf (aref m j (elt permutation j))"))
+     (cl-photonic/tests::identity-and-permutation-known cl-photonic/tests::permutation-properties))
+    ("a permutation may repeat a mode"
+     ((:edit "matrices" "(not (aref seen k))" "t"))
+     (cl-photonic/tests::identity-and-permutation-known))
+    ("the product leaves out its last term"
+     ((:edit "matrices" "(dotimes (k inner)" "(dotimes (k (max 0 (1- inner)))"))
+     (cl-photonic/tests::product-known cl-photonic/tests::product-properties))
+    ("the product doesn't check dimensions"
+     ((:edit "matrices" "(unless (= (array-dimension product 1) (array-dimension next 0))"
+             "(unless (<= (array-dimension next 0) (array-dimension product 1))"))
+     (cl-photonic/tests::product-known))
+    ("the adjoint doesn't conjugate"
+     ((:edit "matrices" "(conjugate (aref matrix i j))" "(aref matrix i j)"))
+     (cl-photonic/tests::adjoint-and-norms-known cl-photonic/tests::adjoint-properties))
+    ("the Frobenius norm is squared"
+     ((:edit "matrices" "(sqrt (sum-of-squares matrix))" "(sum-of-squares matrix)"))
+     (cl-photonic/tests::adjoint-and-norms-known cl-photonic/tests::frobenius-properties))
+    ("the Frobenius distance adds instead of subtracting"
+     ((:edit "matrices" "(- (row-major-aref matrix i) (row-major-aref other i))"
+             "(+ (row-major-aref matrix i) (row-major-aref other i))"))
+     (cl-photonic/tests::adjoint-and-norms-known cl-photonic/tests::frobenius-properties))
+    ("the QR reflects onto +|x| instead of -|x|"
+     ((:edit "matrices" "(alpha (- (* (phase-of (aref r k k)) norm)))" "(alpha (* (phase-of (aref r k k)) norm))"))
+     (cl-photonic/tests::qr-known))
+    ("the QR leaves the entries below the diagonal"
+     ((:edit "matrices" "(loop for i from (1+ k) below m do (setf (aref r i k) #C(0d0 0d0)))" ""))
+     (cl-photonic/tests::qr-known cl-photonic/tests::qr-properties))
+    ("the QR reflects R with H = I - v v*/(v* v)"
+     ((:edit "matrices" "(f (/ (* 2 s) vv))" "(f (/ s vv))"))
+     (cl-photonic/tests::qr-properties))
+    ("Q is accumulated without conjugating v"
+     ((:edit "matrices" "(* f (conjugate (aref v i)))" "(* f (aref v i))"))
+     (cl-photonic/tests::qr-known cl-photonic/tests::qr-properties))
+    ("the deviation forgets to subtract the identity"
+     ((:edit "matrices" "(frobenius-distance (multiply-two (adjoint matrix) matrix) (identity-matrix n))"
+             "(frobenius-norm (multiply-two (adjoint matrix) matrix))"))
+     (cl-photonic/tests::unitarity-known cl-photonic/tests::unitarity-properties))
+    ("a deviation equal to the tolerance fails"
+     ((:edit "matrices" "(values (<= deviation tolerance) deviation)" "(values (< deviation tolerance) deviation)"))
+     (cl-photonic/tests::unitarity-known))
+    ("a negative tolerance is accepted"
+     ((:edit "matrices" "(unless (and (realp value) (>= value 0))" "(unless (realp value)"))
+     (cl-photonic/tests::unitarity-known))
+    ("NOT-UNITARY doesn't name the caller's operator"
+     ((:edit "matrices" ":operator operator :deviation" ":operator 'ensure-unitary :deviation"))
+     (cl-photonic/tests::unitarity-known))
+    ("the default tolerance is 1e-6"
+     ((setf cl-photonic/matrices:*unitarity-tolerance* 1d-6))
+     (cl-photonic/tests::unitarity-known))
+    ("Mezzadri's phase correction is left out"
+     ((:edit "matrices" "(setf (aref q i j) (* (aref q i j) phase))" "(setf (aref q i j) (aref q i j))"))
+     (cl-photonic/tests::haar-distribution))
+    ("the phase correction multiplies by r_jj, not by its phase"
+     ((:edit "matrices" "(phase (phase-of (aref r j j)))" "(phase (aref r j j))"))
+     (cl-photonic/tests::random-unitary-properties))
+    ("the test's Kolmogorov tail uses exp(-k^2 x^2)"
+     ((:edit "tests/statistics" "(exp (* -2 k k x x))" "(exp (* -1 k k x x))"))
+     (cl-photonic/tests::kolmogorov-tail-known))
+    ;; Using the conjugate phases in the correction is not here: for N = 2 it
+    ;; still gives exactly Haar unitaries (U.diag(conj(d)^2), with d_j the
+    ;; phases of U_11 and U_22, is again in U(2) with uniform parameters), and
+    ;; moment checks for N = 3 and 5 match Haar too, so no test should find it.
+    ("the Gaussians are real"
+     ((:edit "matrices" "(complex (* radius (cos angle)) (* radius (sin angle)))" "(complex (* radius (cos angle)) 0d0)"))
+     (cl-photonic/tests::haar-distribution))
+    ("Box-Muller's radius is uniform, so the entries aren't Gaussian"
+     ((:edit "matrices" "(radius (sqrt (- (log u1))))" "(radius (sqrt u1))"))
+     (cl-photonic/tests::haar-distribution))
+    ("RANDOM-UNITARY ignores its uniforms"
+     ((:edit "matrices" "(cond (uniform" "(cond (nil"))
+     (cl-photonic/tests::random-unitary-known))
+    ("a uniform outside [0, 1) is accepted"
+     ((:edit "matrices" "(unless (and (realp u) (<= 0 u) (< u 1))" "(unless (realp u)"))
+     (cl-photonic/tests::random-unitary-known))
+    ("the matrices package exports a stray symbol"
+     ((export (intern "STRAY-MATRIX" '#:cl-photonic/matrices) '#:cl-photonic/matrices))
+     (cl-photonic/tests::every-matrices-export-is-covered))))
 
 (defun undo-package-breaks ()
   "Take back the package changes that reloading the source doesn't undo."
   (let ((top (find-package '#:cl-photonic)))
     (dolist (spec '(("STRAY-EXPORT" #:cl-photonic/conditions) ("LAYER-ONLY" #:cl-photonic/reports)
-                    ("TOP-ONLY" #:cl-photonic)))
+                    ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices)))
       (destructuring-bind (name package) spec
         (let ((s (find-symbol name package)))
           (when s
@@ -138,7 +267,7 @@
     (destructuring-bind (description forms tests) break
       (let ((*package* (find-package '#:cl-photonic/conditions)))
         (handler-bind ((warning #'muffle-warning))
-          (dolist (form (read-from-string forms)) (eval form))))
+          (dolist (form (read-from-string forms)) (apply-break form))))
       (let* ((report (cl-falsify:run tests :print nil))
              (falsified (remove-if-not (lambda (r) (member (cl-falsify:result-status r) '(:failed :errored)))
                                        (cl-falsify:report-results report))))

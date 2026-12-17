@@ -1,0 +1,384 @@
+;;;; src/matrices.lisp
+
+;;;; Copyright (c) 2026 the cl-photonic authors: Claude (Anthropic), author,
+;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
+;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
+
+;;;; Complex double-float matrices (BUILD-PLAN.md, M2), in pure Common Lisp
+;;;; with no foreign libraries (decision D2).
+;;;;
+;;;; A complex matrix is any two-dimensional array whose elements are all
+;;;; of type (COMPLEX DOUBLE-FLOAT).  The matrices this layer makes are
+;;;; specialised arrays, with element type (COMPLEX DOUBLE-FLOAT), wherever
+;;;; the implementation offers that specialisation; elsewhere (CLISP, for
+;;;; one) they are general arrays that hold only complex double-floats.
+;;;; Every exported operator checks its arguments and signals ARGUMENT-ERROR
+;;;; or DIMENSION-MISMATCH, naming itself as the operator.
+;;;;
+;;;; F2.1  the complex matrix core: construction, identity and permutation
+;;;;       matrices, products, adjoints and Frobenius norms.
+;;;; F2.2  Householder QR, and unitarity checks with a stated tolerance.
+;;;; F2.3  Haar-random unitaries by Mezzadri's method, on top of the QR.
+
+(in-package #:cl-photonic/matrices)
+
+;;; ------------------------------------------------------------------
+;;; Checking arguments
+
+(defun argument-fail (operator name value expected)
+  "Signal ARGUMENT-ERROR from OPERATOR about the argument NAME."
+  (error 'argument-error :operator operator :name name :value value :expected expected))
+
+(defun check-size (operator name value)
+  "Signal ARGUMENT-ERROR unless VALUE is a non-negative integer."
+  (unless (typep value '(integer 0))
+    (argument-fail operator name value "a non-negative integer")))
+
+(defun complex-matrix-p (object)
+  "True when OBJECT is a complex matrix: a two-dimensional array whose
+elements are all complex double-floats."
+  (and (arrayp object)
+       (= (array-rank object) 2)
+       (or (equal (array-element-type object) '(complex double-float))
+           (dotimes (i (array-total-size object) t)
+             (unless (typep (row-major-aref object i) '(complex double-float))
+               (return nil))))))
+
+(deftype complex-matrix ()
+  "A two-dimensional array whose elements are all complex double-floats."
+  '(and array (satisfies complex-matrix-p)))
+
+(defun check-matrix (operator name value)
+  "Signal ARGUMENT-ERROR unless VALUE is a complex matrix."
+  (unless (complex-matrix-p value)
+    (argument-fail operator name value
+                   "a complex matrix (a two-dimensional array of complex double-floats)")))
+
+(defun check-square (operator name value)
+  "Signal ARGUMENT-ERROR unless VALUE is a square complex matrix."
+  (check-matrix operator name value)
+  (unless (= (array-dimension value 0) (array-dimension value 1))
+    (argument-fail operator name value "a square complex matrix")))
+
+(defun check-tolerance (operator value)
+  "Signal ARGUMENT-ERROR unless VALUE is a non-negative real."
+  (unless (and (realp value) (>= value 0))
+    (argument-fail operator 'tolerance value "a non-negative real")))
+
+(defun to-complex-double (operator name value)
+  "VALUE, a number, as a complex double-float; ARGUMENT-ERROR otherwise.
+Unlike COERCE, this returns a complex even when the imaginary part is zero."
+  (unless (numberp value)
+    (argument-fail operator name value "a number"))
+  (complex (coerce (realpart value) 'double-float)
+           (coerce (imagpart value) 'double-float)))
+
+;;; ------------------------------------------------------------------
+;;; F2.1  The complex matrix core
+
+(defun new-matrix (rows columns)
+  "A fresh ROWS x COLUMNS complex matrix of zeros, specialised where the
+implementation offers (COMPLEX DOUBLE-FLOAT) arrays."
+  (make-array (list rows columns) :element-type '(complex double-float)
+                                  :initial-element #C(0d0 0d0)))
+
+(defun contents-dimensions (operator contents columns)
+  "The dimensions of CONTENTS, a two-dimensional array or a sequence of
+sequences of equal length, as a list (rows columns).  An empty sequence
+has no rows to show its columns, so it counts as COLUMNS wide."
+  (cond ((and (arrayp contents) (= (array-rank contents) 2))
+         (array-dimensions contents))
+        ((and (typep contents 'sequence)
+              (every (lambda (row) (typep row 'sequence)) contents))
+         (let ((lengths (map 'list #'length contents)))
+           (unless (every (lambda (n) (= n (first lengths))) lengths)
+             (argument-fail operator 'initial-contents contents
+                            "a sequence of rows of equal length"))
+           (list (length contents) (if lengths (first lengths) columns))))
+        (t (argument-fail operator 'initial-contents contents
+                          "a two-dimensional array or a sequence of sequences"))))
+
+(defun make-complex-matrix (rows columns &key (initial-element 0) (initial-contents nil contents-p))
+  "A fresh ROWS x COLUMNS complex matrix.  Its entries are INITIAL-ELEMENT,
+any number, or, when INITIAL-CONTENTS is given, the numbers in it: a
+two-dimensional array or a sequence of rows, of exactly ROWS x COLUMNS
+(an empty sequence suits any COLUMNS when ROWS is 0).  Each entry becomes
+a complex double-float.  Signals ARGUMENT-ERROR for a size that isn't a
+non-negative integer, or an entry that isn't a number, and
+DIMENSION-MISMATCH when INITIAL-CONTENTS has other dimensions."
+  (check-size 'make-complex-matrix 'rows rows)
+  (check-size 'make-complex-matrix 'columns columns)
+  (let ((m (new-matrix rows columns)))
+    (if contents-p
+        (let ((dimensions (contents-dimensions 'make-complex-matrix initial-contents columns)))
+          (unless (equal dimensions (list rows columns))
+            (error 'dimension-mismatch :operator 'make-complex-matrix
+                                       :expected (list rows columns) :actual dimensions))
+          (dotimes (i rows)
+            (dotimes (j columns)
+              (setf (aref m i j)
+                    (to-complex-double 'make-complex-matrix 'initial-contents
+                                       (if (and (arrayp initial-contents) (= (array-rank initial-contents) 2))
+                                           (aref initial-contents i j)
+                                           (elt (elt initial-contents i) j)))))))
+        (let ((value (to-complex-double 'make-complex-matrix 'initial-element initial-element)))
+          (dotimes (i (* rows columns))
+            (setf (row-major-aref m i) value))))
+    m))
+
+(defun matrix-rows (matrix)
+  "The number of rows of the complex matrix MATRIX."
+  (check-matrix 'matrix-rows 'matrix matrix)
+  (array-dimension matrix 0))
+
+(defun matrix-columns (matrix)
+  "The number of columns of the complex matrix MATRIX."
+  (check-matrix 'matrix-columns 'matrix matrix)
+  (array-dimension matrix 1))
+
+(defun copy-matrix (matrix)
+  "A fresh complex matrix with the same entries as MATRIX, specialised
+where the implementation offers it."
+  (check-matrix 'copy-matrix 'matrix matrix)
+  (let ((copy (new-matrix (array-dimension matrix 0) (array-dimension matrix 1))))
+    (dotimes (i (array-total-size matrix) copy)
+      (setf (row-major-aref copy i) (row-major-aref matrix i)))))
+
+(defun identity-matrix (n)
+  "The N x N identity matrix."
+  (check-size 'identity-matrix 'n n)
+  (let ((m (new-matrix n n)))
+    (dotimes (i n m)
+      (setf (aref m i i) #C(1d0 0d0)))))
+
+(defun permutation-matrix (permutation)
+  "The N x N permutation matrix P of PERMUTATION, a sequence holding each
+of the integers 0 to N-1 once.  P sends the basis vector of mode J to the
+basis vector of mode (ELT PERMUTATION J): P[p(j), j] = 1, and every other
+entry is 0.  So a photon entering mode J leaves mode p(j), and the matrix
+of p then q, (PERMUTATION-MATRIX r) with r(j) = q(p(j)), is the product
+(MATRIX* (PERMUTATION-MATRIX q) (PERMUTATION-MATRIX p))."
+  (let* ((n (if (typep permutation 'sequence)
+                (length permutation)
+                (argument-fail 'permutation-matrix 'permutation permutation
+                               "a sequence of the integers 0 to N-1, each once")))
+         (seen (make-array n :initial-element nil)))
+    (map nil (lambda (k)
+               (unless (and (typep k 'integer) (< -1 k n) (not (aref seen k)))
+                 (argument-fail 'permutation-matrix 'permutation permutation
+                                "a sequence of the integers 0 to N-1, each once"))
+               (setf (aref seen k) t))
+         permutation)
+    (let ((m (new-matrix n n)))
+      (dotimes (j n m)
+        (setf (aref m (elt permutation j) j) #C(1d0 0d0))))))
+
+(defun multiply-two (a b)
+  "The product of the complex matrices A and B, whose dimensions agree."
+  (let* ((rows (array-dimension a 0))
+         (inner (array-dimension a 1))
+         (columns (array-dimension b 1))
+         (c (new-matrix rows columns)))
+    (dotimes (i rows c)
+      (dotimes (j columns)
+        (let ((sum #C(0d0 0d0)))
+          (dotimes (k inner)
+            (setf sum (+ sum (* (aref a i k) (aref b k j)))))
+          (setf (aref c i j) sum))))))
+
+(defun matrix* (matrix &rest more)
+  "The product of the complex matrices MATRIX and MORE, from left to right,
+as a fresh matrix; with no MORE, a copy of MATRIX.  Signals
+DIMENSION-MISMATCH when a matrix's rows don't match the columns of the
+product so far."
+  (check-matrix 'matrix* 'matrix matrix)
+  (let ((product (copy-matrix matrix)))
+    (dolist (next more product)
+      (check-matrix 'matrix* 'matrix next)
+      (unless (= (array-dimension product 1) (array-dimension next 0))
+        (error 'dimension-mismatch :operator 'matrix*
+                                   :expected (list (array-dimension product 1) (array-dimension next 1))
+                                   :actual (array-dimensions next)))
+      (setf product (multiply-two product next)))))
+
+(defun adjoint (matrix)
+  "The conjugate transpose of the complex matrix MATRIX, as a fresh matrix."
+  (check-matrix 'adjoint 'matrix matrix)
+  (let* ((rows (array-dimension matrix 0))
+         (columns (array-dimension matrix 1))
+         (result (new-matrix columns rows)))
+    (dotimes (i rows result)
+      (dotimes (j columns)
+        (setf (aref result j i) (conjugate (aref matrix i j)))))))
+
+(defun sum-of-squares (matrix &optional other)
+  "The sum of |m_ij|^2 over MATRIX, or over MATRIX - OTHER when OTHER is given."
+  (let ((sum 0d0))
+    (dotimes (i (array-total-size matrix) sum)
+      (let ((e (if other
+                   (- (row-major-aref matrix i) (row-major-aref other i))
+                   (row-major-aref matrix i))))
+        (incf sum (+ (* (realpart e) (realpart e)) (* (imagpart e) (imagpart e))))))))
+
+(defun frobenius-norm (matrix)
+  "The Frobenius norm of the complex matrix MATRIX: the square root of the
+sum of the squared moduli of its entries, as a double-float."
+  (check-matrix 'frobenius-norm 'matrix matrix)
+  (sqrt (sum-of-squares matrix)))
+
+(defun frobenius-distance (a b)
+  "The Frobenius norm of A - B, for complex matrices A and B of the same
+dimensions, as a double-float.  Signals DIMENSION-MISMATCH otherwise."
+  (check-matrix 'frobenius-distance 'a a)
+  (check-matrix 'frobenius-distance 'b b)
+  (unless (equal (array-dimensions a) (array-dimensions b))
+    (error 'dimension-mismatch :operator 'frobenius-distance
+                               :expected (array-dimensions a) :actual (array-dimensions b)))
+  (sqrt (sum-of-squares a b)))
+
+;;; ------------------------------------------------------------------
+;;; F2.2  Householder QR and unitarity checks
+
+(defun phase-of (z)
+  "Z / |Z| for a non-zero complex Z, and 1 for zero."
+  (if (zerop z) #C(1d0 0d0) (/ z (abs z))))
+
+(defun qr-decomposition (matrix)
+  "The full QR decomposition of the M x N complex matrix MATRIX by
+Householder reflections: returns Q, an M x M unitary matrix, and R, an
+M x N upper-triangular matrix, with MATRIX = QR up to rounding.  Entries
+of R below its diagonal are exactly zero.
+
+Column K's reflection maps the column's part from row K down, x, onto
+alpha e_1, with alpha = -(x_1/|x_1|) |x|, the sign that avoids
+cancellation; a column that is already zero there is left alone.  So the
+diagonal entries of R are complex in general, and the factorisation is
+unique only up to the phases of R's diagonal: RANDOM-UNITARY fixes them."
+  (check-matrix 'qr-decomposition 'matrix matrix)
+  (let* ((m (array-dimension matrix 0))
+         (n (array-dimension matrix 1))
+         (r (copy-matrix matrix))
+         (q (identity-matrix m))
+         (v (make-array m :element-type '(complex double-float) :initial-element #C(0d0 0d0))))
+    (dotimes (k (min (max 0 (1- m)) n))
+      (let ((norm (let ((s 0d0))
+                    (loop for i from k below m
+                          do (let ((e (aref r i k)))
+                               (incf s (+ (* (realpart e) (realpart e)) (* (imagpart e) (imagpart e))))))
+                    (sqrt s))))
+        (unless (zerop norm)
+          (let* ((alpha (- (* (phase-of (aref r k k)) norm)))
+                 (vv 0d0))
+            ;; v = x - alpha e_1, stored in V[k..m-1]
+            (loop for i from k below m do (setf (aref v i) (aref r i k)))
+            (decf (aref v k) alpha)
+            (loop for i from k below m
+                  do (let ((e (aref v i)))
+                       (incf vv (+ (* (realpart e) (realpart e)) (* (imagpart e) (imagpart e))))))
+            ;; R <- H R on columns k+1 .. n-1, with H = I - 2 v v* / (v* v)
+            (loop for j from (1+ k) below n
+                  do (let ((s #C(0d0 0d0)))
+                       (loop for i from k below m
+                             do (setf s (+ s (* (conjugate (aref v i)) (aref r i j)))))
+                       (let ((f (/ (* 2 s) vv)))
+                         (loop for i from k below m
+                               do (decf (aref r i j) (* f (aref v i)))))))
+            ;; Column k becomes alpha e_1 exactly.
+            (setf (aref r k k) alpha)
+            (loop for i from (1+ k) below m do (setf (aref r i k) #C(0d0 0d0)))
+            ;; Q <- Q H
+            (dotimes (row m)
+              (let ((s #C(0d0 0d0)))
+                (loop for i from k below m
+                      do (setf s (+ s (* (aref q row i) (aref v i)))))
+                (let ((f (/ (* 2 s) vv)))
+                  (loop for i from k below m
+                        do (decf (aref q row i) (* f (conjugate (aref v i))))))))))))
+    (values q r)))
+
+(defvar *unitarity-tolerance* 1d-10
+  "The default tolerance of the unitarity checks: the largest deviation,
+as UNITARITY-DEVIATION measures it, that still counts as unitary.  The
+rounding error of a product of N x N unitaries in double-floats is of the
+order of N^2 times 1.1d-16, so 1d-10 leaves room for matrices of a few
+hundred modes; bind or pass a larger tolerance for bigger ones.")
+
+(defun unitarity-deviation (matrix)
+  "How far the square complex matrix MATRIX is from unitary: the Frobenius
+norm of U*U - I, where U* is the adjoint of MATRIX, as a double-float.  It
+is 0 for a unitary matrix, up to rounding."
+  (check-square 'unitarity-deviation 'matrix matrix)
+  (let ((n (array-dimension matrix 0)))
+    (frobenius-distance (multiply-two (adjoint matrix) matrix) (identity-matrix n))))
+
+(defun unitaryp (matrix &key (tolerance *unitarity-tolerance*))
+  "True when the square complex matrix MATRIX is unitary within TOLERANCE:
+when its UNITARITY-DEVIATION is at most TOLERANCE, a non-negative real.
+The deviation is the second value."
+  (check-tolerance 'unitaryp tolerance)
+  (let ((deviation (unitarity-deviation matrix)))
+    (values (<= deviation tolerance) deviation)))
+
+(defun ensure-unitary (matrix &key (tolerance *unitarity-tolerance*) (operator 'ensure-unitary))
+  "Return MATRIX when it is unitary within TOLERANCE (as UNITARYP decides);
+otherwise signal NOT-UNITARY, with the deviation and the tolerance, from
+OPERATOR: an operator that needs a unitary names itself here."
+  (check-tolerance 'ensure-unitary tolerance)
+  (multiple-value-bind (unitary deviation) (unitaryp matrix :tolerance tolerance)
+    (unless unitary
+      (error 'not-unitary :operator operator :deviation deviation :tolerance tolerance))
+    matrix))
+
+;;; ------------------------------------------------------------------
+;;; F2.3  Haar-random unitaries
+
+(defun uniform-source (random-state uniform)
+  "A function of no arguments returning double-floats uniform in [0, 1):
+UNIFORM, checked on each call, when given; else one drawing from
+RANDOM-STATE with CL:RANDOM."
+  (cond (uniform
+         (unless (functionp uniform)
+           (argument-fail 'random-unitary 'uniform uniform
+                          "a function of no arguments returning reals in [0, 1)"))
+         (lambda ()
+           (let ((u (funcall uniform)))
+             (unless (and (realp u) (<= 0 u) (< u 1))
+               (argument-fail 'random-unitary 'uniform u "a real in [0, 1)"))
+             (coerce u 'double-float))))
+        (t
+         (unless (random-state-p random-state)
+           (argument-fail 'random-unitary 'random-state random-state "a random state"))
+         (lambda () (random 1d0 random-state)))))
+
+(defun complex-gaussian (uniform)
+  "A standard complex Gaussian, (g1 + i g2)/sqrt 2 with g1 and g2
+independent standard normals, from two uniforms by the Box-Muller
+transform (Box and Muller, Ann. Math. Statist. 29, 1958)."
+  (let* ((u1 (- 1d0 (funcall uniform)))          ; in (0, 1], so its log is finite
+         (u2 (funcall uniform))
+         (radius (sqrt (- (log u1))))            ; sqrt(-2 ln u1) / sqrt 2
+         (angle (* (load-time-value (* 2 (coerce pi 'double-float))) u2)))
+    (complex (* radius (cos angle)) (* radius (sin angle)))))
+
+(defun random-unitary (n &key (random-state *random-state*) uniform)
+  "A random N x N unitary matrix, distributed by Haar measure on U(N), by
+Mezzadri's method (F. Mezzadri, \"How to generate random matrices from the
+classical compact groups\", Notices of the AMS 54, 2007): fill Z with
+independent standard complex Gaussians, factor Z = QR, and return Q times
+the diagonal matrix of the phases r_jj/|r_jj|.  Without that last step Q
+would depend on the QR's phase convention and not be Haar-distributed.
+
+Uniform numbers come from UNIFORM, a function of no arguments returning
+reals in [0, 1), when it is given, and otherwise from RANDOM-STATE with
+CL:RANDOM.  UNIFORM lets a caller reproduce a matrix on any
+implementation; RANDOM-STATE sequences differ between implementations."
+  (check-size 'random-unitary 'n n)
+  (let ((uniform (uniform-source random-state uniform))
+        (z (new-matrix n n)))
+    (dotimes (i (* n n))
+      (setf (row-major-aref z i) (complex-gaussian uniform)))
+    (multiple-value-bind (q r) (qr-decomposition z)
+      (dotimes (j n q)
+        (let ((phase (phase-of (aref r j j))))
+          (dotimes (i n)
+            (setf (aref q i j) (* (aref q i j) phase))))))))
