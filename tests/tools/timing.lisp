@@ -1,0 +1,48 @@
+;;;; tests/tools/timing.lisp
+
+;;;; Copyright (c) 2026 the cl-photonic authors: Claude (Anthropic), author,
+;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
+;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
+
+;;;; The timing table of docs/permanents.md (BUILD-PLAN.md, F4.2): the
+;;;; wall-clock time of one permanent of a Haar-random unitary, by Glynn's
+;;;; and Ryser's formulas, for 10 to 28 photons (every even count to 18,
+;;;; then every count).  From the repository root:
+;;;;   sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp
+;;;; It prints the table in Markdown.  Each time is the fastest of three
+;;;; batches below 20 photons and of one from 20 on, a batch running the
+;;;; permanent for at least 0.2 s.  Times depend on the
+;;;; machine; the table says which one it ran on.
+
+(load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))
+(push (uiop:getcwd) asdf:*central-registry*)
+(asdf:load-system "cl-photonic")
+
+(defpackage #:cl-photonic/timing (:use #:cl #:cl-photonic))
+(in-package #:cl-photonic/timing)
+
+(defun elapsed (start)
+  "Seconds of wall-clock time since the internal real time START."
+  (/ (- (get-internal-real-time) start) (float internal-time-units-per-second 1d0)))
+
+(defun seconds (thunk runs)
+  "The time of one call of THUNK, in seconds: the shortest of RUNS
+batches, where a batch calls THUNK until at least 0.2 s have passed and
+counts the time per call, since the clock may tick in milliseconds."
+  (loop repeat runs
+        minimize (let ((start (get-internal-real-time)) (calls 0))
+                   (loop do (funcall thunk) (incf calls)
+                         until (>= (elapsed start) 0.2d0))
+                   (/ (elapsed start) calls))))
+
+(format t "~&~A ~A, ~A, *PHOTON-LIMIT* ~D~2%"
+        (lisp-implementation-type) (lisp-implementation-version) (machine-version) *photon-limit*)
+(format t "| Photons | Glynn (s) | Ryser (s) |~%|---------|-----------|-----------|~%")
+(loop for n in (append (list 10 12 14 16 18) (loop for n from 20 to 28 collect n))
+      do (let* ((u (random-unitary n :random-state (sb-ext:seed-random-state n)))
+                (runs (if (< n 20) 3 1))
+                (*photon-limit* 62))
+           (format t "| ~D | ~,5F | ~,5F |~%" n
+                   (seconds (lambda () (permanent u :method :glynn)) runs)
+                   (seconds (lambda () (permanent u :method :ryser)) runs))
+           (finish-output)))

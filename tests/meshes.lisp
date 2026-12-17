@@ -354,7 +354,7 @@ the docs define it: an independent check on MESH-UNITARY."
   (expect-argument-error (layout program-permutation) (program-permutation '(0 1) :layout nil))
   (expect-argument-error (convention program-permutation) (program-permutation '(0 1) :convention :y)))
 
-(deftest permutation-properties
+(deftest program-permutation-properties
     (:suite meshes :trials 150 :evidence (:max-failure-rate 1/50)
      :claim "For any permutation, PROGRAM-PERMUTATION's cells are exactly bar or cross, its phases multiples of pi/2, and its unitary the permutation matrix within 1e-14")
   (with-factors ((n (integers 0 9)) (layout (layouts)) (convention (conventions)))

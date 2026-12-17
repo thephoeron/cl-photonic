@@ -19,6 +19,7 @@
 (defsuite packages :parent all :documentation "The conditions package, the layer packages and the top-level package.")
 (defsuite matrices :parent all :documentation "The matrices layer (M2): the complex matrix core, Householder QR, unitarity checks and Haar-random unitaries.")
 (defsuite meshes :parent all :documentation "The meshes layer (M3): cell conventions, mesh structure and layouts, rebuilding unitaries, the Clements and Reck decompositions, permutations and hostile arguments.")
+(defsuite permanents :parent all :documentation "The permanents layer (M4): Ryser's and Glynn's formulas against the naive permanent, their symmetries, the photon limit and hostile arguments.")
 
 ;;; Generators.
 

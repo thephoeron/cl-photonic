@@ -33,12 +33,14 @@ NAME.lisp of the system."
 
 (defun restore ()
   "Load the real source again, over whatever a break changed.  The
-DEFVARs of *UNITARITY-TOLERANCE* and *CELL-CONVENTION* set them only when
-they are unbound, so they are made unbound first."
+DEFVARs of *UNITARITY-TOLERANCE*, *CELL-CONVENTION* and *PHOTON-LIMIT* set them
+only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/matrices:*unitarity-tolerance*)
   (makunbound 'cl-photonic/meshes:*cell-convention*)
+  (makunbound 'cl-photonic/permanents:*photon-limit*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "matrices" "meshes" "cl-photonic" "tests/statistics"))
+    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "cl-photonic"
+                    "tests/statistics" "tests/permanents"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -318,7 +320,7 @@ with OLD replaced by NEW."
     ("a PS-then-TBS cross cell swaps its output phases"
      ((:edit "meshes" "((zerop c) (values +half-pi+ 0d0 (unit-phase (- w12)) (unit-phase w21)))"
              "((zerop c) (values +half-pi+ 0d0 (unit-phase w21) (unit-phase (- w12))))"))
-     (cl-photonic/tests::permutation-known cl-photonic/tests::permutation-properties))
+     (cl-photonic/tests::permutation-known cl-photonic/tests::program-permutation-properties))
     ("PS-then-TBS carries its phases from the output, as TBS-then-PS does"
      ((:edit "meshes" "(progn (mapc #'absorb factors) (setf cells (nreverse cells)))" "(mapc #'absorb (reverse factors))"))
      (cl-photonic/tests::decomposition-properties))
@@ -336,7 +338,7 @@ with OLD replaced by NEW."
      (cl-photonic/tests::decomposition-errors))
     ("PROGRAM-PERMUTATION programs the inverse permutation"
      ((:edit "meshes" "(handler-case (permutation-matrix permutation)" "(handler-case (cl-photonic/matrices:adjoint (permutation-matrix permutation))"))
-     (cl-photonic/tests::permutation-known cl-photonic/tests::permutation-properties))
+     (cl-photonic/tests::permutation-known cl-photonic/tests::program-permutation-properties))
     ("PROGRAM-PERMUTATION lets PERMUTATION-MATRIX's error through as it is"
      ((:edit "meshes" "(argument-error ()
                     (argument-fail 'program-permutation" "(type-error ()
@@ -344,13 +346,90 @@ with OLD replaced by NEW."
      (cl-photonic/tests::permutation-known))
     ("the meshes package exports a stray symbol"
      ((export (intern "STRAY-MESH" '#:cl-photonic/meshes) '#:cl-photonic/meshes))
-     (cl-photonic/tests::every-meshes-export-is-covered))))
+     (cl-photonic/tests::every-meshes-export-is-covered))
+    ("Ryser's sign starts at + for one column"
+     ((:edit "permanents" "(sign -1))" "(sign 1))"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("Ryser drops the factor (-1)^N"
+     ((:edit "permanents" "(if (oddp n)" "(if nil"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("Ryser adds a column back when it leaves the subset"
+     ((:edit "permanents" "(decf (aref sum-re i) (aref re (+ base i)))" "(incf (aref sum-re i) (aref re (+ base i)))"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("Ryser leaves -0.0 in a zero part"
+     ((:edit "permanents" "(complex (- 0d0 total-re) (- 0d0 total-im))" "(complex (- total-re) (- total-im))"))
+     (cl-photonic/tests::permanent-known))
+    ("the Gray code flips the highest bit, not the lowest"
+     ((:edit "permanents" "`(1- (integer-length (logand ,k (- ,k))))" "`(1- (integer-length ,k))"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("Glynn's sign never alternates"
+     ((:edit "permanents" "(setf sign (- sign))
+               (if (zerop (aref minus i))" "(if (zerop (aref minus i))"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("Glynn changes a column sum by once a row, not twice"
+     ((:edit "permanents" "(decf (aref sum-re j) (* 2d0 (aref re (+ base j))))" "(decf (aref sum-re j) (aref re (+ base j)))"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("Glynn leaves out the all-plus term"
+     ((:edit "permanents" "(accumulate-product n sum-re sum-im total-re total-im sign)
+    (loop" "(loop"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("Glynn divides by 2^N, not 2^(N-1)"
+     ((:edit "permanents" "(scale-float 1d0 (- 1 n))" "(scale-float 1d0 (- n))"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("the product of the sums conjugates as it goes"
+     ((:edit "permanents" "pq (+ (* pr b) (* pq a))" "pq (- (* pr b) (* pq a))"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("the imaginary parts are dropped"
+     ((:edit "permanents" "(aref im k) (imagpart e)" "(aref im k) 0d0"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("the empty matrix's permanent is 0"
+     ((:edit "permanents" "(zerop n)
+        #C(1d0 0d0)" "(zerop n)
+        #C(0d0 0d0)"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("Ryser is the default"
+     ((:edit "permanents" "(method :glynn)" "(method :ryser)"))
+     (cl-photonic/tests::permanent-known))
+    ("PERMANENT-METHODS hands out its own list"
+     ((:edit "permanents" "(list :glynn :ryser)" "'(:glynn :ryser)"))
+     (cl-photonic/tests::permanent-known))
+    ("an unknown method falls back to Glynn"
+     ((:edit "permanents" "(unless (member method (permanent-methods))" "(unless t"))
+     (cl-photonic/tests::permanent-argument-errors))
+    ("a non-square matrix is accepted"
+     ((:edit "permanents" "(= (array-dimension value 0) (array-dimension value 1))" "t"))
+     (cl-photonic/tests::permanent-argument-errors cl-photonic/tests::permanent-hostile-arguments))
+    ("the limit refuses its own size"
+     ((:edit "permanents" "(when (> n limit)" "(when (>= n limit)"))
+     (cl-photonic/tests::photon-limit))
+    ("the limit is never applied"
+     ((:edit "permanents" "(when (> n limit)" "(when nil"))
+     (cl-photonic/tests::photon-limit))
+    ("a limit past 62 is accepted"
+     ((:edit "permanents" "(typep value `(integer 0 ,+largest-limit+))" "(typep value '(integer 0))"))
+     (cl-photonic/tests::photon-limit))
+    ("the default limit is 30, not the timing table's 25"
+     ((setf cl-photonic/permanents:*photon-limit* 30))
+     (cl-photonic/tests::photon-limit))
+    ("the limit error names no operator"
+     ((:edit "permanents" "(error 'photon-limit-exceeded :operator 'permanent" "(error 'photon-limit-exceeded"))
+     (cl-photonic/tests::photon-limit))
+    ("the tests' naive permanent takes signs, like a determinant"
+     ((:edit "tests/permanents" "sum (* (aref a row j) (expand" "sum (* (if (oddp (loop for k below j count (not (logbitp k used)))) -1 1) (aref a row j) (expand"))
+     (cl-photonic/tests::naive-permanent-known))
+    ("the permanents package exports a stray symbol"
+     ((export (intern "STRAY-PERMANENT" '#:cl-photonic/permanents) '#:cl-photonic/permanents))
+     (cl-photonic/tests::every-permanents-export-is-covered))
+    ("the permanents layer imports a second matrices symbol"
+     ((import 'cl-photonic/matrices:identity-matrix '#:cl-photonic/permanents))
+     (cl-photonic/tests::every-permanents-export-is-covered))))
 
 (defun undo-package-breaks ()
   "Take back the package changes that reloading the source doesn't undo."
   (let ((top (find-package '#:cl-photonic)))
     (dolist (spec '(("STRAY-EXPORT" #:cl-photonic/conditions) ("LAYER-ONLY" #:cl-photonic/reports)
-                    ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices) ("STRAY-MESH" #:cl-photonic/meshes)))
+                    ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices) ("STRAY-MESH" #:cl-photonic/meshes)
+                    ("STRAY-PERMANENT" #:cl-photonic/permanents)))
       (destructuring-bind (name package) spec
         (let ((s (find-symbol name package)))
           (when s
@@ -358,6 +437,8 @@ with OLD replaced by NEW."
             (unless (eq (find-package package) top) (unexport s package))
             (unintern s top)
             (unintern s package)))))
+    (when (eq (find-symbol "IDENTITY-MATRIX" '#:cl-photonic/permanents) 'cl-photonic/matrices:identity-matrix)
+      (unintern 'cl-photonic/matrices:identity-matrix '#:cl-photonic/permanents))
     (unuse-package '#:cl-photonic/matrices '#:cl-photonic/meshes)
     (unuse-package '#:cl-photonic/reports '#:cl-photonic/hardware)
     (use-package '(#:cl-photonic/conditions #:cl-photonic/matrices #:cl-photonic/permanents

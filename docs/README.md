@@ -4,15 +4,16 @@ cl-photonic has one package per layer, a package for its conditions, and
 the top-level package `cl-photonic`, which exports every symbol the others
 export. Each layer uses only `common-lisp` and `cl-photonic/conditions`. A
 layer that builds on another imports just the symbols it needs from it (the
-meshes layer imports seven from the matrices layer), so each layer is
-usable alone or with the layers it builds on.
+meshes layer imports seven from the matrices layer, and the permanents
+layer imports one), so each layer is usable alone or with the layers it
+builds on.
 
 | Page | Package | Milestone | Status |
 |------|---------|-----------|--------|
 | [Conditions](conditions.md) | `cl-photonic/conditions` | M1 | documented |
 | [Matrices](matrices.md) | `cl-photonic/matrices` | M2 | documented |
 | [Meshes](meshes.md) | `cl-photonic/meshes` | M3 | documented |
-| [Permanents](permanents.md) | `cl-photonic/permanents` | M4 | stub |
+| [Permanents](permanents.md) | `cl-photonic/permanents` | M4 | documented |
 | [Photons](photons.md) | `cl-photonic/photons` | M5 | stub |
 | [Sampling](sampling.md) | `cl-photonic/sampling` | M6 | stub |
 | [Hardware](hardware.md) | `cl-photonic/hardware` | M7 | stub |

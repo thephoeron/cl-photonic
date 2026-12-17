@@ -9,9 +9,10 @@
 ;;;; exports every symbol the others export (see src/cl-photonic.lisp).
 ;;;; Each layer package uses only CL and the conditions package.  A layer
 ;;;; that builds on another imports just the symbols it needs with
-;;;; :IMPORT-FROM (meshes from matrices), so that no layer inherits all of
-;;;; another's exports, and a layer exports only its own symbols.  Layers
-;;;; gain their exports milestone by milestone, as BUILD-PLAN.md lays out.
+;;;; :IMPORT-FROM (meshes and permanents from matrices), so that no layer
+;;;; inherits all of another's exports, and a layer exports only its own
+;;;; symbols.  Layers gain their exports milestone by milestone, as
+;;;; BUILD-PLAN.md lays out.
 ;;;;
 ;;;; Each package gets its docstring from SETF DOCUMENTATION after its
 ;;;; DEFPACKAGE rather than from DEFPACKAGE's :DOCUMENTATION option, because
@@ -115,7 +116,11 @@ permutation programming (BUILD-PLAN.md, M3).")
 
 (defpackage #:cl-photonic/permanents
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p)
+  (:export #:permanent
+           #:permanent-methods
+           #:*photon-limit*))
 (setf (documentation (find-package '#:cl-photonic/permanents) t)
       "Exact matrix permanents: Ryser's and Glynn's formulas with
 Gray-code ordering, and the photon count past which the library refuses or
