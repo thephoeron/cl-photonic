@@ -680,14 +680,23 @@ something else."
                  element-phases transfer-matrix insertion-loss mesh-drives programming-distance program-unitary
                  characterise normalisations amplitude-fidelity reconstruct-transfer-matrix quix-20-mode-processor
                  alquor-processor random-coupler-errors))
-        (types '(phase-response processor)))
+        (types '(phase-response processor))
+        ;; DEFSTRUCT made these; ECL and CLISP keep no docstring set on them, and CMUCL
+        ;; none on a structure type, so those two checks run elsewhere.
+        (struct-made '(phase-response-p phase-response-offset phase-response-gain phase-response-exponent
+                       processor-p processor-name processor-modes processor-layout processor-convention
+                       processor-cell-modes processor-phase-responses processor-coupler-errors
+                       processor-crosstalk processor-facet-loss processor-propagation-loss
+                       processor-path-lengths processor-excess-loss processor-sources)))
+    (declare (ignorable struct-made))
     (expect-equal (sort (mapcar #'symbol-name (external-symbols (find-package '#:cl-photonic/hardware))) #'string<)
                   (sort (mapcar #'symbol-name named) #'string<))
     (dolist (s named)
-      (if (member s types)
-          (expect (stringp (documentation s 'structure)) (format nil "~S has a docstring" s))
-          (progn (expect (fboundp s) (format nil "~S is a function" s))
-                 (expect (stringp (documentation s 'function)) (format nil "~S has a docstring" s))))))
+      (cond ((member s types)
+             #-cmucl (expect (stringp (documentation s 'structure)) (format nil "~S has a docstring" s)))
+            (t (expect (fboundp s) (format nil "~S is a function" s))
+               (unless #+(or ecl clisp) (member s struct-made) #-(or ecl clisp) nil
+                 (expect (stringp (documentation s 'function)) (format nil "~S has a docstring" s)))))))
   (flet ((imported-from (layer)
            (sort (loop for s being the present-symbols of '#:cl-photonic/hardware
                        when (eq (symbol-package s) (find-package layer))
