@@ -5,7 +5,7 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: milestone M10 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.10.**
+**Status: milestone M10 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.1.0, the first release.**
 All ten milestones of the build plan are done: every layer below is
 built, documented page by page in [docs/](docs/README.md), tested with
 cl-falsify, and covered branch by branch on SBCL. What it does, layer by
