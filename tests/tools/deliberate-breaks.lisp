@@ -118,7 +118,7 @@ with OLD replaced by NEW."
     ("the top-level package stops using permanents"
      ((unuse-package '#:cl-photonic/permanents '#:cl-photonic))
      (cl-photonic/tests::layer-permanents))
-    ("photons is documented as another milestone"
+    ("photons' docstring names a build-plan milestone"
      ((setf (documentation (find-package '#:cl-photonic/photons) t) "Photons (BUILD-PLAN.md, M6)."))
      (cl-photonic/tests::layer-photons))
     ("hardware uses a package other than CL and the conditions"

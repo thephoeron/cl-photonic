@@ -6,34 +6,35 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; One test per package.  Each layer is usable alone (PITCH.md), so a layer
+;;; One test per package.  Each layer is usable alone (notes/PITCH.md), so a layer
 ;;; package uses CL and the conditions package and nothing else.
 
 (defun package-uses (package)
   "The names of the packages PACKAGE uses, sorted."
   (sort (mapcar #'package-name (package-use-list package)) #'string<))
 
-(defmacro define-layer-test (layer milestone)
+(defmacro define-layer-test (layer)
   "A test that the layer package named LAYER exists, uses only CL and the
-conditions package, and is documented as BUILD-PLAN.md's MILESTONE."
+conditions package, and has a docstring that describes the layer, not the
+build plan (notes/BUILD-PLAN.md)."
   (let ((name (intern (format nil "LAYER-~A" (subseq (symbol-name layer) (length "CL-PHOTONIC."))))))
-    `(deftest ,name (:suite packages :claim ,(format nil "~A exists, uses only CL and the conditions, and names milestone ~A" layer milestone))
+    `(deftest ,name (:suite packages :claim ,(format nil "~A exists, uses only CL and the conditions, and its docstring names no milestone" layer))
        (let ((package (find-package ',layer)))
          (expect package "the package exists")
          (expect (member package +layer-packages+) "it is one of the eight layers")
          (expect-equal (list "CL-PHOTONIC/CONDITIONS" "COMMON-LISP") (package-uses package))
          (expect (stringp (documentation package t)) "it has a docstring")
-         (expect (contains (documentation package t) ,(format nil "BUILD-PLAN.md, ~A" milestone)) "it names its milestone")
+         (expect (not (contains (documentation package t) "BUILD-PLAN")) "it names no build-plan milestone")
          (expect (member package (package-use-list +top-package+)) "the top-level package uses it")))))
 
-(define-layer-test #:cl-photonic/matrices "M2")
-(define-layer-test #:cl-photonic/meshes "M3")
-(define-layer-test #:cl-photonic/permanents "M4")
-(define-layer-test #:cl-photonic/photons "M5")
-(define-layer-test #:cl-photonic/sampling "M6")
-(define-layer-test #:cl-photonic/hardware "M7")
-(define-layer-test #:cl-photonic/devices "M8")
-(define-layer-test #:cl-photonic/reports "M9")
+(define-layer-test #:cl-photonic/matrices)
+(define-layer-test #:cl-photonic/meshes)
+(define-layer-test #:cl-photonic/permanents)
+(define-layer-test #:cl-photonic/photons)
+(define-layer-test #:cl-photonic/sampling)
+(define-layer-test #:cl-photonic/hardware)
+(define-layer-test #:cl-photonic/devices)
+(define-layer-test #:cl-photonic/reports)
 
 (deftest conditions-package (:suite packages :claim "The conditions package uses only CL and is documented")
   (expect-equal (list "COMMON-LISP") (package-uses +conditions-package+))

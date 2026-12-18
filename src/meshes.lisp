@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; Meshes of tunable beam splitters and phase shifters (BUILD-PLAN.md, M3).
+;;;; Meshes of tunable beam splitters and phase shifters (notes/BUILD-PLAN.md, M3).
 ;;;;
 ;;;; A mesh on N modes is a sequence of cells, each a tunable beam splitter
 ;;;; (TBS) and a phase shifter (PS) on two neighbouring modes M and M+1, and

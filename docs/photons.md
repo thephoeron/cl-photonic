@@ -1,10 +1,9 @@
 # Photons
 
-Package: `cl-photonic/photons`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
-milestone M5 (features F5.1 to F5.4).
+Package: `cl-photonic/photons`, also exported from `cl-photonic`.
 
 The physics references on this page (Scheel; Halmos; Tichy;
-Shchesnovich) were checked in M10 (F10.1); what was read for each is
+Shchesnovich) were checked on 2026-12-18; what was read for each is
 under [Sources](#sources).
 
 The layer sends photons through a linear-optical network: Fock-state
@@ -53,7 +52,7 @@ splitter:
   signals [`not-unitary`](conditions.md); too many photons signal
   [`photon-limit-exceeded`](conditions.md).
 
-## Fock states and detection (F5.1)
+## Fock states and detection
 
 The amplitude for an input *s* to leave as an output *t*, both with *N*
 photons, is perm(*U*[*t*, *s*]) / √(∏ *s*ᵢ! ∏ *t*ⱼ!), where *U*[*t*, *s*]
@@ -125,7 +124,7 @@ different numbers of photons. The Hong-Ou-Mandel effect:
 The probability of detecting *output*, by number-resolving detection,
 when *input* enters *unitary*: |perm *U*[*t*, *s*]|² / (∏ *s*ᵢ! ∏ *t*ⱼ!)
 for indistinguishable photons, or, with *gram*, the probability for
-partially distinguishable photons (F5.3). Zero when the photon counts
+partially distinguishable photons (see [Partial distinguishability](#partial-distinguishability)). Zero when the photon counts
 differ.
 
 ```lisp
@@ -181,7 +180,7 @@ when it isn't there.
 (pattern-probability (output-distribution *bs* '(1 1)) '(0 2))  ; => 0.5000000000000002d0
 ```
 
-## Loss (F5.2)
+## Loss
 
 A lossy network is a **transmission matrix** *T*: an *M*×*M* complex
 matrix whose singular values are at most 1 (within
@@ -299,7 +298,7 @@ the `lossy-output-distribution` example above:
 ;     ((1 1) . 0.0d0) ((0 2) . 0.12500000000000006d0))
 ```
 
-## Partial distinguishability (F5.3)
+## Partial distinguishability
 
 The photons' internal states ψₖ (polarisation, time, frequency) enter
 only through their **Gram matrix** *S*[*j*, *k*] = ⟨ψⱼ|ψₖ⟩. The
@@ -417,7 +416,7 @@ second on SBCL. A whole distribution costs this for every output
 pattern. Indistinguishable photons (no *gram*) need one permanent per
 pattern and go up to `*photon-limit*`.
 
-## Ancillas, heralding and postselection (F5.4)
+## Ancillas, heralding and postselection
 
 Ancilla modes are ordinary modes of the network. `embed-unitary` places
 a network on some modes of a larger one; `herald`, `postselect` and
@@ -484,7 +483,7 @@ it can't change the distribution.
 
 ## Sources
 
-Checked on 2026-12-18 (M10, F10.1). Publication details are from the
+Checked on 2026-12-18. Publication details are from the
 arXiv abstract pages and Crossref.
 
 - S. Scheel, "Permanents in linear optical networks",

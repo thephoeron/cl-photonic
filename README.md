@@ -5,65 +5,63 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: milestone M10 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.1.0, the first release.**
-All ten milestones of the build plan are done: every layer below is
-built, documented page by page in [docs/](docs/README.md), tested with
+**Status: version 0.1.0, the first release.** Every layer below is
+documented page by page in [docs/](docs/README.md), tested with
 cl-falsify, and covered branch by branch on SBCL. What it does, layer by
 layer:
 
-- **Matrices** (M2): complex matrices, Householder QR, unitarity checks
+- **Matrices**: complex matrices, Householder QR, unitarity checks
   and Haar-random unitaries.
-- **Meshes** (M3): TBS and PS cells in two conventions, the Clements and
+- **Meshes**: TBS and PS cells in two conventions, the Clements and
   Reck decompositions, rebuilding a unitary from a mesh, and permutation
   programming.
-- **Permanents** (M4): exact permanents by Ryser's and Glynn's formulas in
+- **Permanents**: exact permanents by Ryser's and Glynn's formulas in
   Gray-code order, with a photon limit past which the library refuses an
   exact permanent.
-- **Photons** (M5): Fock states, output probabilities by permanents,
+- **Photons**: Fock states, output probabilities by permanents,
   number-resolving and threshold detection, exact loss by unitary
   dilation and a uniform-loss shortcut, partial distinguishability
   through a Gram matrix, and ancilla modes with heralding and
   postselection.
-- **Sampling** (M6): exact boson sampling by Clifford and Clifford's
+- **Sampling**: exact boson sampling by Clifford and Clifford's
   algorithm for indistinguishable, partially distinguishable and lossy
   photons, with χ² tests of the samples against the exact distributions.
-- **Hardware** (M7): processor models with phase responses, thermal
+- **Hardware**: processor models with phase responses, thermal
   crosstalk, coupler errors and loss; programming a processor to a
   unitary by its mesh and by Levenberg-Marquardt refinement;
   characterisation with shot and detector noise; and presets for QuiX
   Quantum's published 20-mode processor and its announced Alquor 2.0.
-- **Devices** (M8): a protocol of generic functions that every vendor
+- **Devices**: a protocol of generic functions that every vendor
   architecture's devices implement, a simulated device on any processor
   of the hardware layer, and sample records that keep each run's pattern,
   detector model, phases, calibration, timestamp and input.
-- **Reports** (M9): the Hong-Ou-Mandel dip on any cell, multi-photon
+- **Reports**: the Hong-Ou-Mandel dip on any cell, multi-photon
   interference across a unitary programmed on a processor,
   continuous-time quantum walks, and every result, sample list and phase
   setting as a plain s-expression that can be written, read back without
   evaluation and compared.
 
-- [PITCH.md](PITCH.md): the approved pitch, with the design decisions,
-  layering, limits and implementation plan.
-- [SURVEY.md](SURVEY.md): the novelty survey (metadata only) of prior art
-  in Common Lisp and other languages.
-- [BUILD-PLAN.md](BUILD-PLAN.md): the implementation plan as milestones,
-  features and tasks, and the design decisions D1–D4.
 - [docs/](docs/README.md): the API documentation, one page per layer.
+- [notes/](notes/): how the library was planned and built: the approved
+  [pitch](notes/PITCH.md), the [novelty survey](notes/SURVEY.md) of prior
+  art, the [build plan](notes/BUILD-PLAN.md) with its design decisions,
+  and the [build history](notes/build-history.md), which says which
+  milestone built each layer.
 
 ## Packages
 
-| Package | Layer | Milestone |
-|---------|-------|-----------|
-| `cl-photonic` | everything below, re-exported | — |
-| `cl-photonic/conditions` | the condition hierarchy | M1 |
-| `cl-photonic/matrices` | complex matrices, QR, Haar-random unitaries | M2 |
-| `cl-photonic/meshes` | Clements and Reck meshes | M3 |
-| `cl-photonic/permanents` | exact permanents | M4 |
-| `cl-photonic/photons` | Fock states, detection, loss, distinguishability | M5 |
-| `cl-photonic/sampling` | boson sampling | M6 |
-| `cl-photonic/hardware` | processor models and QuiX presets | M7 |
-| `cl-photonic/devices` | the device protocol and sample records | M8 |
-| `cl-photonic/reports` | experiments and plain-data reports | M9 |
+| Package | Layer |
+|---------|-------|
+| `cl-photonic` | everything below, re-exported |
+| `cl-photonic/conditions` | the condition hierarchy |
+| `cl-photonic/matrices` | complex matrices, QR, Haar-random unitaries |
+| `cl-photonic/meshes` | Clements and Reck meshes |
+| `cl-photonic/permanents` | exact permanents |
+| `cl-photonic/photons` | Fock states, detection, loss, distinguishability |
+| `cl-photonic/sampling` | boson sampling |
+| `cl-photonic/hardware` | processor models and QuiX presets |
+| `cl-photonic/devices` | the device protocol and sample records |
+| `cl-photonic/reports` | experiments and plain-data reports |
 
 Each layer uses only `common-lisp` and `cl-photonic/conditions`. A layer
 that builds on another imports just the symbols it needs from it (the
@@ -112,7 +110,7 @@ does not depend on open-blackfire or protocol-phi.
 ## Sources
 
 The physics and hardware references were checked against the papers,
-their arXiv pages and Crossref in M10; each page's Sources section says
+their arXiv pages and Crossref on 2026-12-18; each page's Sources section says
 what was read and what was not.
 
 - [Photons](docs/photons.md#sources): Scheel (permanent amplitudes),
@@ -197,7 +195,7 @@ result is shown. Results as of the CI run of 2026-12-18:
 
 ## About this library
 
-cl-photonic, its pitch, survey and build plan were written by Claude
+cl-photonic, its pitch, survey and build plan (in [notes/](notes/)) were written by Claude
 (Anthropic). "the Phoeron" Colin J.E. Lupton <thephoeron@protonmail.com>
 chose the idea, made the design decisions recorded in the pitch and the
 build plan, and maintains the project.

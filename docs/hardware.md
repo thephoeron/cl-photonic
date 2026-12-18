@@ -1,7 +1,6 @@
 # Hardware
 
-Package: `cl-photonic/hardware`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
-milestone M7 (features F7.1 to F7.4).
+Package: `cl-photonic/hardware`, also exported from `cl-photonic`.
 
 The layer models a programmable photonic processor: a mesh of
 thermo-optically tuned cells, with the imperfections a real chip has
@@ -22,7 +21,7 @@ The model is a generic one built from the published figures, not QuiX's
 own: QuiX's calibration and compensation methods are not published. Every
 figure a preset takes from no source is marked as an assumption in the
 preset's source list, for the user to set. The references were checked
-in M10 (F10.1); what was read for each is under [Sources](#sources).
+on 2026-12-18; what was read for each is under [Sources](#sources).
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them. The examples use a 3-mode processor with
@@ -93,7 +92,7 @@ convention of the [meshes layer](meshes.md).
 - Reals given as single-floats are coerced to double-floats, so `0.8`
   becomes `0.800000011920929d0`; the examples use rationals.
 
-## Describing a processor (F7.1)
+## Describing a processor
 
 ### `make-phase-response` `&key` *offset* *gain* *exponent*
 
@@ -172,7 +171,7 @@ phases (crosstalk included), acting on modes m and m + 1, m the cell's
 entry of `processor-cell-modes`. It leaves out the processor's loss, so it
 is unitary; `transfer-matrix` is the product of the cells between the
 loss. Entries with parts below 1e-120 count as 0. The
-[reports layer](reports.md) runs its HOM dip on such a cell. Added in M9.
+[reports layer](reports.md) runs its HOM dip on such a cell.
 
 ```lisp
 (cell-transfer-matrix (make-processor 2) 0 (list (/ pi 2) 0))
@@ -194,7 +193,7 @@ loss.
 ;;    (2.5d0 2.5d0 2.5d0)
 ```
 
-## Programming (F7.3)
+## Programming
 
 ### `mesh-drives` *processor* *mesh*
 
@@ -265,7 +264,7 @@ Coupler errors for a processor of *modes* modes: two per cell, each
 normal with mean 0 and standard deviation *spread* radians (a real from
 0 to 0.2), clipped to ±π/4, as a fresh vector for `:coupler-errors`.
 
-## Presets (F7.2)
+## Presets
 
 ### `quix-20-mode-processor` `&key` *path-length* *excess-loss* *coupler-errors* *crosstalk* *phase-responses*
 
@@ -307,7 +306,7 @@ each mode's total is that.
 ;; => (4.000000000000001d0 32 (4.000000000000001d0))
 ```
 
-## Characterisation (F7.4)
+## Characterisation
 
 ### `characterise` *processor* *drives* `&key` *photons* *detector-noise* *random-state* *uniform*
 

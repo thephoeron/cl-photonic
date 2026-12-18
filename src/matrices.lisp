@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; Complex double-float matrices (BUILD-PLAN.md, M2), in pure Common Lisp
+;;;; Complex double-float matrices (notes/BUILD-PLAN.md, M2), in pure Common Lisp
 ;;;; with no foreign libraries (decision D2).
 ;;;;
 ;;;; A complex matrix is any two-dimensional array whose elements are all

@@ -1,7 +1,6 @@
 # Devices
 
-Package: `cl-photonic/devices`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
-milestone M8 (features F8.1 to F8.3).
+Package: `cl-photonic/devices`, also exported from `cl-photonic`.
 
 The layer defines the device protocol, the generic functions every vendor
 architecture implements: a device's modes, detector model and phase
@@ -10,7 +9,7 @@ detecting, characterising it and, where it can, its exact output
 distribution. It implements the protocol for a simulated device on a
 processor of the [hardware layer](hardware.md), with the detector model
 set by the user, and returns raw sample records as the protocol's main
-output (decision D3): every record keeps the full occupation of every mode
+output: every record keeps the full occupation of every mode
 as the detectors report it, and probability tables are computed from the
 records. It is pure Common Lisp. It uses `common-lisp` and
 `cl-photonic/conditions`, and imports two symbols from
@@ -45,7 +44,7 @@ a device whose clock always reads the same time:
 (defparameter *device* (make-simulated-device *p* :clock (constantly 3975000000)))
 ```
 
-## The protocol (F8.1)
+## The protocol
 
 Every operation is a generic function whose first argument is the device.
 Each has a method for the class `device` that signals
@@ -235,7 +234,7 @@ the new reference.
  :DETECTOR-NOISE 0)
 ```
 
-## The simulated device (F8.2)
+## The simulated device
 
 ### class `simulated-device`
 
@@ -284,7 +283,7 @@ alone, without detectors, so the detector model is the user's choice.
 8.665765577708824d-16
 ```
 
-## Sample records (F8.3)
+## Sample records
 
 ### structure `sample-record`
 
@@ -342,7 +341,7 @@ where SBCL flushes to zero), a device on the darkest processor the
 hardware layer allows still programs, detects, characterises and gives
 its exact distribution: the photons layer sets parts of a loss dilation
 below 1e-120 to zero, and parts of an amplitude below 1e-150 before
-squaring it (both added in M8, when this layer's tests found the
+squaring it (both added when this layer's tests found the
 underflows). For partly distinguishable photons through such a
 processor, the photons layer can still underflow on those Lisps, because
 it does not flush the products inside a Gram-weighted permanent.

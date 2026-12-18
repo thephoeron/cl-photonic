@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; Experiments and reports (BUILD-PLAN.md, M9).
+;;;; Experiments and reports (notes/BUILD-PLAN.md, M9).
 ;;;;
 ;;;; F9.1  Ready-made experiments: a Hong-Ou-Mandel dip on any 2 x 2
 ;;;;       matrix, such as a processor cell's; multi-photon interference

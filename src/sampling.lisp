@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; Boson sampling (BUILD-PLAN.md, M6).
+;;;; Boson sampling (notes/BUILD-PLAN.md, M6).
 ;;;;
 ;;;; Conventions are the photons layer's: a network on M modes is an M x M
 ;;;; unitary U with U[o, i] the amplitude from input mode i to output mode
@@ -12,7 +12,7 @@
 ;;;; photons of an input are numbered in the order of OCCUPIED-MODES.  A
 ;;;; sampler returns a list of samples, each a fresh list.
 ;;;;
-;;;; The references below were checked in M10 (BUILD-PLAN.md, F10.1);
+;;;; The references below were checked in M10 (notes/BUILD-PLAN.md, F10.1);
 ;;;; docs/sampling.md, Sources, says what was read for each.  Clifford
 ;;;; and Clifford's algorithm B was read and matches the description
 ;;;; below.

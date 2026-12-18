@@ -1,7 +1,6 @@
 # Permanents
 
-Package: `cl-photonic/permanents`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
-milestone M4 (features F4.1 and F4.2).
+Package: `cl-photonic/permanents`, also exported from `cl-photonic`.
 
 The layer computes exact matrix permanents by Ryser's and Glynn's
 formulas, both in Gray-code order, and sets the photon count past which
@@ -14,12 +13,12 @@ The permanent of an *n*×*n* matrix *A* is the sum, over the permutations
 determinant without its signs. The amplitude for *n* photons to go from
 *n* input modes to *n* output modes of a linear-optical network is the
 permanent of the *n*×*n* submatrix of its unitary on those modes, which
-is what the photons and sampling layers (M5, M6) will use it for.
+is what the photons and sampling layers use it for.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them.
 
-## The formulas (F4.1)
+## The formulas
 
 - **Ryser** (H. J. Ryser, *Combinatorial Mathematics*, 1963; the book
   was not checked, and the formula is tested against the definition):
@@ -102,7 +101,7 @@ first.
 (permanent-methods)   ; => (:GLYNN :RYSER)
 ```
 
-## The photon limit (F4.2)
+## The photon limit
 
 ### Variable `*photon-limit*`
 
@@ -121,8 +120,8 @@ would take far longer than anyone would wait.
 ;; => "PERMANENT: 30 photons exceed the limit of 25 for exact computation."
 ```
 
-The pitch says that past the limit the library "refuses or samples, and
-says which". The [sampling layer](sampling.md) (M6) samples exactly up
+Past the limit the library refuses or samples, and says which. The
+[sampling layer](sampling.md) samples exactly up
 to the same limit and refuses past it too; it signals
 [`method-substituted`](conditions.md) when it uses a method other than
 the one asked for.

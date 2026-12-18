@@ -6,7 +6,7 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; Tests of the experiments and reports layer (BUILD-PLAN.md, M9).  The
+;;; Tests of the experiments and reports layer (notes/BUILD-PLAN.md, M9).  The
 ;;; Hong-Ou-Mandel dip is checked against its closed form, which follows
 ;;; from the permanent of a 2 x 2 matrix: with a = U00 U11, b = U01 U10 and
 ;;; the photons' overlap g, the coincidence probability is |a|^2 + |b|^2 +

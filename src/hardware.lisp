@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; Models of programmable photonic processors (BUILD-PLAN.md, M7).
+;;;; Models of programmable photonic processors (notes/BUILD-PLAN.md, M7).
 ;;;;
 ;;;; F7.1  A processor: N modes, cells at the positions of the Clements or
 ;;;;       Reck layout in a cell convention of the meshes layer, two

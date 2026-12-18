@@ -6,7 +6,7 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; Tests of the matrices layer (BUILD-PLAN.md, M2): known answers first,
+;;; Tests of the matrices layer (notes/BUILD-PLAN.md, M2): known answers first,
 ;;; then properties over seeded random matrices, then the statistical test
 ;;; of the Haar distribution.  Every random matrix is drawn from the trial's
 ;;; PRNG, so every failure replays from its seed.

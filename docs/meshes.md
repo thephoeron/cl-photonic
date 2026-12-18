@@ -1,7 +1,6 @@
 # Meshes
 
-Package: `cl-photonic/meshes`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
-milestone M3 (features F3.1–F3.4).
+Package: `cl-photonic/meshes`, also exported from `cl-photonic`.
 
 The layer compiles an N×N unitary to a mesh of tunable beam splitters
 (TBS) and phase shifters (PS), and rebuilds the unitary from the mesh's
@@ -14,7 +13,7 @@ symbols from [`cl-photonic/matrices`](matrices.md), the layer it builds on.
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them, with long lines wrapped.
 
-## Cells and their conventions (F3.1)
+## Cells and their conventions
 
 A cell acts on two neighbouring modes *m* and *m*+1. Its TBS, with angle
 θ, is modelled as the real rotation
@@ -155,7 +154,7 @@ at the output (`:ps-then-tbs`). A photon entering mode *j* leaves in mode
 ;; => 1.4525095633775712d-15
 ```
 
-## Decompositions (F3.2, F3.3)
+## Decompositions
 
 Both decompositions reduce the unitary to a diagonal matrix of phases
 with complex Givens rotations, each of which nulls one entry, and then
@@ -203,7 +202,7 @@ row from the left, all from the right (columns), which gives a mesh
 ;; => 1.2921442709844378d-15
 ```
 
-## Permutations (F3.4)
+## Permutations
 
 ### `program-permutation` *permutation* `&key` *layout convention*
 

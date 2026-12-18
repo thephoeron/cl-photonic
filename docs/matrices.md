@@ -1,14 +1,15 @@
 # Matrices
 
-Package: `cl-photonic/matrices`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
-milestone M2 (features F2.1–F2.3).
+Package: `cl-photonic/matrices`, also exported from `cl-photonic`.
 
 A small, self-contained complex linear-algebra core for the layers above
 it: complex double-float matrices, products, adjoints, identity and
 permutation matrices, Householder QR, unitarity checks with a stated
 tolerance, and Haar-random unitaries by Mezzadri's method. It is pure
-Common Lisp, with no foreign libraries (decision D2), and uses only
-`common-lisp` and `cl-photonic/conditions`.
+Common Lisp, with no foreign libraries, and uses only `common-lisp` and
+`cl-photonic/conditions`. Matrices are plain two-dimensional arrays, so
+a foreign library such as magicl could be added later if it is ever
+needed.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them.

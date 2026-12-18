@@ -9,7 +9,7 @@
 ;; PI is a long-float, which some Lisps keep wider than a double-float.
 (defparameter +pi+ (coerce pi (quote double-float)))
 
-;;; Tests of the hardware layer (BUILD-PLAN.md, M7).  A perfect processor
+;;; Tests of the hardware layer (notes/BUILD-PLAN.md, M7).  A perfect processor
 ;;; is checked against the meshes layer (M3), which shares no code with its
 ;;; transfer matrix: driven by MESH-DRIVES it must realise the mesh's
 ;;; unitary times its loss, up to phases on its free side.  Imperfections

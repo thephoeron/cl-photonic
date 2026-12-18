@@ -6,7 +6,7 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; Tests of the sampling layer (BUILD-PLAN.md, M6).  The samplers are
+;;; Tests of the sampling layer (notes/BUILD-PLAN.md, M6).  The samplers are
 ;;; checked against the exact distributions of the photons layer (M5),
 ;;; which share no code with them: Clifford-Clifford sampling computes no
 ;;; output probability, and the photons layer was itself checked against a

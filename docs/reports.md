@@ -1,7 +1,6 @@
 # Experiments and reports
 
-Package: `cl-photonic/reports`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
-milestone M9 (features F9.1 and F9.2).
+Package: `cl-photonic/reports`, also exported from `cl-photonic`.
 
 The layer runs three ready-made experiments, the Hong-Ou-Mandel (HOM) dip
 on any 2 x 2 cell, multi-photon interference across a unitary programmed
@@ -45,11 +44,11 @@ balanced cell of a 2-mode processor without coupler errors:
 ;;               (#C(0.5d0 0.5d0) #C(0.4999999999999999d0 0.5000000000000001d0)))
 ```
 
-`cell-transfer-matrix` is the hardware layer's (added in M9 for this
-layer; see [hardware](hardware.md)); a mesh cell's `cell-matrix` from the
+`cell-transfer-matrix` is the hardware layer's (see
+[hardware](hardware.md)); a mesh cell's `cell-matrix` from the
 [meshes layer](meshes.md) serves as well.
 
-## Ready-made experiments (F9.1)
+## Ready-made experiments
 
 ### `hom-dip` *matrix* `&key` *delays* *coherence-time* *overlap*
 
@@ -224,7 +223,7 @@ nothing survives) and the programmed distribution:
 ;;       (((1 0) 0.7701511529340697d0) ((0 1) 0.2298488470659302d0)))))
 ```
 
-## Reports (F9.2)
+## Reports
 
 A report is a proper list that starts with a keyword and holds only plain
 data: reals, strings, keywords, `t`, `nil` and proper lists of these, no

@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; The timing table of docs/permanents.md (BUILD-PLAN.md, F4.2): the
+;;;; The timing table of docs/permanents.md (notes/BUILD-PLAN.md, F4.2): the
 ;;;; wall-clock time of one permanent of a Haar-random unitary, by Glynn's
 ;;;; and Ryser's formulas, for 10 to 28 photons (every even count to 18,
 ;;;; then every count), and the timing tables of docs/photons.md and
@@ -49,7 +49,7 @@ counts the time per call, since the clock may tick in milliseconds."
                    (seconds (lambda () (permanent u :method :ryser)) runs))
            (finish-output)))
 
-;;; The timing table of docs/photons.md (BUILD-PLAN.md, F5.3): the
+;;; The timing table of docs/photons.md (notes/BUILD-PLAN.md, F5.3): the
 ;;; wall-clock time of one OUTPUT-PROBABILITY of N partially
 ;;; distinguishable photons, one in each of the first N modes of a
 ;;; Haar-random 2N-mode unitary, to one in each of the first N, with every
@@ -68,7 +68,7 @@ counts the time per call, since the clock may tick in milliseconds."
                    (seconds (lambda () (output-probability u pattern pattern :gram gram)) 1))
            (finish-output)))
 
-;;; The timing table of docs/sampling.md (BUILD-PLAN.md, F6.1 and F6.2):
+;;; The timing table of docs/sampling.md (notes/BUILD-PLAN.md, F6.1 and F6.2):
 ;;; the wall-clock time of one sample by BOSON-SAMPLES, N photons in the
 ;;; first N modes of a Haar-random 2N-mode unitary, identical and with
 ;;; every pairwise overlap 1/2 (a Gram matrix of full rank, so N internal

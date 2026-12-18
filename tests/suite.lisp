@@ -67,7 +67,7 @@ that symbols print without a package prefix and no report breaks a line."
   (mapcar #'find-package '(#:cl-photonic/matrices #:cl-photonic/meshes #:cl-photonic/permanents
                            #:cl-photonic/photons #:cl-photonic/sampling #:cl-photonic/hardware
                            #:cl-photonic/devices #:cl-photonic/reports))
-  "The eight layer packages, in the order of BUILD-PLAN.md.")
+  "The eight layer packages, in the order of notes/BUILD-PLAN.md.")
 
 (defparameter +top-package+ (find-package '#:cl-photonic))
 

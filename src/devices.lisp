@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; The device protocol (BUILD-PLAN.md, M8).
+;;;; The device protocol (notes/BUILD-PLAN.md, M8).
 ;;;;
 ;;;; F8.1  Generic functions every vendor architecture implements: a
 ;;;;       device's modes and detection, whether it is simulated, its phase

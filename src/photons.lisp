@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; Photons through a linear-optical network (BUILD-PLAN.md, M5).
+;;;; Photons through a linear-optical network (notes/BUILD-PLAN.md, M5).
 ;;;;
 ;;;; Conventions.  A network on M modes is an M x M unitary U, with U[o, i]
 ;;;; the amplitude for a photon in input mode i to leave by output mode o
@@ -17,7 +17,7 @@
 ;;;; in pattern order: fewer photons first, then the larger count in the
 ;;;; earlier mode first, so (2 0) (1 1) (0 2).
 ;;;;
-;;;; The physics references below were checked in M10 (BUILD-PLAN.md,
+;;;; The physics references below were checked in M10 (notes/BUILD-PLAN.md,
 ;;;; F10.1); docs/photons.md, Sources, says what was read for each.
 ;;;; The probability of F5.3 is Tichy's Eq. 22.
 ;;;;

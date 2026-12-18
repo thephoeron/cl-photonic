@@ -6,7 +6,7 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; Tests of the photons layer (BUILD-PLAN.md, M5): Fock states and
+;;; Tests of the photons layer (notes/BUILD-PLAN.md, M5): Fock states and
 ;;; patterns, amplitudes and probabilities, detection, loss, partial
 ;;; distinguishability, ancillas, heralding and postselection.  Known
 ;;; answers come first for each feature, then properties over seeded

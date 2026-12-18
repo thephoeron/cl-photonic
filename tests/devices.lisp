@@ -6,7 +6,7 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; Tests of the device layer (BUILD-PLAN.md, M8).  A simulated device's
+;;; Tests of the device layer (notes/BUILD-PLAN.md, M8).  A simulated device's
 ;;; exact distribution is checked against the photons layer (M5) on the
 ;;; programmed unitary, its samples against the sampling layer (M6) drawn
 ;;; from the same numbers and against its own exact distribution by

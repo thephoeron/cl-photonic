@@ -1,10 +1,9 @@
 # Sampling
 
-Package: `cl-photonic/sampling`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
-milestone M6 (features F6.1 and F6.2).
+Package: `cl-photonic/sampling`, also exported from `cl-photonic`.
 
 The physics references on this page (Clifford and Clifford; Moylett,
-García-Patrón, Renema and Turner; Halmos) were checked in M10 (F10.1);
+García-Patrón, Renema and Turner; Halmos) were checked on 2026-12-18;
 what was read for each is under [Sources](#sources).
 
 The layer draws samples of what number-resolving detectors would report
@@ -52,7 +51,7 @@ splitter:
   the method asked for warns with
   [`method-substituted`](conditions.md) and says which it used.
 
-## Exact boson sampling (F6.1)
+## Exact boson sampling
 
 For *N* photons in distinct input modes, Clifford and Clifford's
 algorithm B (P. Clifford and R. Clifford, "The classical complexity of
@@ -103,7 +102,7 @@ two photons in one mode, `:clifford-clifford` signals
 `method-substituted` and uses `:table`. *gram*, the Gram matrix of the
 photons' internal states as for
 [`output-probability`](photons.md#output-probability-unitary-input-output-key-gram),
-makes the photons partially distinguishable (F6.2, below). *count* must
+makes the photons partially distinguishable (see below). *count* must
 be a non-negative integer below `array-dimension-limit`; past
 `*photon-limit*` photons the sampler signals `photon-limit-exceeded`.
 
@@ -150,11 +149,10 @@ Wrong arguments:
 ;   BOSON-SAMPLES: 2 photons exceed the limit of 1 for exact computation.
 ```
 
-## Partially distinguishable and lossy photons (F6.2)
+## Partially distinguishable and lossy photons
 
-BUILD-PLAN.md asks M6 to choose a method for partially distinguishable
-and lossy sampling from the literature and record its source. The
-method chosen needs no approximation, so it is recorded here with its
+The method for partially distinguishable and lossy sampling was chosen
+from the literature, and its source is recorded here. It needs no approximation, so it is recorded here with its
 derivation, and the tests check it against the exact distributions of
 the photons layer.
 
@@ -204,7 +202,7 @@ distribution needs it).
 ;   BOSON-SAMPLES: 3 photons exceed the limit of 2 for exact computation.
 ```
 
-**A method the tests rejected.** The first draft of F6.2 used "label
+**A method the tests rejected.** The first draft of this sampler used "label
 sampling": measure each photon's internal state in a basis, then sample
 each group of photons with one label on its own. That is how A. E.
 Moylett, R. García-Patrón, J. J. Renema and P. S. Turner treat the
@@ -222,7 +220,7 @@ for three or more photons with a random Gram matrix (p-values from
 
 **Loss.** A transmission matrix *T*, with singular values at most 1, is
 sampled exactly on its Halmos dilation
-([`loss-dilation`](photons.md#loss-dilation-transmission), M5), a
+([`loss-dilation`](photons.md#loss-dilation-transmission)), a
 unitary on 2*M* modes, with the *M* loss modes dropped. Loss and a
 *gram* combine, since the dilation is just another unitary.
 
@@ -333,7 +331,7 @@ partially distinguishable photons takes 14 s a probability (see
 
 ## Sources
 
-Checked on 2026-12-18 (M10, F10.1). Publication details are from the
+Checked on 2026-12-18. Publication details are from the
 arXiv abstract pages, Crossref and the University of Bristol's research
 portal.
 

@@ -6,7 +6,7 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; Tests of the meshes layer (BUILD-PLAN.md, M3): the cells and their
+;;; Tests of the meshes layer (notes/BUILD-PLAN.md, M3): the cells and their
 ;;; conventions, the mesh structure and its layouts, rebuilding a unitary
 ;;; from a mesh, the Clements and Reck decompositions, permutations, and
 ;;; hostile arguments.  Known answers come first, then properties over
