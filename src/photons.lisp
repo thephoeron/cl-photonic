@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; Photons through a linear-optical network (BUILD-PLAN.md, M5).
+;;;; Photons through a linear-optical network (notes/BUILD-PLAN.md, M5).
 ;;;;
 ;;;; Conventions.  A network on M modes is an M x M unitary U, with U[o, i]
 ;;;; the amplitude for a photon in input mode i to leave by output mode o
@@ -17,8 +17,9 @@
 ;;;; in pattern order: fewer photons first, then the larger count in the
 ;;;; earlier mode first, so (2 0) (1 1) (0 2).
 ;;;;
-;;;; The physics references below were cited from memory and are marked
-;;;; for verification during M10 (BUILD-PLAN.md, F10.1).
+;;;; The physics references below were checked in M10 (notes/BUILD-PLAN.md,
+;;;; F10.1); docs/photons.md, Sources, says what was read for each.
+;;;; The probability of F5.3 is Tichy's Eq. 22.
 ;;;;
 ;;;; F5.1  Output probabilities by permanents (S. Scheel, "Permanents in
 ;;;;       linear optical networks", arXiv:quant-ph/0406127, 2004): for
@@ -384,11 +385,14 @@ orthogonal."
 
 (defun probability (unitary input output gram)
   "The probability of OUTPUT from INPUT through UNITARY, with the photons
-indistinguishable when GRAM is NIL; zero when the photon counts differ."
+indistinguishable when GRAM is NIL; zero when the photon counts differ.
+A part of the amplitude below 1e-150 counts as zero, so that its square
+never reaches the subnormal range."
   (cond ((/= (reduce #'+ input) (reduce #'+ output)) 0d0)
         (gram (partially-distinguishable-probability unitary input output gram))
-        (t (let ((a (amplitude unitary input output)))
-             (+ (expt (realpart a) 2) (expt (imagpart a) 2))))))
+        (t (flet ((square (x) (if (< (abs x) 1d-150) 0d0 (* x x))))
+             (let ((a (amplitude unitary input output)))
+               (+ (square (realpart a)) (square (imagpart a))))))))
 
 (defun check-input (operator unitary input &optional (name 'input))
   "Check the Fock state INPUT against the square matrix UNITARY and the
@@ -718,6 +722,13 @@ square roots come from one eigensystem of T+ T, as the header explains."
                     (aref w i (+ j n)) (aref top i j)
                     (aref w (+ i n) j) (aref bottom i j)
                     (aref w (+ i n) (+ j n)) (- (conjugate (aref transmission j i))))))
+          ;; Parts below 1e-120 are set to zero, so that checking W's
+          ;; unitarity multiplies no two of them into the subnormal range.
+          (dotimes (i (* 2 n))
+            (dotimes (j (* 2 n))
+              (let ((z (aref w i j)))
+                (flet ((flush (x) (if (< (abs x) 1d-120) (float-sign x 0d0) x)))
+                  (setf (aref w i j) (complex (flush (realpart z)) (flush (imagpart z))))))))
           (ensure-unitary w :operator operator))))))
 
 (defun loss-dilation (transmission)

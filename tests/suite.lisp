@@ -22,6 +22,9 @@
 (defsuite permanents :parent all :documentation "The permanents layer (M4): Ryser's and Glynn's formulas against the naive permanent, their symmetries, the photon limit and hostile arguments.")
 (defsuite photons :parent all :documentation "The photons layer (M5): Fock states and patterns, amplitudes and probabilities against a Fock-space model, detection, loss by dilation and the uniform shortcut, partial distinguishability, ancillas, heralding, postselection, limits and hostile arguments.")
 (defsuite sampling :parent all :documentation "The sampling layer (M6): Clifford-Clifford sampling, partially distinguishable and lossy sampling by label sampling and dilation, the table method, chi-squared tests against the exact distributions, limits and hostile arguments.")
+(defsuite hardware :parent all :documentation "The hardware layer (M7): processor descriptions, one cell's known answers, loss, unitarity without loss, realising the meshes layer's meshes, programming under coupler errors, the QuiX and Alquor presets, characterisation with and without noise, amplitude fidelity, reconstruction, limits and hostile arguments.")
+(defsuite devices :parent all :documentation "The device layer (M8): the device protocol and its unsupported operations, the simulated device against the photons and sampling layers, programming, injection, detection and characterisation, sample records and their probability tables, the QuiX device, limits and hostile arguments.")
+(defsuite reports :parent all :documentation "The reports layer (M9): the Hong-Ou-Mandel dip against its closed form, interference across a programmed unitary against the photons layer, continuous-time quantum walks against their Fourier form, plain-data reports and their written form, phase settings, limits and hostile arguments.")
 
 ;;; Generators.
 
@@ -64,7 +67,7 @@ that symbols print without a package prefix and no report breaks a line."
   (mapcar #'find-package '(#:cl-photonic/matrices #:cl-photonic/meshes #:cl-photonic/permanents
                            #:cl-photonic/photons #:cl-photonic/sampling #:cl-photonic/hardware
                            #:cl-photonic/devices #:cl-photonic/reports))
-  "The eight layer packages, in the order of BUILD-PLAN.md.")
+  "The eight layer packages, in the order of notes/BUILD-PLAN.md.")
 
 (defparameter +top-package+ (find-package '#:cl-photonic))
 

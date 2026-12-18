@@ -6,7 +6,7 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; Tests of the photons layer (BUILD-PLAN.md, M5): Fock states and
+;;; Tests of the photons layer (notes/BUILD-PLAN.md, M5): Fock states and
 ;;; patterns, amplitudes and probabilities, detection, loss, partial
 ;;; distinguishability, ancillas, heralding and postselection.  Known
 ;;; answers come first for each feature, then properties over seeded
@@ -547,6 +547,28 @@ elsewhere BODY runs as the implementation has its traps."
          (w (with-strict-float-traps (loss-dilation tr))))
     (expect (< (unitarity-deviation w) 1d-14) (format nil "deviation ~S" (unitarity-deviation w)))
     (expect (< (abs (- (aref w 3 0) (sqrt 0.75d0))) 1d-15) "sqrt(1 - 0.25) where the tiny entry barely matters")))
+
+(deftest loss-dilation-flushes-negligible-parts (:suite photons :claim "For a transmission matrix as dark as a processor of the largest losses gives, entries near 1e-66, 1e-82 and 1e-98, LOSS-DILATION and the lossy distribution run with underflow trapped: the dilation's parts below 1e-120 are 0, its top left block is T, it is unitary within 1e-14, and every photon is lost")
+  ;; The block sqrt(I - T T+) differs from I by products near 1e-164, which
+  ;; the unitarity check would square into the subnormal range (found by
+  ;; the devices layer's tests, M8); and amplitudes near 1e-198 would square
+  ;; into it in the lossy distribution.
+  (let* ((tr (cm (list #C(5d-66 9d-66) #C(-8d-82 -9d-82) #C(4d-98 2d-99))
+                 (list #C(3d-82 -1d-81) #C(5d-67 -1d-65) #C(5d-82 3d-82))
+                 (list #C(-2d-98 3d-98) #C(-1d-83 6d-82) #C(6d-66 -2d-66))))
+         (w (with-strict-float-traps (loss-dilation tr))))
+    (dotimes (i 6)
+      (dotimes (j 6)
+        (let ((z (aref w i j)))
+          (expect (and (or (zerop (realpart z)) (>= (abs (realpart z)) 1d-120))
+                       (or (zerop (imagpart z)) (>= (abs (imagpart z)) 1d-120)))
+                  (format nil "entry ~D ~D is ~S" i j z)))))
+    (dotimes (i 3)
+      (dotimes (j 3)
+        (expect-equal (aref tr i j) (aref w i j) :description (format nil "T at ~D ~D" i j))))
+    (expect (< (unitarity-deviation w) 1d-14) (format nil "deviation ~S" (unitarity-deviation w)))
+    (let ((d (with-strict-float-traps (lossy-output-distribution tr '(1 1 1)))))
+      (expect (< (abs (- 1 (pattern-probability d '(0 0 0)))) 1d-15) "every photon lost"))))
 
 (defun random-contraction (prng m)
   "A random M x M transmission matrix U1 D U2, D diagonal with entries

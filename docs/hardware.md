@@ -1,15 +1,429 @@
 # Hardware
 
-Package: `cl-photonic/hardware`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md), milestone M7.
+Package: `cl-photonic/hardware`, also exported from `cl-photonic`.
 
-**Status: stub.** This layer exports nothing yet. Its API is documented
-here as it is built.
+The layer models a programmable photonic processor: a mesh of
+thermo-optically tuned cells, with the imperfections a real chip has
+(phase responses, thermal crosstalk, couplers that aren't 50:50, loss),
+programs it to realise a unitary, and simulates how such a chip is
+characterised with coherent light. It has presets for QuiX Quantum's
+published 20-mode processor and for the published envelope of its Alquor
+2.0 product. It is pure Common Lisp. It uses `common-lisp` and
+`cl-photonic/conditions`, and imports three symbols from
+[`cl-photonic/matrices`](matrices.md) (`complex-matrix-p`,
+`make-complex-matrix`, `ensure-unitary`) and eleven from
+[`cl-photonic/meshes`](meshes.md) (`cell-conventions`, `mesh-p`,
+`mesh-modes`, `mesh-cells`, `mesh-convention`, `mesh-cell-mode`,
+`mesh-cell-theta`, `mesh-cell-phi`, `layout-modes`,
+`clements-decomposition`, `reck-decomposition`).
 
-The layer will model programmable photonic processors: processor
-descriptions with per-element phase response, reflectivity errors,
-crosstalk and loss; QuiX Quantum presets from their published figures, with
-every unpublished parameter marked as an assumption the user sets; phase
-settings that best match a target unitary under imperfections; and
-simulated characterisation.
+The model is a generic one built from the published figures, not QuiX's
+own: QuiX's calibration and compensation methods are not published. Every
+figure a preset takes from no source is marked as an assumption in the
+preset's source list, for the user to set. The references were checked
+on 2026-12-18; what was read for each is under [Sources](#sources).
+
+Every example below was run against the library on SBCL 2.6.11; printed
+results are as SBCL prints them. The examples use a 3-mode processor with
+loss and the 3-mode discrete Fourier transform:
+
+```lisp
+(defparameter *p*
+  (make-processor 3 :facet-loss 1 :propagation-loss 1/10 :path-lengths 2 :excess-loss 3/10))
+
+(defparameter *u*
+  (let ((w (cis (/ (* 2 pi) 3))) (s (sqrt (/ 1d0 3))))
+    (make-complex-matrix 3 3 :initial-contents
+      (loop for a below 3 collect (loop for b below 3 collect (* s (expt w (* a b))))))))
+```
+
+## The model
+
+A processor is a mesh of cells on N modes, at the positions of the
+Clements (rectangular) or Reck (triangular) layout, in either cell
+convention of the [meshes layer](meshes.md).
+
+- **Elements.** Each cell has two thermo-optic elements: element 2k is
+  cell k's tunable beam splitter (its internal phase ψ) and element 2k+1
+  its phase shifter (φ), so an N-mode processor has N(N−1) elements (380
+  for N = 20, as QuiX's paper says). There is no layer of single-mode
+  phases: phases on a processor's free side change no photon-counting
+  statistic of Fock-state light and no intensity under single-input
+  coherent light, so the model leaves them out.
+- **Tunable beam splitter.** A Mach-Zehnder interferometer: a directional
+  coupler B(π/4 + e1), a heater on the upper arm giving diag(e^(iψ), 1),
+  and a second coupler B(π/4 + e2), with B(a) = [[cos a, i sin a],
+  [i sin a, cos a]], with fixed phases that make the whole (−i) B2
+  diag(e^(iψ), 1) B1 diag(1, −1). With both coupler errors zero it is
+  e^(iψ/2) R(θ) at ψ = π − 2θ: the meshes layer's real rotation R(θ) =
+  [[cos θ, −sin θ], [sin θ, cos θ]] times a common phase. Coupler errors
+  e1, e2 (in radians, up to ±π/4) leave it short of full bar and cross.
+- **Common phases.** [`mesh-drives`](#mesh-drives-processor-mesh) carries
+  each beam splitter's common phase e^(iψ/2) through the mesh onto the
+  phase shifters it meets, from the side whose phases matter to the free
+  side, so that a processor realises a mesh exactly, up to phases on its
+  free side (its inputs for `:tbs-then-ps`, its outputs for
+  `:ps-then-tbs`).
+- **Phase response.** Each element's heater phase is gain × drive^exponent
+  for a drive from 0 to 1000, and its phase is its offset plus its heater
+  phase plus thermal crosstalk: a matrix X adds X[k, j] times element j's
+  heater phase to element k.
+- **Loss.** A facet loss in dB at each facet, and per output mode a
+  propagation loss (dB/cm times that mode's path length) and an excess
+  loss in dB for whatever the other figures leave unattributed. Loss is
+  applied as diagonal matrices at the input and the output, which is
+  exact for equal path lengths and an approximation otherwise.
+
+## Conventions
+
+- A **transfer matrix** T is N×N, with T[i, j] the amplitude from input
+  fibre j to output fibre i. It is a unitary times the loss, so a
+  contraction.
+- **Drives** are a sequence of one real from 0 to 1000 per element, in
+  element order. A drive below 1e-30 counts as 0.
+- Uniform numbers come from *uniform*, a function of no arguments that
+  returns reals in [0, 1), when it is given, and otherwise from
+  *random-state* (default `*random-state*`) with `cl:random`. A value of
+  *uniform* outside [0, 1) signals `argument-error` when it is drawn.
+- Arguments are checked before any work is done: a wrong kind or range
+  signals [`argument-error`](conditions.md) naming the argument and the
+  operator, and a target that isn't unitary signals
+  [`not-unitary`](conditions.md).
+- Reals given as single-floats are coerced to double-floats, so `0.8`
+  becomes `0.800000011920929d0`; the examples use rationals.
+
+## Describing a processor
+
+### `make-phase-response` `&key` *offset* *gain* *exponent*
+
+A phase response: an element driven at *d* has heater phase *gain* ×
+*d*^*exponent* and phase *offset* plus its heater phase. *offset* is a
+real from −1000 to 1000 radians (default 0), *gain* a real from 1e-6 to
+1000 (default 1), *exponent* a real from 1/2 to 4 (default 1; 2 for a
+heater driven by a voltage). The default is the identity: the drive is
+the phase, in radians. `phase-response-p`, `phase-response-offset`,
+`phase-response-gain` and `phase-response-exponent` read it, and
+`phase-response` is its type.
+
+```lisp
+(make-phase-response :offset 1/4 :gain 4/5 :exponent 2)
+;; => #S(PHASE-RESPONSE :OFFSET 0.25d0 :GAIN 0.8d0 :EXPONENT 2.0d0)
+```
+
+### `make-processor` *modes* `&key` *name* *layout* *convention* *phase-responses* *coupler-errors* *crosstalk* *facet-loss* *propagation-loss* *path-lengths* *excess-loss* *sources*
+
+A processor of *modes* modes, an integer from 2 to 64.
+
+- *layout*: `:clements` (default) or `:reck`; *convention*:
+  `:tbs-then-ps` (default) or `:ps-then-tbs`, as the meshes layer's
+  `cell-conventions`.
+- *phase-responses*: one phase response for every element, or a sequence
+  of one per element (default the identity).
+- *coupler-errors*: `nil` (default, none) or a sequence of N(N−1) reals
+  from −π/4 to π/4, (e1 e2) for each cell in turn.
+- *crosstalk*: `nil` (default) or an E×E array of reals from −1 to 1 with
+  a zero diagonal, E the number of elements; entries below 1e-30 count
+  as 0.
+- *facet-loss*: dB at each facet, 0 to 100; *propagation-loss*: dB/cm, 0
+  to 10; *path-lengths*: cm, 0 to 100, and *excess-loss*: dB, 0 to 100,
+  each a real for every mode or a sequence of one per mode. So a mode
+  loses at most 1300 dB.
+- *name*: a string; *sources*: a proper list, where each figure comes from.
+
+The readers are `processor-p`, `processor-name`, `processor-modes`,
+`processor-layout`, `processor-convention`, `processor-cell-modes` (the
+lower mode of each cell, input to output), `processor-phase-responses`,
+`processor-coupler-errors`, `processor-crosstalk`, `processor-facet-loss`,
+`processor-propagation-loss`, `processor-path-lengths`,
+`processor-excess-loss` and `processor-sources`, and `processor` is its
+type.
+
+### `processor-element-count` *processor*
+
+```lisp
+(processor-element-count *p*)  ;; => 6
+(processor-cell-modes *p*)     ;; => #(0 1 0)
+```
+
+### `element-phases` *processor* *drives*
+
+Each element's phase at *drives*: offset + heater phase + crosstalk, a
+fresh vector of double-floats.
+
+```lisp
+(element-phases *p* '(1 2 0 0 3 1/2))
+;; => #(1.0d0 2.0d0 0.0d0 0.0d0 3.0d0 0.5d0)
+```
+
+### `transfer-matrix` *processor* *drives*
+
+The transfer matrix at *drives*: the input facet's loss, the cells from
+input to output (each its Mach-Zehnder with the processor's coupler
+errors and its phase shifter), then each output's facet, propagation and
+excess loss. Amplitudes below 1e-120 count as 0: such a path is dark.
+
+### `cell-transfer-matrix` *processor* *cell* *drives*
+
+The 2 x 2 matrix of cell *cell* (a cell number from 0, in the order of
+`processor-cell-modes`) at *drives*: its tunable beam splitter with the
+processor's coupler errors, and its phase shifter, at their element
+phases (crosstalk included), acting on modes m and m + 1, m the cell's
+entry of `processor-cell-modes`. It leaves out the processor's loss, so it
+is unitary; `transfer-matrix` is the product of the cells between the
+loss. Entries with parts below 1e-120 count as 0. The
+[reports layer](reports.md) runs its HOM dip on such a cell.
+
+```lisp
+(cell-transfer-matrix (make-processor 2) 0 (list (/ pi 2) 0))
+;; => #2A((#C(0.5000000000000001d0 0.49999999999999983d0) #C(-0.5d0 -0.5d0))
+;;        (#C(0.5d0 0.5d0) #C(0.4999999999999999d0 0.5000000000000001d0)))
+```
+
+### `insertion-loss` *processor* `&optional` *drives*
+
+The insertion loss in dB averaged over the inputs, and the list of each
+input's loss. With *drives*, input j's loss is −10 log10 of the power that
+reaches the outputs from column j of the transfer matrix; without, it is
+mode j's own path: twice the facet loss plus its propagation and excess
+loss.
+
+```lisp
+(insertion-loss *p*)
+;; => 2.5d0
+;;    (2.5d0 2.5d0 2.5d0)
+```
+
+## Programming
+
+### `mesh-drives` *processor* *mesh*
+
+Drives that set the processor's elements to a mesh of as many modes with
+its cells at the processor's positions and in its convention, as the
+meshes layer's decompositions give: each beam splitter to internal phase
+π − 2θ, each phase shifter to φ plus the common phases carried onto it,
+modulo 2π, with the phase responses and the crosstalk inverted exactly.
+Every element is asked for a heater phase of at least 0.5 rad (an
+element whose phase would need less gets 2π more), so that
+[`program-unitary`](#program-unitary-processor-target-key-iterations) can
+move it both ways. Without coupler errors the processor then realises
+the mesh's unitary times its loss, up to phases on its free side. The
+mesh's layer of single-mode phases is not realised. Coupler errors are
+not compensated. Signals `argument-error` when the crosstalk leaves the
+elements dependent or needs more than N + 4 rounds of 2π wraps, or when a
+phase response can't reach the phase within drive 1000.
+
+```lisp
+(defparameter *d* (mesh-drives *p* (clements-decomposition *u*)))
+*d*
+;; => #(1.5707963267948961d0 6.636865628050824d0 1.2309594173407747d0
+;;      4.4505895925855405d0 1.5707963267948968d0 5.235987755982988d0)
+(programming-distance *p* *d* *u*)
+;; => 7.474853584046014d-16
+```
+
+### `programming-distance` *processor* *drives* *target*
+
+How far the processor at *drives* is from realising the unitary
+*target*: the Frobenius distance from its transfer matrix to *target*
+with the processor's loss applied and the phases it can't set chosen
+best, relative to that matrix's norm. 0 for a perfect match; loss
+leaves it unchanged.
+
+### `program-unitary` *processor* *target* `&key` *iterations*
+
+Drives whose transfer matrix best matches *target*: start from
+`mesh-drives` of *target*'s decomposition in the processor's layout and
+convention, then take up to *iterations* (default 20, an integer from 0
+to 10000) Levenberg-Marquardt steps on the programming distance, with a
+forward-difference Jacobian; a drive that would leave [0, 1000] stops
+at the bound. Returns the drives, their distance and the starting
+distance. The final distance is never above the starting one. This is a
+generic local method, not QuiX's. With coupler errors some targets can't
+be reached exactly (a Mach-Zehnder whose couplers aren't 50:50 can't
+fully extinguish a mode), and the search may stop in a local optimum: in
+200 test runs on 3 to 5 modes with coupler errors of spread 0.02 rad,
+about 1 in 60 stayed above 1e-8. Each step costs one transfer matrix per
+element, so a 20-mode processor takes about 1.3 s a step on SBCL.
+
+```lisp
+(defparameter *q*
+  (make-processor 3 :coupler-errors (random-coupler-errors 3 1/20 :random-state (sb-ext:seed-random-state 1))
+                    :phase-responses (make-phase-response :gain 9/10 :exponent 3/2)))
+(programming-distance *q* (mesh-drives *q* (clements-decomposition *u*)) *u*)
+;; => 0.1241287051295067d0
+(program-unitary *q* *u*)
+;; => #(1.4494258528357913d0 3.8973893968790314d0 1.2327088960946138d0
+;;      2.8936120668131324d0 1.462416650669838d0 3.1692023635367734d0)
+;;    2.6501488124626014d-15
+;;    0.1241287051295067d0
+```
+
+### `random-coupler-errors` *modes* *spread* `&key` *random-state* *uniform*
+
+Coupler errors for a processor of *modes* modes: two per cell, each
+normal with mean 0 and standard deviation *spread* radians (a real from
+0 to 0.2), clipped to ±π/4, as a fresh vector for `:coupler-errors`.
+
+## Presets
+
+### `quix-20-mode-processor` `&key` *path-length* *excess-loss* *coupler-errors* *crosstalk* *phase-responses*
+
+A model of QuiX's 20-mode Si3N4 processor (Taballione et al. 2023, below):
+20 modes, 190 cells in a Clements mesh of `:tbs-then-ps` cells, 380
+elements, 0.9 dB per facet, 0.07 dB/cm, and the published average
+insertion loss of 2.9 dB. Unpublished, so assumptions: *path-length*, cm
+from 0 to 100 (default 3, the chip's longer side); *excess-loss* (default
+derived so the total is 2.9 dB: 2.9 − 2 × 0.9 − 0.07 × *path-length*,
+which must not be negative); *coupler-errors*, *crosstalk* (default none)
+and *phase-responses* (default the identity). The published amplitude
+fidelities (97.4 % Haar-random, 99.5 % permutations) and HOM visibility
+(98 %) are in its sources but not modelled.
+
+```lisp
+(defparameter *quix* (quix-20-mode-processor))
+(multiple-value-bind (mean losses) (insertion-loss *quix*)
+  (list mean (length losses) (remove-duplicates losses)))
+;; => (2.899999999999999d0 20 (2.9d0))
+(processor-element-count *quix*)      ;; => 380
+(first (processor-sources *quix*))
+;; => (:MODES 20 :PUBLISHED "Taballione et al., Quantum 7, 1071 (2023), arXiv:2203.01801 v5")
+(find :path-length-cm (processor-sources *quix*) :key #'first)
+;; => (:PATH-LENGTH-CM 3.0d0 :ASSUMPTION "not published; default 3 cm, the chip's longer side (30 mm)")
+```
+
+### `alquor-processor` *modes* `&key` *insertion-loss* *path-length* *coupler-errors* *crosstalk* *phase-responses*
+
+A model inside the published envelope of QuiX's Alquor 2.0 of *modes*
+modes, 8, 20 or 32: insertion loss below 4 dB and average amplitude
+fidelity above 90 %, one figure for all three sizes. The layout,
+convention and element figures are assumed to be the 20-mode paper's.
+*insertion-loss* (dB, default 4, at most 4) sets the excess loss so that
+each mode's total is that.
+
+```lisp
+(multiple-value-bind (mean losses) (insertion-loss (alquor-processor 32))
+  (list mean (length losses) (remove-duplicates losses)))
+;; => (4.000000000000001d0 32 (4.000000000000001d0))
+```
+
+## Characterisation
+
+### `characterise` *processor* *drives* `&key` *photons* *detector-noise* *random-state* *uniform*
+
+|T| estimated as QuiX characterises a processor: coherent light into each
+input in turn and the intensity at each output measured, |T[i, j]| the
+square root of the intensity (0 if noise makes it negative). *photons*,
+when given (a real from 1e-6 to 1e9), is the mean number of photons each
+injection would put through a lossless path, so each intensity is a
+Poisson count; *detector-noise* (a real from 0 to 1e9, in counts, or in
+units of full power without *photons*) adds Gaussian noise. With neither,
+the estimate is exact. Returns a complex matrix with real non-negative
+entries. Poisson counts of mean below 10 come from Knuth's product of
+uniforms, larger ones from Hörmann's transformed rejection with squeeze
+(PTRS), which draws about two uniforms a count whatever the mean.
+
+### `amplitude-fidelity` *target* *measured* `&key` *normalise*
+
+QuiX's amplitude fidelity F = (1/N) Tr(|*target*†| |*measured*|), with
+|.| taken entry by entry: (1/N) times the sum of |*target*[i, j]|
+|*measured*[i, j]|. The paper does not say how the measured matrix is
+normalised; *normalise* `:columns` (the default, an assumption) scales
+each column of |*measured*| to unit norm, `:rows` each row, and `nil`
+none. `normalisations` lists the three. F is 1 when the moduli match and
+at most 1 when they are normalised. Entries with parts below 1e-120
+count as 0.
+
+```lisp
+(amplitude-fidelity *u* (characterise *p* *d*))
+;; => 0.9999999999999997d0
+(amplitude-fidelity *u* (characterise *p* *d* :photons 1000 :random-state (sb-ext:seed-random-state 2)))
+;; => 0.999510417077358d0
+```
+
+### `reconstruct-transfer-matrix` *processor* *drives* `&key` *photons* *detector-noise* *random-state* *uniform*
+
+The complex transfer matrix reconstructed from simulated coherent-light
+measurements, up to a phase on each output: |T| from each input alone,
+then, for each pair of inputs k < j, light of power 1/2 into both with
+relative phase 0 and then π/2, whose output intensities give the real and
+imaginary parts of conj(T[i, k]) T[i, j]. Row i is fixed by making its
+entry of largest measured modulus real and positive. Without noise the
+result is D T for a diagonal D of unit phases. Measured intensities below
+1e-120 count as 0. The idea of reading the phases from two inputs lit
+at once is that of Rahimi-Keshari et al. (see [Sources](#sources)), who
+scan the relative phase and pair input 1 with each other input; this
+function instead sets the relative phase to 0 and π/2, which gives the
+real and imaginary parts directly, and uses every pair.
+
+## Limits and underflow
+
+On CLISP and ABCL floating-point underflow signals an error where SBCL
+flushes to zero, so the layer sets parts of numbers below 1e-120 to zero
+before they are multiplied (no product of two such numbers reaches the
+subnormal range), bounds every figure (a mode loses at most 1300 dB, a
+gain is at least 1e-6, a drive at most 1000), and treats drives and
+crosstalk below 1e-30 as 0. The tests run the layer on the largest
+losses, drives and photon numbers with underflow, overflow, invalid
+operations and division by zero all trapped.
+
+## How the layer is tested
+
+The cl-falsify suite `hardware` has 26 tests: known answers for a cell
+and for `cell-transfer-matrix`,
+coupler errors, loss and element phases; unitarity without loss; every
+layout and convention realising the meshes layer's meshes, with phase
+responses, crosstalk and 2π wraps; programming under coupler errors; the
+presets against the published figures; characterisation and
+reconstruction, exact and with noise; chi-squared tests of the Poisson
+and Gaussian samplers; every argument error; hostile arguments; strict
+float traps; and a check that every export is tested. Under sb-cover
+every branch of `src/hardware.lisp` is taken, and each of the 39
+deliberate breaks of the layer in `tests/tools/deliberate-breaks.lisp`
+is caught.
+
+## Sources
+
+- Taballione et al., *20-Mode Universal Quantum Photonic Processor*,
+  Quantum 7, 1071 (2023), doi:10.22331/q-2023-08-01-1071; arXiv:2203.01801,
+  versions v1 (2022-03-03) to v5 (2023-07-26), v5 marked as carrying the
+  post-acceptance changes. Read 2026-12-17 from the journal PDF: 20 modes;
+  190 cells, each "a tunable beam splitter (TBS) followed by a phase shifter
+  (PS)" in "a universal square interferometer" (citing Clements et al.);
+  380 elements, each tuning over more than 2π; insertion loss
+  (2.9 ± 0.2) dB; 0.9 dB per facet; 0.07 dB/cm at 1562 nm; a 22 mm × 30 mm
+  chip; amplitude fidelity F = (1/N) Tr(|U†| |U_exp|), with |.| taken
+  entry by entry, 99.5 % on 190 permutation matrices and 97.4 % on 1000
+  Haar-random ones; HOM visibility 98 %.
+  **Not published there:** the waveguide path length, the form of the phase
+  response, the crosstalk or its compensation, the couplers' splitting
+  errors, whether the TBS is a Mach-Zehnder of two couplers, and how
+  U_exp is normalised from the measured intensities.
+- QuiX Quantum, Alquor 2.0 product page (read 2026-12-17): 8-, 20- and
+  32-mode versions, insertion loss < 4 dB, average amplitude fidelity
+  > 90 %, 1,000 phase shifters on its control unit. One figure each, for
+  all three sizes; no layout, convention or element parameters.
+- W. Hörmann, *The transformed rejection method for generating Poisson
+  random variables*, Insurance: Mathematics and Economics 12(1), 39–45
+  (1993), doi:10.1016/0167-6687(93)90997-4 (Crossref, checked
+  2026-12-18). Used for the shot noise of `characterise`. The paper is
+  behind a paywall and its preprint is a compressed PostScript file this
+  check could not read, so its text was **not read**. The sampler's
+  constants (b = 0.931 + 2.53√μ, a = −0.059 + 0.02483 b,
+  1/α = 1.1239 + 1.1328/(b − 3.4), v_r = 0.9277 − 3.6224/(b − 2), the
+  offset 0.43 and the thresholds 0.07 and 0.013) agree with an
+  independent implementation that cites the paper, gonum's
+  `stat/distuv/poisson.go`; the tests check the samples' mean and
+  variance. That implementation rejects k ≤ 0 where this one rejects
+  only k < 0; for a mean of 10 or more, k = 0 has probability below
+  e⁻¹⁰.
+- S. Rahimi-Keshari, M. A. Broome, R. Fickler, A. Fedrizzi, T. C. Ralph
+  and A. G. White, "Direct characterization of linear-optical
+  networks", *Optics Express* 21(11), 13450 (2013),
+  doi:10.1364/OE.21.013450; arXiv:1210.6463, v3 2013-05-31. Read
+  2026-12-18: laser light into one input at a time gives the moduli
+  (their Eq. 3), and light into input 1 and input *j* together, with a
+  scanned relative phase, gives the phases (Eqs. 4 to 7), with the first
+  row and column made real: 2*N* − 1 settings in all. The method of
+  `reconstruct-transfer-matrix` is a variant, as described there.
 
 See also: [the documentation index](README.md).

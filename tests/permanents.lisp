@@ -6,7 +6,7 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; Tests of the permanents layer (BUILD-PLAN.md, M4): Ryser's and Glynn's
+;;; Tests of the permanents layer (notes/BUILD-PLAN.md, M4): Ryser's and Glynn's
 ;;; formulas, the naive permanent they are checked against, the photon
 ;;; limit, and hostile arguments.  Known answers come first, then
 ;;; properties over seeded random matrices and Haar-random unitaries, so

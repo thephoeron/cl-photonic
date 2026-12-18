@@ -12,8 +12,8 @@
 ;;;; :IMPORT-FROM (meshes and permanents from matrices, photons from
 ;;;; matrices and permanents), so that no layer
 ;;;; inherits all of another's exports, and a layer exports only its own
-;;;; symbols.  Layers gain their exports milestone by milestone, as
-;;;; BUILD-PLAN.md lays out.
+;;;; symbols.  Layers gained their exports milestone by milestone, as
+;;;; notes/BUILD-PLAN.md lays out.
 ;;;;
 ;;;; Each package gets its docstring from SETF DOCUMENTATION after its
 ;;;; DEFPACKAGE rather than from DEFPACKAGE's :DOCUMENTATION option, because
@@ -75,7 +75,7 @@
       "Complex double-float matrices: products, adjoints, identity and
 permutation matrices, Householder QR, unitarity checks and Haar-random
 unitaries, in pure Common Lisp.  Matrices are plain two-dimensional arrays
-of complex double-floats (BUILD-PLAN.md, M2).")
+of complex double-floats.")
 
 (defpackage #:cl-photonic/meshes
   (:use #:cl #:cl-photonic/conditions)
@@ -113,7 +113,7 @@ of complex double-floats (BUILD-PLAN.md, M2).")
 (setf (documentation (find-package '#:cl-photonic/meshes) t)
       "Meshes of tunable beam splitters and phase shifters: cell
 conventions, Clements and Reck decompositions in both directions, and
-permutation programming (BUILD-PLAN.md, M3).")
+permutation programming.")
 
 (defpackage #:cl-photonic/permanents
   (:use #:cl #:cl-photonic/conditions)
@@ -125,7 +125,7 @@ permutation programming (BUILD-PLAN.md, M3).")
 (setf (documentation (find-package '#:cl-photonic/permanents) t)
       "Exact matrix permanents: Ryser's and Glynn's formulas with
 Gray-code ordering, and the photon count past which the library refuses or
-samples (BUILD-PLAN.md, M4).")
+samples.")
 
 (defpackage #:cl-photonic/photons
   (:use #:cl #:cl-photonic/conditions)
@@ -167,7 +167,7 @@ samples (BUILD-PLAN.md, M4).")
 (setf (documentation (find-package '#:cl-photonic/photons) t)
       "Photons through a linear-optical network: Fock-state inputs,
 number-resolving and threshold detection, loss, partial distinguishability,
-ancillas, heralding and postselection (BUILD-PLAN.md, M5).")
+ancillas, heralding and postselection.")
 
 (defpackage #:cl-photonic/sampling
   (:use #:cl #:cl-photonic/conditions)
@@ -189,31 +189,178 @@ ancillas, heralding and postselection (BUILD-PLAN.md, M5).")
            #:sample-distribution))
 (setf (documentation (find-package '#:cl-photonic/sampling) t)
       "Boson sampling: Clifford-Clifford sampling, and sampling with
-loss and partial distinguishability (BUILD-PLAN.md, M6).")
+loss and partial distinguishability.")
 
 (defpackage #:cl-photonic/hardware
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:ensure-unitary)
+  (:import-from #:cl-photonic/meshes
+                #:cell-conventions
+                #:mesh-p
+                #:mesh-modes
+                #:mesh-cells
+                #:mesh-convention
+                #:mesh-cell-mode
+                #:mesh-cell-theta
+                #:mesh-cell-phi
+                #:layout-modes
+                #:clements-decomposition
+                #:reck-decomposition)
+  (:export #:phase-response
+           #:make-phase-response
+           #:phase-response-p
+           #:phase-response-offset
+           #:phase-response-gain
+           #:phase-response-exponent
+           #:processor
+           #:make-processor
+           #:processor-p
+           #:processor-name
+           #:processor-modes
+           #:processor-layout
+           #:processor-convention
+           #:processor-cell-modes
+           #:processor-element-count
+           #:processor-phase-responses
+           #:processor-coupler-errors
+           #:processor-crosstalk
+           #:processor-facet-loss
+           #:processor-propagation-loss
+           #:processor-path-lengths
+           #:processor-excess-loss
+           #:processor-sources
+           #:element-phases
+           #:transfer-matrix
+           #:cell-transfer-matrix
+           #:insertion-loss
+           #:mesh-drives
+           #:programming-distance
+           #:program-unitary
+           #:characterise
+           #:normalisations
+           #:amplitude-fidelity
+           #:reconstruct-transfer-matrix
+           #:quix-20-mode-processor
+           #:alquor-processor
+           #:random-coupler-errors))
 (setf (documentation (find-package '#:cl-photonic/hardware) t)
       "Models of programmable photonic processors: processor
 descriptions, QuiX Quantum presets from their published figures,
-programming under imperfections and simulated characterisation
-(BUILD-PLAN.md, M7).")
+programming under imperfections and simulated characterisation.")
 
 (defpackage #:cl-photonic/devices
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:import-from #:cl-photonic/meshes
+                #:mesh-p
+                #:mesh-unitary)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:detection-types
+                #:detect-pattern
+                #:detect-distribution
+                #:lossy-output-distribution)
+  (:import-from #:cl-photonic/sampling
+                #:lossy-boson-samples
+                #:sample-distribution)
+  (:import-from #:cl-photonic/hardware
+                #:processor-p
+                #:processor-name
+                #:processor-modes
+                #:processor-element-count
+                #:transfer-matrix
+                #:mesh-drives
+                #:programming-distance
+                #:program-unitary
+                #:characterise
+                #:quix-20-mode-processor)
+  (:export #:device
+           #:device-name
+           #:device-modes
+           #:device-detection
+           #:device-simulated-p
+           #:device-phases
+           #:device-calibration
+           #:set-phases
+           #:program-device
+           #:inject
+           #:detect
+           #:characterise-device
+           #:exact-distribution
+           #:simulated-device
+           #:simulated-device-processor
+           #:make-simulated-device
+           #:make-quix-device
+           #:sample-record
+           #:make-sample-record
+           #:sample-record-p
+           #:sample-record-pattern
+           #:sample-record-detection
+           #:sample-record-device
+           #:sample-record-phases
+           #:sample-record-calibration
+           #:sample-record-timestamp
+           #:sample-record-input
+           #:sample-record-simulated-p
+           #:records-distribution))
 (setf (documentation (find-package '#:cl-photonic/devices) t)
       "The device protocol, as generic functions every vendor
-architecture implements, its simulated QuiX device, and raw sample records
-(BUILD-PLAN.md, M8).")
+architecture implements, its simulated QuiX device, and raw sample records.")
 
 (defpackage #:cl-photonic/reports
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:import-from #:cl-photonic/matrices
+                #:*unitarity-tolerance*
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:identity-matrix
+                #:ensure-unitary)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:photon-count
+                #:output-distribution
+                #:lossy-output-distribution)
+  (:import-from #:cl-photonic/hardware
+                #:processor-p
+                #:processor-name
+                #:processor-modes
+                #:processor-layout
+                #:processor-convention
+                #:element-phases
+                #:transfer-matrix
+                #:program-unitary
+                #:amplitude-fidelity)
+  (:import-from #:cl-photonic/devices
+                #:sample-record-p
+                #:sample-record-pattern
+                #:sample-record-detection
+                #:sample-record-device
+                #:sample-record-phases
+                #:sample-record-calibration
+                #:sample-record-timestamp
+                #:sample-record-input
+                #:sample-record-simulated-p)
+  (:export #:hom-dip
+           #:interference-experiment
+           #:line-graph
+           #:cycle-graph
+           #:walk-unitary
+           #:quantum-walk
+           #:report-p
+           #:probability-report
+           #:sample-report
+           #:fidelity-report
+           #:export-phase-setting
+           #:import-phase-setting
+           #:write-report
+           #:read-report))
 (setf (documentation (find-package '#:cl-photonic/reports) t)
-      "Plain-data results as s-expressions: probability tables, sample
-lists, fidelity reports and exported phase settings (BUILD-PLAN.md, M9).")
+      "Ready-made experiments (the Hong-Ou-Mandel dip, multi-photon
+interference on a programmed processor, continuous-time quantum walks) and
+plain-data results as s-expressions: probability tables, sample lists,
+fidelity reports and exported phase settings.")
 
 (defpackage #:cl-photonic
   (:use #:cl

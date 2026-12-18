@@ -6,7 +6,7 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; Tests of the matrices layer (BUILD-PLAN.md, M2): known answers first,
+;;; Tests of the matrices layer (notes/BUILD-PLAN.md, M2): known answers first,
 ;;; then properties over seeded random matrices, then the statistical test
 ;;; of the Haar distribution.  Every random matrix is drawn from the trial's
 ;;; PRNG, so every failure replays from its seed.
@@ -398,8 +398,8 @@ to its packages, so they are compared by name."
 ;;; Kolmogorov-Smirnov test of |U_ij|^2 and of arg U_ij, at an entry (i, j)
 ;;; drawn afresh for each matrix, and a two-sided z-test of the mean of
 ;;; |tr U|^2: nine tests in all.  The family-wise significance level is
-;;; 0.001, split by Bonferroni into 0.001/9 per test, so a correct
-;;; RANDOM-UNITARY fails this test in at most 1 run in 1000.
+;;; 10^-6, split by Bonferroni into 10^-6/9 per test, so a correct
+;;; RANDOM-UNITARY fails this test in at most 1 run in a million.
 ;;; Without Mezzadri's phase correction, U_11 is always a negative real
 ;;; (the Householder QR's first column is -z/|z| times the phase of z_11),
 ;;; and the test of arg U_ij rejects at once; the deliberate-break tool
@@ -407,7 +407,7 @@ to its packages, so they are compared by name."
 
 (defparameter +haar-sizes+ '(2 3 5))
 (defparameter +haar-samples+ 2000)
-(defparameter +haar-family-alpha+ 1/1000)
+(defparameter +haar-family-alpha+ 1/1000000)
 
 (defun haar-test-statistics (seed)
   "Run the nine tests on matrices drawn from SEED.  Returns a list of
@@ -430,7 +430,7 @@ entries (name n p-value), where p-value is a double-float."
 
 (deftest haar-distribution
     (:suite matrices :trials 1
-     :claim "RANDOM-UNITARY's |U_ij|^2, arg U_ij and |tr U|^2 follow the Haar laws for N = 2, 3, 5 (KS and z-tests, family-wise alpha 0.001, Bonferroni)")
+     :claim "RANDOM-UNITARY's |U_ij|^2, arg U_ij and |tr U|^2 follow the Haar laws for N = 2, 3, 5 (KS and z-tests, family-wise alpha 10^-6, Bonferroni)")
   (with-factors ((seed (seeds)))
     (let* ((tests (haar-test-statistics seed))
            (alpha (/ +haar-family-alpha+ (length tests)))

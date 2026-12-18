@@ -4,7 +4,7 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; Exact matrix permanents (BUILD-PLAN.md, M4).
+;;;; Exact matrix permanents (notes/BUILD-PLAN.md, M4).
 ;;;;
 ;;;; The permanent of an N x N matrix A is the sum, over the permutations s
 ;;;; of 0 .. N-1, of the products a(0,s(0)) a(1,s(1)) ... a(N-1,s(N-1)):

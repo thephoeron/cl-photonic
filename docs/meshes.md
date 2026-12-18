@@ -1,7 +1,6 @@
 # Meshes
 
-Package: `cl-photonic/meshes`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
-milestone M3 (features F3.1–F3.4).
+Package: `cl-photonic/meshes`, also exported from `cl-photonic`.
 
 The layer compiles an N×N unitary to a mesh of tunable beam splitters
 (TBS) and phase shifters (PS), and rebuilds the unitary from the mesh's
@@ -14,7 +13,7 @@ symbols from [`cl-photonic/matrices`](matrices.md), the layer it builds on.
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them, with long lines wrapped.
 
-## Cells and their conventions (F3.1)
+## Cells and their conventions
 
 A cell acts on two neighbouring modes *m* and *m*+1. Its TBS, with angle
 θ, is modelled as the real rotation
@@ -112,7 +111,8 @@ wrong signals `argument-error`.
 ;;            :PHASES #(0.0d0 0.0d0) :LAYOUT NIL :CONVENTION :TBS-THEN-PS)
 (make-mesh 3 :cells (list (make-mesh-cell 2 0 0)))
 ;; signals ARGUMENT-ERROR: MAKE-MESH: the argument CELLS should be a sequence
-;; of mesh cells on modes below 3, but it is (...).
+;; of mesh cells on modes below 3, but it is
+;; (#S(MESH-CELL :MODE 2 :THETA 0.0d0 :PHI 0.0d0)).
 ```
 
 ### `layout-modes` *layout n*
@@ -133,12 +133,13 @@ of *k*; the Reck mesh has 2*n*−3 columns.
 The mesh's cells grouped into columns, a list of lists from input to
 output: each cell goes in the first column after every earlier cell that
 shares a mode with it, and each column is sorted by mode. The length of
-the list is the mesh's optical depth. Here and below, `u4` is
-`(random-unitary 4 :random-state (sb-ext:seed-random-state 7))`.
+the list is the mesh's optical depth. Here and below, `*u4*` is this
+random unitary:
 
 ```lisp
-(mapcar #'length (mesh-layers (clements-decomposition u4)))   ; => (2 1 2 1)
-(mapcar #'length (mesh-layers (reck-decomposition u4)))       ; => (1 1 2 1 1)
+(defparameter *u4* (random-unitary 4 :random-state (sb-ext:seed-random-state 7)))
+(mapcar #'length (mesh-layers (clements-decomposition *u4*)))   ; => (2 1 2 1)
+(mapcar #'length (mesh-layers (reck-decomposition *u4*)))       ; => (1 1 2 1 1)
 ```
 
 ### `mesh-unitary` *mesh*
@@ -149,11 +150,11 @@ at the output (`:ps-then-tbs`). A photon entering mode *j* leaves in mode
 *i* with amplitude *U*[*i*, *j*].
 
 ```lisp
-(frobenius-distance (mesh-unitary (clements-decomposition u4)) u4)
+(frobenius-distance (mesh-unitary (clements-decomposition *u4*)) *u4*)
 ;; => 1.4525095633775712d-15
 ```
 
-## Decompositions (F3.2, F3.3)
+## Decompositions
 
 Both decompositions reduce the unitary to a diagonal matrix of phases
 with complex Givens rotations, each of which nulls one entry, and then
@@ -173,7 +174,9 @@ the examples here show errors near 1e-15.
 
 ### `clements-decomposition` *unitary* `&key` *convention tolerance*
 
-The rectangular mesh of Clements et al., *Optica* 3, 1460 (2016): the
+The rectangular mesh of Clements et al., "Optimal design for universal
+multiport interferometers", *Optica* 3(12), 1460 (2016),
+doi:10.1364/OPTICA.3.001460 (details checked on Crossref 2026-12-18): the
 rotations null the lower-left triangle diagonal by diagonal, alternately
 from the right (columns) and from the left (rows), which gives the
 shallowest mesh, *n* columns deep.
@@ -187,17 +190,19 @@ shallowest mesh, *n* columns deep.
 
 ### `reck-decomposition` *unitary* `&key` *convention tolerance*
 
-The triangular mesh of Reck et al., *Phys. Rev. Lett.* 73, 58 (1994): the
+The triangular mesh of Reck et al., "Experimental realization of any
+discrete unitary operator", *Phys. Rev. Lett.* 73(1), 58–61 (1994),
+doi:10.1103/PhysRevLett.73.58 (details checked on Crossref 2026-12-18): the
 rotations null the lower-left triangle row by row from the bottom, each
 row from the left, all from the right (columns), which gives a mesh
 2*n*−3 columns deep.
 
 ```lisp
-(frobenius-distance (mesh-unitary (reck-decomposition u4 :convention :ps-then-tbs)) u4)
+(frobenius-distance (mesh-unitary (reck-decomposition *u4* :convention :ps-then-tbs)) *u4*)
 ;; => 1.2921442709844378d-15
 ```
 
-## Permutations (F3.4)
+## Permutations
 
 ### `program-permutation` *permutation* `&key` *layout convention*
 

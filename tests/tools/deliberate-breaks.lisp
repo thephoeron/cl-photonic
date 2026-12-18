@@ -41,8 +41,9 @@ only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/permanents:*photon-limit*)
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "sampling" "cl-photonic"
-                    "tests/statistics" "tests/permanents" "tests/photons" "tests/sampling"))
+    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "sampling" "hardware" "devices" "reports"
+                    "cl-photonic" "tests/statistics" "tests/permanents" "tests/photons" "tests/sampling"
+                    "tests/hardware" "tests/devices" "tests/reports"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -117,7 +118,7 @@ with OLD replaced by NEW."
     ("the top-level package stops using permanents"
      ((unuse-package '#:cl-photonic/permanents '#:cl-photonic))
      (cl-photonic/tests::layer-permanents))
-    ("photons is documented as another milestone"
+    ("photons' docstring names a build-plan milestone"
      ((setf (documentation (find-package '#:cl-photonic/photons) t) "Photons (BUILD-PLAN.md, M6)."))
      (cl-photonic/tests::layer-photons))
     ("hardware uses a package other than CL and the conditions"
@@ -612,7 +613,363 @@ with OLD replaced by NEW."
      (cl-photonic/tests::every-sampling-export-is-covered))
     ("the sampling layer imports a fourth matrices symbol"
      ((import 'cl-photonic/matrices:identity-matrix '#:cl-photonic/sampling))
-     (cl-photonic/tests::every-sampling-export-is-covered))))
+     (cl-photonic/tests::every-sampling-export-is-covered))
+    ;; The hardware layer (M7).
+    ("the directional coupler's cross term has the wrong sign"
+     ((:edit "hardware" "(values (complex (cos a) 0d0) (complex 0d0 (sin a))))" "(values (complex (cos a) 0d0) (complex 0d0 (- (sin a)))))"))
+     (cl-photonic/tests::hardware-cell-matrix-known cl-photonic/tests::hardware-coupler-errors-known))
+    ("the tunable beam splitter takes the wrong coupler in one entry"
+     ((:edit "hardware" "(m12 (+ (* c2 p s1) (* s2 c1)))" "(m12 (+ (* c2 p s1) (* s2 s1)))"))
+     (cl-photonic/tests::hardware-cell-matrix-known cl-photonic/tests::hardware-lossless-is-unitary))
+    ("a TBS-then-PS cell puts its phase shifter first"
+     ((:edit "hardware" "(:tbs-then-ps (values (* e a) (* e b) c d))" "(:tbs-then-ps (values (* a e) b (* c e) d))"))
+     (cl-photonic/tests::hardware-cell-matrix-known cl-photonic/tests::hardware-mesh-drives-realise-mesh))
+    ("the input facet loses nothing"
+     ((:edit "hardware" "(dotimes (i n) (setf (aref u i i) (complex in 0d0)))" "(dotimes (i n) (setf (aref u i i) (complex 1d0 0d0)))"))
+     (cl-photonic/tests::hardware-loss-known cl-photonic/tests::hardware-quix-preset-published-figures))
+    ("the excess loss is left out"
+     ((:edit "hardware" "     (aref (processor-excess-loss processor) mode)))" "     0))"))
+     (cl-photonic/tests::hardware-loss-known))
+    ("the insertion loss sums amplitudes, not powers"
+     ((:edit "hardware" "(loop for i below n sum (expt (abs (aref u i j)) 2))" "(loop for i below n sum (abs (aref u i j)))"))
+     (cl-photonic/tests::hardware-loss-known))
+    ("crosstalk is read transposed"
+     ((:edit "hardware" "(loop for j below n sum (* (aref x k j) (aref heaters j)) into s" "(loop for j below n sum (* (aref x j k) (aref heaters j)) into s"))
+     (cl-photonic/tests::hardware-element-phases-known cl-photonic/tests::hardware-mesh-drives-with-wraps))
+    ("the heater phase ignores the exponent"
+     ((:edit "hardware" "(* (phase-response-gain response) (expt drive (phase-response-exponent response)))" "(* (phase-response-gain response) drive)"))
+     (cl-photonic/tests::hardware-element-phases-known))
+    ("MESH-DRIVES ignores the offsets"
+     ((:edit "hardware" "(mod (- (aref phases k) offset +heater-margin+) two-pi)" "(mod (- (aref phases k) +heater-margin+) two-pi)"))
+     (cl-photonic/tests::hardware-mesh-drives-realise-mesh))
+    ("MESH-DRIVES accepts heater phases below the margin"
+     ((:edit "hardware" "when (< (aref h k) +heater-margin+) collect k)" "when (< (aref h k) -1d0) collect k)"))
+     (cl-photonic/tests::hardware-mesh-drives-with-wraps))
+    ("the internal phase is 2 theta, not pi - 2 theta"
+     ((:edit "hardware" "(psi (- +pi+ (* 2 (mesh-cell-theta cell))))" "(psi (* 2 (mesh-cell-theta cell)))"))
+     (cl-photonic/tests::hardware-mesh-drives-realise-mesh cl-photonic/tests::hardware-program-unitary-known))
+    ("the beam splitters' common phase is not carried on"
+     ((:edit "hardware" "(p (* y (cis (/ psi 2)))))" "(p y))"))
+     (cl-photonic/tests::hardware-mesh-drives-realise-mesh))
+    ("common phases are carried the wrong way through the mesh"
+     ((:edit "hardware" "(dolist (k (if (eq (mesh-convention mesh) :tbs-then-ps)" "(dolist (k (if (eq (mesh-convention mesh) :ps-then-tbs)"))
+     (cl-photonic/tests::hardware-mesh-drives-realise-mesh))
+    ("MESH-DRIVES accepts drives beyond the largest"
+     ((:edit "hardware" "(when (find-if (lambda (d) (> d +largest-drive+)) drives)" "(when nil"))
+     (cl-photonic/tests::hardware-mesh-drives-refusals))
+    ("the unsettable phases are fitted on the wrong side"
+     ((:edit "hardware" "(columns (eq (processor-convention processor) :tbs-then-ps))" "(columns (eq (processor-convention processor) :ps-then-tbs))"))
+     (cl-photonic/tests::hardware-mesh-drives-realise-mesh cl-photonic/tests::hardware-program-unitary-known))
+    ("the programming distance is absolute, not relative"
+     ((:edit "hardware" "(sqrt (/ num den))))" "(sqrt num)))"))
+     (cl-photonic/tests::hardware-program-unitary-known))
+    ("refinement takes every step, better or worse"
+     ((:edit "hardware" "(when (< cost2 cost)" "(when t"))
+     (cl-photonic/tests::hardware-program-unitary-improves cl-photonic/tests::hardware-program-unitary-known))
+    ("PROGRAM-UNITARY swaps its two distances"
+     ((:edit "hardware" "(values (copy-seq drives) (distance drives) (distance start))" "(values (copy-seq drives) (distance start) (distance drives))"))
+     (cl-photonic/tests::hardware-program-unitary-improves))
+    ("refinement lets a drive go negative"
+     ((:edit "hardware" "(max 0d0 (+ (aref drives k) (aref delta k)))" "(+ (aref drives k) (aref delta k))"))
+     (cl-photonic/tests::hardware-program-unitary-known cl-photonic/tests::hardware-rare-branches))
+    ("CHARACTERISE reports intensities, not amplitudes"
+     ((:edit "hardware" "(complex (sqrt (max intensity 0d0)) 0d0)" "(complex (max intensity 0d0) 0d0)"))
+     (cl-photonic/tests::hardware-characterise-exact))
+    ("the small-mean Poisson sampler counts one too many"
+     ((:edit "hardware" "(product (funcall uniform))
+            (k 0))" "(product (funcall uniform))
+            (k 1))"))
+     (cl-photonic/tests::hardware-noise-distributions))
+    ("the rejection sampler's hat is too wide"
+     ((:edit "hardware" "(* 2.53d0 smu)" "(* 3.53d0 smu)"))
+     (cl-photonic/tests::hardware-noise-distributions))
+    ("the rejection sampler's acceptance is off by a factor of the mean"
+     ((:edit "hardware" "(* k log-mean)" "(* (1+ k) log-mean)"))
+     (cl-photonic/tests::hardware-noise-distributions))
+    ("the detector noise has the wrong spread"
+     ((:edit "hardware" "(sqrt (* -2d0 (log u)))" "(sqrt (* -1d0 (log u)))"))
+     (cl-photonic/tests::hardware-noise-distributions))
+    ("reconstruction takes the imaginary part with the wrong sign"
+     ((:edit "hardware" "(im (flush (- base (intensity i k h j (complex 0d0 h))))))" "(im (flush (- (intensity i k h j (complex 0d0 h)) base))))"))
+     (cl-photonic/tests::hardware-reconstruction-exact))
+    ("reconstruction forgets a conjugate below the reference column"
+     ((:edit "hardware" "(t (flush (/ (conjugate (gethash (list i j k) cross)) modulus)))" "(t (flush (/ (gethash (list i j k) cross) modulus)))"))
+     (cl-photonic/tests::hardware-reconstruction-exact))
+    ("amplitude fidelity normalises columns as rows"
+     ((:edit "hardware" "(:columns (dotimes (j c)" "(:rows (dotimes (j c)"))
+     (cl-photonic/tests::hardware-amplitude-fidelity-known))
+    ("nothing is flushed"
+     ((:edit "hardware" "(flet ((part (x) (if (< (abs x) +negligible+) 0d0 x)))" "(flet ((part (x) x))"))
+     (cl-photonic/tests::hardware-strict-float-traps))
+    ("the QuiX preset counts one facet"
+     ((:edit "hardware" "(derived (- 2.9d0 (* 2 0.9d0) (* 0.07d0 length)))" "(derived (- 2.9d0 0.9d0 (* 0.07d0 length)))"))
+     (cl-photonic/tests::hardware-quix-preset-published-figures))
+    ("the Alquor preset allows more than 4 dB"
+     ((:edit "hardware" "insertion-loss insertion-loss 0 4 \"a real from 0 to 4 (dB)\")" "insertion-loss insertion-loss 0 5 \"a real from 0 to 4 (dB)\")"))
+     (cl-photonic/tests::hardware-argument-errors cl-photonic/tests::hardware-alquor-preset-envelope))
+    ("random coupler errors are not clipped"
+     ((:edit "hardware" "(max (- limit) (min limit (* spread (gaussian uniform))))" "(* spread (gaussian uniform))"))
+     (cl-photonic/tests::hardware-random-coupler-errors-known))
+    ("negative drives are accepted"
+     ((:edit "hardware" "(<= 0 d +largest-drive+)" "(<= -1 d +largest-drive+)"))
+     (cl-photonic/tests::hardware-argument-errors))
+    ("INSERTION-LOSS doesn't check its processor"
+     ((:edit "hardware" "(check-processor 'insertion-loss processor)" ""))
+     (cl-photonic/tests::hardware-argument-errors cl-photonic/tests::hardware-hostile-arguments))
+    ("the hardware package exports a stray symbol"
+     ((export (intern "STRAY-HARDWARE" '#:cl-photonic/hardware) '#:cl-photonic/hardware))
+     (cl-photonic/tests::every-hardware-export-is-covered))
+    ("the hardware layer imports a fourth matrices symbol"
+     ((import 'cl-photonic/matrices:identity-matrix '#:cl-photonic/hardware))
+     (cl-photonic/tests::every-hardware-export-is-covered))
+    ("a device error is signalled as the lower layer's"
+     ((:edit "devices" "(argument-fail ,op (argument-error-name c) (argument-error-value c)" "(argument-fail (photonic-condition-operator c) (argument-error-name c) (argument-error-value c)"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator))
+    ("a dimension mismatch below is not signalled again"
+     ((:edit "devices" "(error 'dimension-mismatch :operator ,op" "(error 'dimension-mismatch :operator (photonic-condition-operator c)"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator))
+    ("a substitution below is muffled"
+     ((:edit "devices" "(warn 'method-substituted :operator ,op" "(progn 'method-substituted :operator ,op"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator))
+    ("the photon limit is reported with the wrong limit"
+     ((:edit "devices" ":limit (photon-limit-exceeded-limit c)" ":limit (photon-limit-exceeded-photons c)"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator))
+    ("a non-device gets UNSUPPORTED-OPERATION"
+     ((:edit "devices" "(argument-fail operator 'device device \"a device\"))" "(unsupported operator device))"))
+     (cl-photonic/tests::devices-unsupported-operations cl-photonic/tests::devices-hostile-arguments))
+    ("the default name ignores the processor's"
+     ((:edit "devices" "(if (string= name \"\") \"device\" name)" "\"device\""))
+     (cl-photonic/tests::devices-records-known))
+    ("phases are shared, not copied"
+     ((:edit "devices" "(defmethod device-phases ((device simulated-device))
+  (copy-seq (%phases device)))" "(defmethod device-phases ((device simulated-device))
+  (%phases device))"))
+     (cl-photonic/tests::devices-records-known))
+    ("records share the device's phase vector"
+     ((:edit "devices" ":phases (copy-seq phases)" ":phases phases"))
+     (cl-photonic/tests::devices-records-known))
+    ("a mesh is programmed transposed"
+     ((:edit "devices" "(let ((drives (mesh-drives processor target)))" "(let ((drives (reverse (mesh-drives processor target))))"))
+     (cl-photonic/tests::devices-programmed-mesh-matches-photons))
+    ("PROGRAM-DEVICE ignores ITERATIONS"
+     ((:edit "devices" "(program-unitary processor target :iterations iterations)" "(program-unitary processor target)"))
+     (cl-photonic/tests::devices-program-unitary-known))
+    ("INJECT forgets the Gram matrix"
+     ((:edit "devices" "(setf (%input device) (copy-list input) (%gram device) gram)" "(setf (%input device) (copy-list input) (%gram device) nil)"))
+     (cl-photonic/tests::devices-lossy-matches-photons cl-photonic/tests::devices-samples-fit-exact-distribution))
+    ("INJECT accepts a state of the wrong size"
+     ((:edit "devices" "(= (length input) modes))" "(<= (length input) modes))"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator cl-photonic/tests::devices-hostile-arguments))
+    ("threshold detection is ignored"
+     ((:edit "devices" ":pattern (detect-pattern pattern detection)" ":pattern pattern"))
+     (cl-photonic/tests::devices-threshold-records cl-photonic/tests::devices-samples-fit-exact-distribution))
+    ("DETECT ignores the Gram matrix"
+     ((:edit "devices" "input count :gram (%gram device)" "input count :gram nil"))
+     (cl-photonic/tests::devices-samples-fit-exact-distribution cl-photonic/tests::devices-detect-matches-sampling))
+    ("every record has its own timestamp"
+     ((:edit "devices" ":timestamp time
+                                     :input" ":timestamp (timestamp 'detect device)
+                                     :input"))
+     (cl-photonic/tests::devices-records-known))
+    ("a clock returning a negative time is accepted"
+     ((:edit "devices" "(unless (typep time '(integer 0))" "(unless (integerp time)"))
+     (cl-photonic/tests::devices-errors-name-the-device-operator))
+    ("characterisations are not counted"
+     ((:edit "devices" "(list :id (incf (%calibrations device)) :method :characterised" "(list :id 1 :method :characterised"))
+     (cl-photonic/tests::devices-characterise-known))
+    ("the exact distribution ignores the detectors"
+     ((:edit "devices" "(detect-distribution (lossy-output-distribution (device-matrix device) input :gram (%gram device))
+                           (%detection device))" "(detect-distribution (lossy-output-distribution (device-matrix device) input :gram (%gram device))
+                           :number-resolving)"))
+     (cl-photonic/tests::devices-samples-fit-exact-distribution))
+    ("a threshold record may count two photons"
+     ((:edit "devices" "(notevery (lambda (n) (<= n 1)) pattern)" "(notevery (lambda (n) (<= n 2)) pattern)"))
+     (cl-photonic/tests::devices-make-sample-record-known))
+    ("a record keeps the caller's pattern list"
+     ((:edit "devices" "(%make-sample-record :pattern (copy-list pattern)" "(%make-sample-record :pattern pattern"))
+     (cl-photonic/tests::devices-make-sample-record-known))
+    ("SIMULATED-P keeps any true value"
+     ((:edit "devices" ":simulated-p (and simulated-p t)" ":simulated-p simulated-p"))
+     (cl-photonic/tests::devices-make-sample-record-known))
+    ("RECORDS-DISTRIBUTION mixes detector models"
+     ((:edit "devices" "(and (eq (sample-record-detection r) (sample-record-detection first))" "(and t"))
+     (cl-photonic/tests::devices-make-sample-record-known cl-photonic/tests::devices-hostile-arguments))
+    ("the QuiX device has threshold detectors"
+     ((:edit "devices" "(defun make-quix-device (&key (detection :number-resolving)" "(defun make-quix-device (&key (detection :threshold)"))
+     (cl-photonic/tests::devices-quix-device-known))
+    ("a device's calibration starts empty"
+     ((:edit "devices" "(setf (%calibration device) (list :id 0 :method :model :processor (processor-name processor)))" "(setf (%calibration device) nil)"))
+     (cl-photonic/tests::devices-records-known))
+    ("the devices package exports a stray symbol"
+     ((export (intern "STRAY-DEVICE" '#:cl-photonic/devices) '#:cl-photonic/devices))
+     (cl-photonic/tests::every-devices-export-is-covered))
+    ("the devices layer imports a third sampling symbol"
+     ((import 'cl-photonic/sampling:boson-samples '#:cl-photonic/devices))
+     (cl-photonic/tests::every-devices-export-is-covered))
+    ("negligible parts of the dilation are kept"
+     ((:edit "photons" "(flet ((flush (x) (if (< (abs x) 1d-120) (float-sign x 0d0) x)))" "(flet ((flush (x) x))"))
+     (cl-photonic/tests::loss-dilation-flushes-negligible-parts))
+    ("negligible amplitudes are squared"
+     ((:edit "photons" "(flet ((square (x) (if (< (abs x) 1d-150) 0d0 (* x x))))" "(flet ((square (x) (* x x)))"))
+     (cl-photonic/tests::devices-strict-float-traps cl-photonic/tests::loss-dilation-flushes-negligible-parts))
+    ("CELL-TRANSFER-MATRIX takes the next cell's phase shifter"
+     ((:edit "hardware" "(cell-entries (aref phases (* 2 cell)) (aref phases (1+ (* 2 cell)))" "(cell-entries (aref phases (* 2 cell)) (aref phases (mod (+ 3 (* 2 cell)) (length phases)))"))
+     (cl-photonic/tests::hardware-cell-transfer-matrix-known))
+    ("CELL-TRANSFER-MATRIX ignores coupler errors"
+     ((:edit "hardware" "                        (if errors (aref errors (* 2 cell)) 0d0)
+                        (if errors (aref errors (1+ (* 2 cell))) 0d0)" "                        0d0 0d0"))
+     (cl-photonic/tests::hardware-cell-transfer-matrix-known))
+    ("CELL-TRANSFER-MATRIX transposes the cell"
+     ((:edit "hardware" "(setf (aref m 0 0) (flush a) (aref m 0 1) (flush b)
+              (aref m 1 0) (flush c) (aref m 1 1) (flush d))" "(setf (aref m 0 0) (flush a) (aref m 0 1) (flush c)
+              (aref m 1 0) (flush b) (aref m 1 1) (flush d))"))
+     (cl-photonic/tests::hardware-cell-transfer-matrix-known cl-photonic/tests::reports-hom-dip-balanced))
+    ("CELL-TRANSFER-MATRIX accepts the cell past the last"
+     ((:edit "hardware" "(unless (and (integerp cell) (< -1 cell cells))" "(unless (and (integerp cell) (< -1 cell (1+ cells)))"))
+     (cl-photonic/tests::hardware-cell-transfer-matrix-errors))
+    ("the HOM dip drops the exchange term"
+     ((:edit "reports" "(* 2 (+ (* (realpart a) (realpart b)) (* (imagpart a) (imagpart b))))" "0d0"))
+     (cl-photonic/tests::reports-hom-dip-balanced cl-photonic/tests::reports-hom-dip-closed-form))
+    ("the HOM dip uses the overlap, not its square"
+     ((:edit "reports" "(max 0d0 (+ direct (if (zerop g) 0d0 (* interfering g g))))" "(max 0d0 (+ direct (if (zerop g) 0d0 (* interfering g))))"))
+     (cl-photonic/tests::reports-hom-dip-balanced cl-photonic/tests::reports-hom-dip-closed-form))
+    ("the HOM dip conjugates the wrong amplitude"
+     ((:edit "reports" "(* 2 (+ (* (realpart a) (realpart b)) (* (imagpart a) (imagpart b))))" "(* 2 (- (* (realpart a) (realpart b)) (* (imagpart a) (imagpart b))))"))
+     (cl-photonic/tests::reports-hom-dip-closed-form))
+    ("the HOM dip pairs the wrong entries"
+     ((:edit "reports" "(a (flushed (* (aref m 0) (aref m 3))))" "(a (flushed (* (aref m 0) (aref m 2))))"))
+     (cl-photonic/tests::reports-hom-dip-balanced cl-photonic/tests::reports-hom-dip-closed-form))
+    ("the HOM dip's Gaussian has no factor of 1/2"
+     ((:edit "reports" "(exp (- (/ (* r r) 2)))" "(exp (- (* r r)))"))
+     (cl-photonic/tests::reports-hom-dip-balanced cl-photonic/tests::reports-hom-dip-closed-form))
+    ("the HOM dip's default delays run to 2 coherence times"
+     ((:edit "reports" "(loop for k from -12 to 12 collect (* k (/ coherence-time 4)))" "(loop for k from -12 to 12 collect (* k (/ coherence-time 6)))"))
+     (cl-photonic/tests::reports-hom-dip-known))
+    ("the HOM dip's visibility is measured against the dip"
+     ((:edit "reports" ":visibility (when (plusp distinguishable) (/ (- distinguishable dip) distinguishable))" ":visibility (when (plusp dip) (/ (- distinguishable dip) dip))"))
+     (cl-photonic/tests::reports-hom-dip-balanced cl-photonic/tests::reports-hom-dip-known))
+    ("the HOM dip counts every delay as distinguishable past 1 coherence time"
+     ((:edit "reports" "(> (abs delay) (* 16 coherence-time))" "(> (abs delay) coherence-time)"))
+     (cl-photonic/tests::reports-hom-dip-balanced cl-photonic/tests::reports-hom-dip-closed-form))
+    ("the HOM dip keeps no tiny parts back"
+     ((:edit "reports" "(if (< (abs x) 1d-75) 0d0 (coerce x 'double-float))" "(coerce x 'double-float)"))
+     (cl-photonic/tests::reports-strict-float-traps))
+    ("the HOM dip accepts a matrix with gain"
+     ((:edit "reports" "(+ 1d0 (* 2 *unitarity-tolerance*)))))))" "1d300)))))"))
+     (cl-photonic/tests::reports-argument-errors))
+    ("the HOM dip accepts any coherence time"
+     ((:edit "reports" "(unless (and (realp coherence-time) (< 0 coherence-time 1d100))" "(unless (realp coherence-time)"))
+     (cl-photonic/tests::reports-argument-errors cl-photonic/tests::reports-hostile-arguments))
+    ("the interference experiment keeps patterns that lost photons"
+     ((:edit "reports" "(let* ((kept (remove-if-not (lambda (e) (= (reduce #'+ (car e)) photons)) distribution))" "(let* ((kept distribution)"))
+     (cl-photonic/tests::reports-interference-matches-photons))
+    ("postselection doesn't renormalise"
+     ((:edit "reports" "(mapcar (lambda (e) (cons (car e) (/ (cdr e) survival))) kept))" "kept)"))
+     (cl-photonic/tests::reports-interference-matches-photons cl-photonic/tests::reports-quantum-walk-report))
+    ("the total variation distance is not halved"
+     ((:edit "reports" "        (loop for (pattern . y) in q unless (assoc pattern p :test #'equal) sum (abs y)))
+     2))" "        (loop for (pattern . y) in q unless (assoc pattern p :test #'equal) sum (abs y)))
+     1))"))
+     (cl-photonic/tests::reports-interference-matches-photons cl-photonic/tests::reports-interference-known))
+    ("distinguishable photons keep the Gram matrix"
+     ((:edit "reports" ":gram (when (> photons 1) (identity-matrix photons))))" ":gram gram))"))
+     (cl-photonic/tests::reports-interference-matches-photons cl-photonic/tests::reports-interference-known))
+    ("the programmed run ignores the Gram matrix"
+     ((:edit "reports" "(lossy (lossy-output-distribution (transfer-matrix processor drives) input :gram gram)))" "(lossy (lossy-output-distribution (transfer-matrix processor drives) input)))"))
+     (cl-photonic/tests::reports-interference-known))
+    ("the interference experiment programs one iteration"
+     ((:edit "reports" "(as-operator ('interference-experiment) (program-unitary processor target :iterations iterations))" "(as-operator ('interference-experiment) (program-unitary processor target :iterations 0))"))
+     (cl-photonic/tests::reports-interference-known cl-photonic/tests::reports-hostile-arguments))
+    ("LINE-GRAPH joins the ends"
+     ((:edit "reports" "collect (loop for j below modes collect (if (= (abs (- i j)) 1) 1 0))))" "collect (loop for j below modes collect (if (member (mod (- i j) modes) (list 1 (1- modes))) 1 0))))"))
+     (cl-photonic/tests::reports-walk-known))
+    ("CYCLE-GRAPH leaves out the closing edge"
+     ((:edit "reports" "collect (if (member (mod (- i j) modes) (list 1 (1- modes))) 1 0))))" "collect (if (= (abs (- i j)) 1) 1 0))))"))
+     (cl-photonic/tests::reports-walk-known cl-photonic/tests::reports-walk-on-a-cycle))
+    ("a walk accepts an asymmetric graph"
+     ((:edit "reports" "(unless (and a (symmetric-p a))" "(unless a"))
+     (cl-photonic/tests::reports-argument-errors))
+    ("a walk runs backwards in time"
+     ((:edit "reports" "(phases (map 'vector (lambda (l) (flushed-120 (cis (- (* rate l))))) eigenvalues))" "(phases (map 'vector (lambda (l) (flushed-120 (cis (* rate l)))) eigenvalues))"))
+     (cl-photonic/tests::reports-walk-known cl-photonic/tests::reports-walk-on-a-cycle))
+    ("a walk transposes its eigenvectors"
+     ((:edit "reports" "(let ((weight (* (aref vectors j m) (aref vectors k m))))" "(let ((weight (* (aref vectors m j) (aref vectors m k))))"))
+     (cl-photonic/tests::reports-walk-on-a-cycle cl-photonic/tests::reports-walk-known))
+    ("the Jacobi method stops after one sweep"
+     ((:edit "reports" "(loop repeat 100
+            for scale" "(loop repeat 1
+            for scale"))
+     (cl-photonic/tests::reports-walk-on-a-cycle))
+    ("the Jacobi rotation takes the larger angle"
+     ((:edit "reports" "(tn (/ (float-sign theta 1d0) (+ (abs theta) (sqrt (1+ (* theta theta))))))" "(tn (/ (float-sign theta 1d0) (- (abs theta) (sqrt (1+ (* theta theta))))))"))
+     (cl-photonic/tests::reports-walk-on-a-cycle cl-photonic/tests::reports-walk-known))
+    ("a quantum walk ignores the coupling"
+     ((:edit "reports" "(let* ((u (walk-unitary a time :coupling coupling))" "(let* ((u (walk-unitary a time))"))
+     (cl-photonic/tests::reports-quantum-walk-report))
+    ("a quantum walk ignores the Gram matrix"
+     ((:edit "reports" "(ideal (as-operator ('quantum-walk) (output-distribution u input :gram gram))))" "(ideal (as-operator ('quantum-walk) (output-distribution u input))))"))
+     (cl-photonic/tests::reports-quantum-walk-without-processor))
+    ("a quantum walk accepts a processor of any size"
+     ((:edit "reports" "(unless (= (processor-modes processor) (array-dimension a 0))" "(unless t"))
+     (cl-photonic/tests::reports-quantum-walk-without-processor))
+    ("a probability report leaves out the total"
+     ((:edit "reports" ":total (plain-real (reduce #'+ distribution :key #'cdr))" ":total 1"))
+     (cl-photonic/tests::reports-probability-and-sample-reports))
+    ("a probability report accepts patterns of two lengths"
+     ((:edit "reports" "(= (length (car e)) (length (car (first object))))))" "t))"))
+     (cl-photonic/tests::reports-argument-errors))
+    ("a sample report loses the records' phases"
+     ((:edit "reports" ":phases (plain-reals (sample-record-phases record))" ":phases ()"))
+     (cl-photonic/tests::reports-probability-and-sample-reports))
+    ("a sample report miscounts"
+     ((:edit "reports" "(list :sample-list :count (length samples) :samples (mapcar #'copy-list samples)))" "(list :sample-list :count 1 :samples (mapcar #'copy-list samples)))"))
+     (cl-photonic/tests::reports-probability-and-sample-reports))
+    ("a fidelity report swaps the moduli"
+     ((:edit "reports" "            :target-moduli (moduli target)
+            :measured-moduli (moduli measured)" "            :target-moduli (moduli measured)
+            :measured-moduli (moduli target)"))
+     (cl-photonic/tests::reports-fidelity-and-phase-settings))
+    ("a phase setting reports the drives as phases"
+     ((:edit "reports" ":element-phases (plain-reals phases)" ":element-phases (plain-reals drives)"))
+     (cl-photonic/tests::reports-fidelity-and-phase-settings))
+    ("importing a phase setting ignores the layout"
+     ((:edit "reports" "(eq (getf plist :layout) (processor-layout processor))" "t"))
+     (cl-photonic/tests::reports-import-errors))
+    ("importing a phase setting skips checking the drives"
+     ((:edit "reports" "(as-operator ('import-phase-setting) (element-phases processor drives))" "nil"))
+     (cl-photonic/tests::reports-import-errors))
+    ("a report may be a dotted list"
+     ((:edit "reports" "(cons (and (plusp depth) (proper-list-p object)" "(cons (and (plusp depth) (listp object)"))
+     (cl-photonic/tests::reports-write-and-read cl-photonic/tests::reports-hostile-arguments))
+    ("a report may hold any symbol"
+     ((:edit "reports" "(symbol (or (keywordp object) (eq object t)))" "(symbol t)"))
+     (cl-photonic/tests::reports-write-and-read))
+    ("a report has no depth limit"
+     ((:edit "reports" "(and (consp object) (keywordp (first object)) (plain-data-p object 100)))" "(and (consp object) (keywordp (first object)) (plain-data-p object 100000)))"))
+     (cl-photonic/tests::reports-write-and-read))
+    ("WRITE-REPORT writes single-floats as the default"
+     ((:edit "reports" "  (with-standard-io-syntax
+    (let ((*read-default-float-format* 'double-float))
+      (prin1 report stream)" "  (with-standard-io-syntax
+    (let ((*read-default-float-format* 'single-float))
+      (prin1 report stream)"))
+     (cl-photonic/tests::reports-write-and-read cl-photonic/tests::reports-fidelity-and-phase-settings))
+    ("READ-REPORT evaluates #."
+     ((:edit "reports" "(let ((*read-eval* nil)" "(let ((*read-eval* t)"))
+     (cl-photonic/tests::reports-write-and-read))
+    ("READ-REPORT reads into CL-USER"
+     ((:edit "reports" "                                   (*package* package))" "                                   (*package* (find-package '#:cl-user)))"))
+     (cl-photonic/tests::reports-write-and-read))
+    ("READ-REPORT lets reader errors through"
+     ((:edit "reports" "                         (error () stream))))" "                         )))"))
+     (cl-photonic/tests::reports-write-and-read cl-photonic/tests::reports-hostile-arguments))
+    ("the reports package exports a stray symbol"
+     ((export (intern "STRAY-REPORT" '#:cl-photonic/reports) '#:cl-photonic/reports))
+     (cl-photonic/tests::every-reports-export-is-covered))
+    ("the reports layer imports another hardware symbol"
+     ((import 'cl-photonic/hardware:make-processor '#:cl-photonic/reports))
+     (cl-photonic/tests::every-reports-export-is-covered))
+))
 
 (defun undo-package-breaks ()
   "Take back the package changes that reloading the source doesn't undo."
@@ -620,7 +977,8 @@ with OLD replaced by NEW."
     (dolist (spec '(("STRAY-EXPORT" #:cl-photonic/conditions) ("LAYER-ONLY" #:cl-photonic/reports)
                     ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices) ("STRAY-MESH" #:cl-photonic/meshes)
                     ("STRAY-PERMANENT" #:cl-photonic/permanents) ("STRAY-PHOTON" #:cl-photonic/photons)
-                    ("STRAY-SAMPLE" #:cl-photonic/sampling)))
+                    ("STRAY-SAMPLE" #:cl-photonic/sampling) ("STRAY-HARDWARE" #:cl-photonic/hardware)
+                    ("STRAY-DEVICE" #:cl-photonic/devices) ("STRAY-REPORT" #:cl-photonic/reports)))
       (destructuring-bind (name package) spec
         (let ((s (find-symbol name package)))
           (when s
@@ -634,6 +992,16 @@ with OLD replaced by NEW."
       (unintern 'cl-photonic/matrices:identity-matrix '#:cl-photonic/sampling))
     (when (eq (find-symbol "PERMANENT-METHODS" '#:cl-photonic/photons) 'cl-photonic/permanents:permanent-methods)
       (unintern 'cl-photonic/permanents:permanent-methods '#:cl-photonic/photons))
+    (when (eq (find-symbol "IDENTITY-MATRIX" '#:cl-photonic/hardware) 'cl-photonic/matrices:identity-matrix)
+      (unintern 'cl-photonic/matrices:identity-matrix '#:cl-photonic/hardware))
+    (when (eq (find-symbol "BOSON-SAMPLES" '#:cl-photonic/devices) 'cl-photonic/sampling:boson-samples)
+      (unintern 'cl-photonic/sampling:boson-samples '#:cl-photonic/devices))
+    (when (eq (find-symbol "MAKE-PROCESSOR" '#:cl-photonic/reports) 'cl-photonic/hardware:make-processor)
+      (unintern 'cl-photonic/hardware:make-processor '#:cl-photonic/reports))
+    ;; The break that has READ-REPORT read into CL-USER leaves the test's
+    ;; symbol there, which the test then finds on every later run.
+    (let ((s (find-symbol "CL-PHOTONIC-NOT-A-SYMBOL-ANYWHERE" '#:cl-user)))
+      (when s (unintern s '#:cl-user)))
     (unuse-package '#:cl-photonic/matrices '#:cl-photonic/meshes)
     (unuse-package '#:cl-photonic/reports '#:cl-photonic/hardware)
     (use-package '(#:cl-photonic/conditions #:cl-photonic/matrices #:cl-photonic/permanents
@@ -655,6 +1023,9 @@ with OLD replaced by NEW."
       (undo-package-breaks)
       (restore)))
   (let ((report (cl-falsify:run 'cl-photonic/tests:all :print nil)))
-    (format t "~&After restoring: ~:[the suite FAILS~;the whole suite passes~].~%"
-            (cl-falsify:report-passed-p report))
+    (format t "~&After restoring: ~:[the suite FAILS~;the whole suite passes~]~@[ (~{~(~A~)~^, ~})~].~%"
+            (cl-falsify:report-passed-p report)
+            (mapcar #'cl-falsify:result-name
+                    (remove-if-not (lambda (r) (member (cl-falsify:result-status r) '(:failed :errored)))
+                                   (cl-falsify:report-results report))))
     (uiop:quit (if (and (zerop unnoticed) (cl-falsify:report-passed-p report)) 0 1))))

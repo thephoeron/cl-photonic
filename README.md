@@ -5,56 +5,129 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: milestone M6 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.6.**
-The system, its packages, its condition hierarchy, the test harness and CI
-are in place (M1), and so are the matrices layer (M2): complex matrices,
-Householder QR, unitarity checks and Haar-random unitaries; and the meshes
-layer (M3): TBS and PS cells in two conventions, the Clements and Reck
-decompositions, rebuilding a unitary from a mesh, and permutation
-programming; and the permanents layer (M4): exact permanents by Ryser's and
-Glynn's formulas in Gray-code order, and a photon limit past which the
-library refuses an exact permanent; and the photons layer (M5): Fock
-states, output probabilities by permanents, number-resolving and threshold
-detection, exact loss by unitary dilation and a uniform-loss shortcut,
-partial distinguishability through a Gram matrix, and ancilla modes with
-heralding and postselection; and the sampling layer (M6): exact boson
-sampling by Clifford and Clifford's algorithm, for indistinguishable,
-partially distinguishable and lossy photons, with χ² tests of the
-samples against the exact distributions. The other layers export nothing yet;
-they are built milestone by milestone.
+**Status: version 0.1.0, the first release.** Every layer below is
+documented page by page in [docs/](docs/README.md), tested with
+cl-falsify, and covered branch by branch on SBCL. What it does, layer by
+layer:
 
-- [PITCH.md](PITCH.md): the approved pitch, with the design decisions,
-  layering, limits and implementation plan.
-- [SURVEY.md](SURVEY.md): the novelty survey (metadata only) of prior art
-  in Common Lisp and other languages.
-- [BUILD-PLAN.md](BUILD-PLAN.md): the implementation plan as milestones,
-  features and tasks, and the design decisions D1–D4.
+- **Matrices**: complex matrices, Householder QR, unitarity checks
+  and Haar-random unitaries.
+- **Meshes**: TBS and PS cells in two conventions, the Clements and
+  Reck decompositions, rebuilding a unitary from a mesh, and permutation
+  programming.
+- **Permanents**: exact permanents by Ryser's and Glynn's formulas in
+  Gray-code order, with a photon limit past which the library refuses an
+  exact permanent.
+- **Photons**: Fock states, output probabilities by permanents,
+  number-resolving and threshold detection, exact loss by unitary
+  dilation and a uniform-loss shortcut, partial distinguishability
+  through a Gram matrix, and ancilla modes with heralding and
+  postselection.
+- **Sampling**: exact boson sampling by Clifford and Clifford's
+  algorithm for indistinguishable, partially distinguishable and lossy
+  photons, with χ² tests of the samples against the exact distributions.
+- **Hardware**: processor models with phase responses, thermal
+  crosstalk, coupler errors and loss; programming a processor to a
+  unitary by its mesh and by Levenberg-Marquardt refinement;
+  characterisation with shot and detector noise; and presets for QuiX
+  Quantum's published 20-mode processor and its announced Alquor 2.0.
+- **Devices**: a protocol of generic functions that every vendor
+  architecture's devices implement, a simulated device on any processor
+  of the hardware layer, and sample records that keep each run's pattern,
+  detector model, phases, calibration, timestamp and input.
+- **Reports**: the Hong-Ou-Mandel dip on any cell, multi-photon
+  interference across a unitary programmed on a processor,
+  continuous-time quantum walks, and every result, sample list and phase
+  setting as a plain s-expression that can be written, read back without
+  evaluation and compared.
+
 - [docs/](docs/README.md): the API documentation, one page per layer.
+- [notes/](notes/): how the library was planned and built: the approved
+  [pitch](notes/PITCH.md), the [novelty survey](notes/SURVEY.md) of prior
+  art, the [build plan](notes/BUILD-PLAN.md) with its design decisions,
+  and the [build history](notes/build-history.md), which says which
+  milestone built each layer.
 
 ## Packages
 
-| Package | Layer | Milestone |
-|---------|-------|-----------|
-| `cl-photonic` | everything below, re-exported | — |
-| `cl-photonic/conditions` | the condition hierarchy | M1 |
-| `cl-photonic/matrices` | complex matrices, QR, Haar-random unitaries | M2 |
-| `cl-photonic/meshes` | Clements and Reck meshes | M3 |
-| `cl-photonic/permanents` | exact permanents | M4 |
-| `cl-photonic/photons` | Fock states, detection, loss, distinguishability | M5 |
-| `cl-photonic/sampling` | boson sampling | M6 |
-| `cl-photonic/hardware` | processor models and QuiX presets | M7 |
-| `cl-photonic/devices` | the device protocol and sample records | M8 |
-| `cl-photonic/reports` | plain-data results | M9 |
+| Package | Layer |
+|---------|-------|
+| `cl-photonic` | everything below, re-exported |
+| `cl-photonic/conditions` | the condition hierarchy |
+| `cl-photonic/matrices` | complex matrices, QR, Haar-random unitaries |
+| `cl-photonic/meshes` | Clements and Reck meshes |
+| `cl-photonic/permanents` | exact permanents |
+| `cl-photonic/photons` | Fock states, detection, loss, distinguishability |
+| `cl-photonic/sampling` | boson sampling |
+| `cl-photonic/hardware` | processor models and QuiX presets |
+| `cl-photonic/devices` | the device protocol and sample records |
+| `cl-photonic/reports` | experiments and plain-data reports |
 
 Each layer uses only `common-lisp` and `cl-photonic/conditions`. A layer
 that builds on another imports just the symbols it needs from it (the
 meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the photons layer imports seven from the matrices layer
-and two from the permanents layer, and the sampling layer imports three
+and two from the permanents layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
-photons layer), so each layer is usable alone or with the layers it
-builds on. cl-photonic is pure Common Lisp, with no foreign libraries, and
+photons layer, and the hardware layer imports three from the matrices
+layer and eleven from the meshes layer, and the devices layer imports two
+from the meshes layer, five from the photons layer, two from the sampling
+layer and ten from the hardware layer, and the reports layer imports
+five from the matrices layer, four from the photons layer, nine from the
+hardware layer and nine from the devices layer), so each layer is usable
+alone or with the layers it builds on. cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
+
+## Limits
+
+- **Exact computation only.** Probabilities and samples come from
+  permanents, which take about *n*·2ⁿ steps for *n* photons. Past
+  `*photon-limit*` photons (25 by default) the library signals
+  `photon-limit-exceeded` instead of starting; with partially
+  distinguishable photons the limit is `*distinguishability-limit*` (8
+  by default). The timing tables in [permanents](docs/permanents.md),
+  [photons](docs/photons.md) and [sampling](docs/sampling.md) show the
+  cost.
+- **Clifford and Clifford's sampler** needs at most one photon in each
+  input mode; other inputs are drawn from the exact distribution, with a
+  `method-substituted` warning.
+- **The hardware model is generic.** It is built from QuiX Quantum's
+  published figures, not from QuiX's own calibration or compensation,
+  which are not published. Each figure a preset takes from no source is
+  marked as an assumption in the preset's source list.
+- **No live device.** The device protocol has a simulated device only;
+  a driver for QuiX's Alquor 2.0 waits for documentation of its
+  interface, which is not public.
+- **Underflow.** CLISP and ABCL trap floating-point underflow where SBCL
+  flushes to zero, so the library sets negligible parts of numbers to
+  zero before multiplying them. Partly distinguishable photons through
+  the darkest processors the hardware layer allows can still underflow on
+  those two Lisps, inside a Gram-weighted permanent
+  ([devices](docs/devices.md#limits-and-underflow)).
+- **Pure Common Lisp, one thread.** No foreign libraries and no parallel
+  computation.
+
+## Sources
+
+The physics and hardware references were checked against the papers,
+their arXiv pages and Crossref on 2026-12-18; each page's Sources section says
+what was read and what was not.
+
+- [Photons](docs/photons.md#sources): Scheel (permanent amplitudes),
+  Halmos (unitary dilation of a lossy network), Tichy and Shchesnovich
+  (partial distinguishability).
+- [Sampling](docs/sampling.md#sources): Clifford and Clifford (exact
+  boson sampling); Moylett, García-Patrón, Renema and Turner (a method
+  the tests rejected).
+- [Hardware](docs/hardware.md#sources): Taballione et al. (QuiX's 20-mode
+  processor), QuiX's Alquor 2.0 product page, Hörmann (the Poisson
+  sampler; its text was not read), Rahimi-Keshari et al. (characterising
+  a network with coherent light).
+- [Reports](docs/reports.md#sources): Hong, Ou and Mandel (the effect).
+- The standard methods of the matrices, meshes and permanents layers
+  (Householder QR, Mezzadri's Haar sampling, the Clements and Reck
+  decompositions, Ryser's and Glynn's formulas) are named on their pages
+  and tested against known answers and each other.
 
 ## Loading
 
@@ -80,7 +153,7 @@ Each test states the prediction it could falsify and records its seed, so
 any failure can be replayed. Passing results mean the predictions survived
 the trials run: they are corroborated, not proven.
 
-Three tools in `tests/tools/` run on SBCL from the repository root:
+Five tools in `tests/tools/` run on SBCL from the repository root:
 
 - `sbcl --non-interactive --no-userinit --load tests/tools/coverage.lisp`
   measures coverage with sb-cover and writes an HTML report to `coverage/`.
@@ -93,6 +166,12 @@ Three tools in `tests/tools/` run on SBCL from the repository root:
   one boson sample for 4 to 20 photons, and prints Markdown tables (see
   [docs/permanents.md](docs/permanents.md), [docs/photons.md](docs/photons.md)
   and [docs/sampling.md](docs/sampling.md)).
+- `sbcl --non-interactive --no-userinit --load tests/tools/examples.lisp`
+  runs every example in `docs/`, each page in a fresh SBCL, and prints
+  each one whose result differs from what the page shows.
+- `sbcl --non-interactive --no-userinit --load tests/tools/exports.lisp`
+  checks that every exported symbol is named on its layer's page in
+  `docs/`, and that `cl-photonic` re-exports exactly the layers' symbols.
 
 [cl-falsify]: https://github.com/thephoeron/cl-falsify
 
@@ -102,21 +181,21 @@ CI runs the test suite on GitHub Actions for every push and pull request
 that changes Lisp code, a system definition or the CI itself, on Ubuntu
 24.04 (x86-64), with each Lisp installed from its most recent binary
 release. Only SBCL has to pass for a run to pass; every implementation's
-result is shown. Results as of the CI run of 2026-12-17:
+result is shown. Results as of the CI run of 2026-12-18:
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 105 tests, 5081 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 105 tests, 5081 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 105 tests, 5081 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 105 tests, 5081 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 105 tests, 5081 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 105 tests, 5081 trials |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 105 tests, 5081 trials |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 164 tests, 7673 trials |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 164 tests, 7673 trials |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 164 tests, 7673 trials |
+| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 164 tests, 7673 trials |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 164 tests, 7673 trials |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 164 tests, 7673 trials |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 164 tests, 7673 trials |
 
 ## About this library
 
-cl-photonic, its pitch, survey and build plan were written by Claude
+cl-photonic, its pitch, survey and build plan (in [notes/](notes/)) were written by Claude
 (Anthropic). "the Phoeron" Colin J.E. Lupton <thephoeron@protonmail.com>
 chose the idea, made the design decisions recorded in the pitch and the
 build plan, and maintains the project.

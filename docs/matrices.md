@@ -1,14 +1,15 @@
 # Matrices
 
-Package: `cl-photonic/matrices`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
-milestone M2 (features F2.1–F2.3).
+Package: `cl-photonic/matrices`, also exported from `cl-photonic`.
 
 A small, self-contained complex linear-algebra core for the layers above
 it: complex double-float matrices, products, adjoints, identity and
 permutation matrices, Householder QR, unitarity checks with a stated
 tolerance, and Haar-random unitaries by Mezzadri's method. It is pure
-Common Lisp, with no foreign libraries (decision D2), and uses only
-`common-lisp` and `cl-photonic/conditions`.
+Common Lisp, with no foreign libraries, and uses only `common-lisp` and
+`cl-photonic/conditions`. Matrices are plain two-dimensional arrays, so
+a foreign library such as magicl could be added later if it is ever
+needed.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them.
@@ -199,7 +200,9 @@ condition, so a layer above can check its input and report its own name.
 
 A random *n* × *n* unitary distributed by Haar measure on U(*n*), by
 Mezzadri's method (F. Mezzadri, "How to generate random matrices from the
-classical compact groups", *Notices of the AMS* 54, 2007): fill *Z* with
+classical compact groups", *Notices of the AMS* 54, 2007;
+arXiv:math-ph/0609050, v1 2006-09-18, v2 2007-02-27, checked 2026-12-18;
+the journal's pages were not checked): fill *Z* with
 independent standard complex Gaussians (by Box–Muller), factor
 *Z* = *QR*, and return *Q* · diag(*r*ⱼⱼ/|*r*ⱼⱼ|). Without the last step
 *Q* would depend on the QR's phase convention and would not be
@@ -219,7 +222,7 @@ implementation.
 The test suite checks the distribution: for *n* = 2, 3 and 5, with 2000
 matrices each, Kolmogorov–Smirnov tests that |*U*ᵢⱼ|² is Beta(1, *n* − 1)
 and arg *U*ᵢⱼ uniform, and a z-test that the mean of |tr *U*|² is 1
-(Diaconis and Shahshahani), at a family-wise significance level of 0.001
-(Bonferroni over the nine tests).
+(Diaconis and Shahshahani), at a family-wise significance level of
+10⁻⁶ (Bonferroni over the nine tests).
 
 See also: [the documentation index](README.md), [conditions](conditions.md).
