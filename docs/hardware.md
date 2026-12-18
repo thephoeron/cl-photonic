@@ -166,6 +166,23 @@ input to output (each its Mach-Zehnder with the processor's coupler
 errors and its phase shifter), then each output's facet, propagation and
 excess loss. Amplitudes below 1e-120 count as 0: such a path is dark.
 
+### `cell-transfer-matrix` *processor* *cell* *drives*
+
+The 2 x 2 matrix of cell *cell* (a cell number from 0, in the order of
+`processor-cell-modes`) at *drives*: its tunable beam splitter with the
+processor's coupler errors, and its phase shifter, at their element
+phases (crosstalk included), acting on modes m and m + 1, m the cell's
+entry of `processor-cell-modes`. It leaves out the processor's loss, so it
+is unitary; `transfer-matrix` is the product of the cells between the
+loss. Entries with parts below 1e-120 count as 0. The
+[reports layer](reports.md) runs its HOM dip on such a cell. Added in M9.
+
+```lisp
+(cell-transfer-matrix (make-processor 2) 0 (list (/ pi 2) 0))
+;; => #2A((#C(0.5000000000000001d0 0.49999999999999983d0) #C(-0.5d0 -0.5d0))
+;;        (#C(0.5d0 0.5d0) #C(0.4999999999999999d0 0.5000000000000001d0)))
+```
+
 ### `insertion-loss` *processor* `&optional` *drives*
 
 The insertion loss in dB averaged over the inputs, and the list of each
@@ -347,7 +364,8 @@ operations and division by zero all trapped.
 
 ## How the layer is tested
 
-The cl-falsify suite `hardware` has 24 tests: known answers for a cell,
+The cl-falsify suite `hardware` has 26 tests: known answers for a cell
+and for `cell-transfer-matrix`,
 coupler errors, loss and element phases; unitarity without loss; every
 layout and convention realising the meshes layer's meshes, with phase
 responses, crosstalk and 2π wraps; programming under coupler errors; the
@@ -355,7 +373,7 @@ presets against the published figures; characterisation and
 reconstruction, exact and with noise; chi-squared tests of the Poisson
 and Gaussian samplers; every argument error; hostile arguments; strict
 float traps; and a check that every export is tested. Under sb-cover
-every branch of `src/hardware.lisp` is taken, and each of the 35
+every branch of `src/hardware.lisp` is taken, and each of the 39
 deliberate breaks of the layer in `tests/tools/deliberate-breaks.lisp`
 is caught.
 

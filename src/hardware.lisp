@@ -401,6 +401,32 @@ each output's facet, propagation and excess loss.  T is unitary times
 that loss, so a contraction."
   (check-processor 'transfer-matrix processor)
   (transfer-from-phases processor (checked-phases 'transfer-matrix processor drives)))
+(defun cell-transfer-matrix (processor cell drives)
+  "The 2 x 2 matrix of cell CELL of PROCESSOR (a cell number from 0, in the
+order of PROCESSOR-CELL-MODES) when the processor's elements are driven at
+DRIVES: its tunable beam splitter, with the processor's coupler errors,
+and phase shifter at their ELEMENT-PHASES (crosstalk included), acting on
+the modes m and m + 1, m the cell's entry of PROCESSOR-CELL-MODES.  The
+matrix leaves out the processor's loss, so it is unitary; TRANSFER-MATRIX
+is the product of the cells between the loss.  Entries with parts below
+1e-120 count as 0."
+  (check-processor 'cell-transfer-matrix processor)
+  (let ((cells (length (processor-cell-modes processor))))
+    (unless (and (integerp cell) (< -1 cell cells))
+      (argument-fail 'cell-transfer-matrix 'cell cell
+                     (format nil "a cell number, an integer from 0 below ~D" cells)))
+    (let ((phases (checked-phases 'cell-transfer-matrix processor drives))
+          (errors (processor-coupler-errors processor))
+          (m (make-complex-matrix 2 2)))
+      (multiple-value-bind (a b c d)
+          (cell-entries (aref phases (* 2 cell)) (aref phases (1+ (* 2 cell)))
+                        (if errors (aref errors (* 2 cell)) 0d0)
+                        (if errors (aref errors (1+ (* 2 cell))) 0d0)
+                        (processor-convention processor))
+        (setf (aref m 0 0) (flush a) (aref m 0 1) (flush b)
+              (aref m 1 0) (flush c) (aref m 1 1) (flush d)))
+      m)))
+
 
 (defun insertion-loss (processor &optional drives)
   "PROCESSOR's insertion loss in dB, averaged over its inputs, and the

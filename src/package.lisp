@@ -234,6 +234,7 @@ loss and partial distinguishability (BUILD-PLAN.md, M6).")
            #:processor-sources
            #:element-phases
            #:transfer-matrix
+           #:cell-transfer-matrix
            #:insertion-loss
            #:mesh-drives
            #:programming-distance
@@ -312,10 +313,56 @@ architecture implements, its simulated QuiX device, and raw sample records
 
 (defpackage #:cl-photonic/reports
   (:use #:cl #:cl-photonic/conditions)
-  (:export))
+  (:import-from #:cl-photonic/matrices
+                #:*unitarity-tolerance*
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:identity-matrix
+                #:ensure-unitary)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:photon-count
+                #:output-distribution
+                #:lossy-output-distribution)
+  (:import-from #:cl-photonic/hardware
+                #:processor-p
+                #:processor-name
+                #:processor-modes
+                #:processor-layout
+                #:processor-convention
+                #:element-phases
+                #:transfer-matrix
+                #:program-unitary
+                #:amplitude-fidelity)
+  (:import-from #:cl-photonic/devices
+                #:sample-record-p
+                #:sample-record-pattern
+                #:sample-record-detection
+                #:sample-record-device
+                #:sample-record-phases
+                #:sample-record-calibration
+                #:sample-record-timestamp
+                #:sample-record-input
+                #:sample-record-simulated-p)
+  (:export #:hom-dip
+           #:interference-experiment
+           #:line-graph
+           #:cycle-graph
+           #:walk-unitary
+           #:quantum-walk
+           #:report-p
+           #:probability-report
+           #:sample-report
+           #:fidelity-report
+           #:export-phase-setting
+           #:import-phase-setting
+           #:write-report
+           #:read-report))
 (setf (documentation (find-package '#:cl-photonic/reports) t)
-      "Plain-data results as s-expressions: probability tables, sample
-lists, fidelity reports and exported phase settings (BUILD-PLAN.md, M9).")
+      "Ready-made experiments (the Hong-Ou-Mandel dip, multi-photon
+interference on a programmed processor, continuous-time quantum walks) and
+plain-data results as s-expressions: probability tables, sample lists,
+fidelity reports and exported phase settings (BUILD-PLAN.md, M9).")
 
 (defpackage #:cl-photonic
   (:use #:cl

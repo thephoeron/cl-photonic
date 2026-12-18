@@ -183,6 +183,32 @@ D(PHI) e^(i PSI/2) R(theta), or e^(i PSI/2) R(theta) D(PHI), theta = (pi - PSI)/
       (expect (close-p (two-mode-cell convention psi phi) (transfer-matrix p (list psi phi)))
               "the perfect cell"))))
 
+(deftest hardware-cell-transfer-matrix-known (:suite hardware :trials 150 :evidence (:max-failure-rate 1/50)
+                                               :claim "Each CELL-TRANSFER-MATRIX of a lossless processor with coupler errors, crosstalk and phase responses is unitary, and their product in cell order, each acting on its cell's modes, is the processor's transfer matrix, within 1e-12")
+  (with-factors ((seed (seeds)) (modes (integers 2 5)))
+    (let* ((prng (make-prng seed))
+           (p (random-processor prng modes :errors 0.1 :crosstalk 0.05 :loss nil))
+           (drives (loop repeat (processor-element-count p) collect (* 20 (prng-float prng))))
+           (product (identity-matrix modes)))
+      (loop for m across (processor-cell-modes p)
+            for k from 0
+            do (let ((cell (cell-transfer-matrix p k drives))
+                     (embedded (identity-matrix modes)))
+                 (expect (unitaryp cell :tolerance 1d-12) (format nil "cell ~D is unitary" k))
+                 (dotimes (i 2) (dotimes (j 2) (setf (aref embedded (+ m i) (+ m j)) (aref cell i j))))
+                 (setf product (matrix* embedded product))))
+      (expect (close-p product (transfer-matrix p drives)) "the product of the cells"))))
+
+(deftest hardware-cell-transfer-matrix-errors (:suite hardware :claim "CELL-TRANSFER-MATRIX signals ARGUMENT-ERROR for something not a processor, a cell number out of range or not an integer, and drives of the wrong number")
+  (let ((p (make-processor 3)))
+    (expect-argument-error (processor cell-transfer-matrix) (cell-transfer-matrix 3 0 '(0 0 0 0 0 0)))
+    (expect-argument-error (cell cell-transfer-matrix) (cell-transfer-matrix p -1 '(0 0 0 0 0 0)))
+    (expect-argument-error (cell cell-transfer-matrix) (cell-transfer-matrix p 3 '(0 0 0 0 0 0)))
+    (expect-argument-error (cell cell-transfer-matrix) (cell-transfer-matrix p 1.0 '(0 0 0 0 0 0)))
+    (expect-argument-error (drives cell-transfer-matrix) (cell-transfer-matrix p 0 '(0 0)))
+    (expect (unitaryp (cell-transfer-matrix p 2 '(0 0 0 0 0 1000)) :tolerance 1d-12) "the last cell")))
+
+
 (deftest hardware-coupler-errors-known (:suite hardware :trials 150 :evidence (:max-failure-rate 1/50)
                                          :claim "With coupler errors e1 and e2 and internal phase 0, a tunable beam splitter's couplers add up to B(pi/2 + e1 + e2): it sends cos^2(e1 + e2) of the light across and sin^2(e1 + e2) straight through, within 1e-12")
   (with-factors ((seed (seeds)))
@@ -680,7 +706,7 @@ something else."
                  processor-layout processor-convention processor-cell-modes processor-element-count
                  processor-phase-responses processor-coupler-errors processor-crosstalk processor-facet-loss
                  processor-propagation-loss processor-path-lengths processor-excess-loss processor-sources
-                 element-phases transfer-matrix insertion-loss mesh-drives programming-distance program-unitary
+                 element-phases transfer-matrix cell-transfer-matrix insertion-loss mesh-drives programming-distance program-unitary
                  characterise normalisations amplitude-fidelity reconstruct-transfer-matrix quix-20-mode-processor
                  alquor-processor random-coupler-errors))
         (types '(phase-response processor))

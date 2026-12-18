@@ -5,7 +5,7 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: milestone M8 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.8.**
+**Status: milestone M9 of [BUILD-PLAN.md](BUILD-PLAN.md), version 0.0.9.**
 The system, its packages, its condition hierarchy, the test harness and CI
 are in place (M1), and so are the matrices layer (M2): complex matrices,
 Householder QR, unitarity checks and Haar-random unitaries; and the meshes
@@ -29,8 +29,11 @@ announced Alquor; and the device layer (M8): a protocol of generic
 functions every vendor architecture's devices implement, a simulated device
 on any processor of the hardware layer (with a QuiX 20-mode preset), and
 sample records that keep each run's pattern, detector model, phases,
-calibration, timestamp and input. The reports layer exports nothing yet;
-it is built in milestone M9.
+calibration, timestamp and input; and the reports layer (M9): the
+Hong-Ou-Mandel dip on any cell, multi-photon interference across a
+unitary programmed on a processor, continuous-time quantum walks, and
+every result, sample list and phase setting as a plain s-expression that
+can be written, read back without evaluation and compared.
 
 - [PITCH.md](PITCH.md): the approved pitch, with the design decisions,
   layering, limits and implementation plan.
@@ -53,7 +56,7 @@ it is built in milestone M9.
 | `cl-photonic/sampling` | boson sampling | M6 |
 | `cl-photonic/hardware` | processor models and QuiX presets | M7 |
 | `cl-photonic/devices` | the device protocol and sample records | M8 |
-| `cl-photonic/reports` | plain-data results | M9 |
+| `cl-photonic/reports` | experiments and plain-data reports | M9 |
 
 Each layer uses only `common-lisp` and `cl-photonic/conditions`. A layer
 that builds on another imports just the symbols it needs from it (the
@@ -64,8 +67,10 @@ from the matrices layer, one from the permanents layer and five from the
 photons layer, and the hardware layer imports three from the matrices
 layer and eleven from the meshes layer, and the devices layer imports two
 from the meshes layer, five from the photons layer, two from the sampling
-layer and ten from the hardware layer), so each layer is usable alone or with the layers it
-builds on. cl-photonic is pure Common Lisp, with no foreign libraries, and
+layer and ten from the hardware layer, and the reports layer imports
+five from the matrices layer, four from the photons layer, nine from the
+hardware layer and nine from the devices layer), so each layer is usable
+alone or with the layers it builds on. cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 
 ## Loading
@@ -118,13 +123,13 @@ result is shown. Results as of the CI run of 2026-12-17:
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 145 tests, 6611 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 145 tests, 6611 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 145 tests, 6611 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 145 tests, 6611 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 145 tests, 6611 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 145 tests, 6611 trials |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 145 tests, 6611 trials |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 164 tests, 7673 trials |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 164 tests, 7673 trials |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 164 tests, 7673 trials |
+| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 164 tests, 7673 trials |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 164 tests, 7673 trials |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 164 tests, 7673 trials |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 164 tests, 7673 trials |
 
 ## About this library
 
