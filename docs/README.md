@@ -29,3 +29,11 @@ alone or with the layers it builds on.
 | [Reports](reports.md) | `cl-photonic/reports` | M9 | documented |
 
 The milestones are those of [BUILD-PLAN.md](../BUILD-PLAN.md).
+
+Every exported symbol is named on its layer's page, either in a heading
+of its own or, for readers, predicates and type names, in the section of
+the constructor or class it belongs to; `tests/tools/exports.lisp`
+checks this. Every example on these pages was run in a fresh SBCL 2.6.11
+by `tests/tools/examples.lisp`, which compares each result with the
+page. The physics and hardware references were checked in M10; each
+page's Sources section says what was read.

@@ -199,7 +199,9 @@ condition, so a layer above can check its input and report its own name.
 
 A random *n* × *n* unitary distributed by Haar measure on U(*n*), by
 Mezzadri's method (F. Mezzadri, "How to generate random matrices from the
-classical compact groups", *Notices of the AMS* 54, 2007): fill *Z* with
+classical compact groups", *Notices of the AMS* 54, 2007;
+arXiv:math-ph/0609050, v1 2006-09-18, v2 2007-02-27, checked 2026-12-18;
+the journal's pages were not checked): fill *Z* with
 independent standard complex Gaussians (by Box–Muller), factor
 *Z* = *QR*, and return *Q* · diag(*r*ⱼⱼ/|*r*ⱼⱼ|). Without the last step
 *Q* would depend on the QR's phase convention and would not be

@@ -12,15 +12,15 @@
 ;;;; photons of an input are numbered in the order of OCCUPIED-MODES.  A
 ;;;; sampler returns a list of samples, each a fresh list.
 ;;;;
-;;;; The references below were cited from memory and are marked for
-;;;; verification during M10 (BUILD-PLAN.md, F10.1).  For the two marked
-;;;; "abstract checked", the arXiv abstract page was read on 2026-12-17;
-;;;; the papers' algorithms were not re-read line by line.
+;;;; The references below were checked in M10 (BUILD-PLAN.md, F10.1);
+;;;; docs/sampling.md, Sources, says what was read for each.  Clifford
+;;;; and Clifford's algorithm B was read and matches the description
+;;;; below.
 ;;;;
 ;;;; F6.1  Exact boson sampling: Clifford and Clifford's algorithm B
 ;;;;       (P. Clifford and R. Clifford, "The classical complexity of boson
-;;;;       sampling", arXiv:1706.01260, v1 2017-06-05, v2 2017-10-17; SODA
-;;;;       2018; abstract checked: O(n 2^n + poly(m, n)) time).  For N
+;;;;       sampling", arXiv:1706.01260, v1 2017-06-05, v2 2017-10-17; Proc.
+;;;;       SODA 2018, 146-155: O(n 2^n + poly(m, n)) time).  For N
 ;;;;       photons in distinct input modes, let A be the M x N matrix of
 ;;;;       U's columns for the occupied input modes, in a uniformly random
 ;;;;       order.  Draw the output modes r_1 .. r_N one at a time: r_k from

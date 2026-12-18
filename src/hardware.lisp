@@ -25,7 +25,10 @@
 ;;;; F7.4  Simulated characterisation: coherent light into each input, the
 ;;;;       output intensities with optional shot and detector noise, |T|
 ;;;;       estimated from them; QuiX's amplitude fidelity; and the full
-;;;;       complex T, up to a phase on each output, from pairs of inputs.
+;;;;       complex T, up to a phase on each output, from pairs of inputs
+;;;;       (a variant of S. Rahimi-Keshari et al., Optics Express 21,
+;;;;       13450, 2013: every pair, at relative phases 0 and pi/2, where
+;;;;       they pair input 1 with each other input and scan the phase).
 ;;;;
 ;;;; The tunable beam splitter.  It is modelled as a Mach-Zehnder
 ;;;; interferometer: B(pi/4 + e1), then the internal phase psi of a heater
@@ -758,8 +761,9 @@ RANDOM-STATE with CL:RANDOM."
   "A Poisson-distributed count of MEAN, a non-negative double-float: by
 Knuth's product of uniforms below 10, and by Hormann's transformed
 rejection with squeeze (PTRS; W. Hormann, Insurance: Mathematics and
-Economics 12, 39, 1993, cited from memory) from 10, which draws about
-two uniforms a count whatever the mean."
+Economics 12, 39-45, 1993; the paper was not read, and the constants
+agree with gonum's implementation, which cites it) from 10, which draws
+about two uniforms a count whatever the mean."
   (if (< mean 10)
       (let ((limit (exp (- mean)))
             (product (funcall uniform))
@@ -893,8 +897,9 @@ simulated coherent-light measurements, up to a phase on each output:
 first |T| from each input alone, as CHARACTERISE; then, for every pair
 of inputs k < j, light of equal power 1/2 into both, with relative phase
 0 and then pi/2, whose output intensities give Re and Im of conj(T[i, k])
-T[i, j] (the two-input interference method of tomography by coherent
-light).  Row i is then fixed by making its entry of largest measured
+T[i, j] (a variant of Rahimi-Keshari et al.'s two-input method, Optics
+Express 21, 13450, 2013, which pairs input 1 with each other input and
+scans the relative phase).  Row i is then fixed by making its entry of largest measured
 modulus, at column k_i, real and positive: T[i, j] = conj(T[i, k_i])
 T[i, j] / |T[i, k_i]|.  The result equals D T for a diagonal D of unit
 phases when there is no noise; measured intensities below 1e-120 count

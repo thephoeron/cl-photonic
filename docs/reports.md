@@ -344,7 +344,12 @@ responses and crosstalk decide the phases the drives give:
 Writes *report* to *stream* (by default `*standard-output*`) as one
 s-expression and a newline, in the standard syntax with double-floats as
 the default float format, so that `read-report`, or another reader with
-that format, reads it back as it was. Returns *report*.
+that format, reads it back as it was. Returns *report*. The text is what
+the Lisp prints under `with-standard-io-syntax`, so it differs a little
+between Lisps: where SBCL writes `(:REPORT 0.5 (1 2) "x")`, CI showed
+ABCL writing `0.5d0` for `0.5`, and CLISP writing
+`(:|REPORT| 0.5d0 (1. 2.) "x")`. Each is standard syntax and reads back
+as the same report.
 
 ```lisp
 (with-output-to-string (s) (write-report (sample-report '((1 1 0) (0 2 0))) s))
@@ -419,8 +424,10 @@ permanent and Gram-matrix model of the [photons layer](photons.md) and
 from the matrix exponential; the layer adds no other physics. The
 Gaussian fall of the overlap with delay is a model choice, stated above.
 The effect itself is Hong, Ou and Mandel, *Measurement of subpicosecond
-time intervals between two photons by interference*, Phys. Rev. Lett. 59,
-2044 (1987), doi:10.1103/PhysRevLett.59.2044 (cited from memory, not read
-for this layer: **to be checked in the M10 reference check**).
+time intervals between two photons by interference*, Phys. Rev. Lett.
+59(18), 2044–2046 (1987-11-02), doi:10.1103/PhysRevLett.59.2044. The
+publication details were checked on 2026-12-18 against the APS abstract
+page and Crossref; the paper itself was not read, since the layer takes
+nothing from it but the name of the effect.
 
 See also: [the documentation index](README.md).

@@ -21,11 +21,8 @@ published 20-mode processor and for the published envelope of its Alquor
 The model is a generic one built from the published figures, not QuiX's
 own: QuiX's calibration and compensation methods are not published. Every
 figure a preset takes from no source is marked as an assumption in the
-preset's source list, for the user to set. Two references on this page
-were cited from memory and are marked for verification during M10
-(F10.1): Hörmann's transformed-rejection Poisson sampler, and the
-two-input interference method of reconstructing a transfer matrix's
-phases from coherent-light intensities.
+preset's source list, for the user to set. The references were checked
+in M10 (F10.1); what was read for each is under [Sources](#sources).
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them. The examples use a 3-mode processor with
@@ -285,7 +282,9 @@ fidelities (97.4 % Haar-random, 99.5 % permutations) and HOM visibility
 
 ```lisp
 (defparameter *quix* (quix-20-mode-processor))
-(insertion-loss *quix*)               ;; => 2.899999999999999d0, and a list of 20 losses of 2.9d0
+(multiple-value-bind (mean losses) (insertion-loss *quix*)
+  (list mean (length losses) (remove-duplicates losses)))
+;; => (2.899999999999999d0 20 (2.9d0))
 (processor-element-count *quix*)      ;; => 380
 (first (processor-sources *quix*))
 ;; => (:MODES 20 :PUBLISHED "Taballione et al., Quantum 7, 1071 (2023), arXiv:2203.01801 v5")
@@ -303,7 +302,9 @@ convention and element figures are assumed to be the 20-mode paper's.
 each mode's total is that.
 
 ```lisp
-(insertion-loss (alquor-processor 32))  ;; => 4.000000000000001d0, and a list of 32 losses
+(multiple-value-bind (mean losses) (insertion-loss (alquor-processor 32))
+  (list mean (length losses) (remove-duplicates losses)))
+;; => (4.000000000000001d0 32 (4.000000000000001d0))
 ```
 
 ## Characterisation (F7.4)
@@ -349,7 +350,11 @@ relative phase 0 and then π/2, whose output intensities give the real and
 imaginary parts of conj(T[i, k]) T[i, j]. Row i is fixed by making its
 entry of largest measured modulus real and positive. Without noise the
 result is D T for a diagonal D of unit phases. Measured intensities below
-1e-120 count as 0.
+1e-120 count as 0. The idea of reading the phases from two inputs lit
+at once is that of Rahimi-Keshari et al. (see [Sources](#sources)), who
+scan the relative phase and pair input 1 with each other input; this
+function instead sets the relative phase to 0 and π/2, which gives the
+real and imaginary parts directly, and uses every pair.
 
 ## Limits and underflow
 
@@ -399,11 +404,27 @@ is caught.
   > 90 %, 1,000 phase shifters on its control unit. One figure each, for
   all three sizes; no layout, convention or element parameters.
 - W. Hörmann, *The transformed rejection method for generating Poisson
-  random variables*, Insurance: Mathematics and Economics 12, 39 (1993).
-  **Cited from memory**, for verification in M10.
-- The two-input interference method of reconstructing the phases of a
-  transfer matrix from coherent-light intensities, as used to
-  characterise programmable interferometers. **Described from memory,
-  with no specific paper checked**, for verification in M10.
+  random variables*, Insurance: Mathematics and Economics 12(1), 39–45
+  (1993), doi:10.1016/0167-6687(93)90997-4 (Crossref, checked
+  2026-12-18). Used for the shot noise of `characterise`. The paper is
+  behind a paywall and its preprint is a compressed PostScript file this
+  check could not read, so its text was **not read**. The sampler's
+  constants (b = 0.931 + 2.53√μ, a = −0.059 + 0.02483 b,
+  1/α = 1.1239 + 1.1328/(b − 3.4), v_r = 0.9277 − 3.6224/(b − 2), the
+  offset 0.43 and the thresholds 0.07 and 0.013) agree with an
+  independent implementation that cites the paper, gonum's
+  `stat/distuv/poisson.go`; the tests check the samples' mean and
+  variance. That implementation rejects k ≤ 0 where this one rejects
+  only k < 0; for a mean of 10 or more, k = 0 has probability below
+  e⁻¹⁰.
+- S. Rahimi-Keshari, M. A. Broome, R. Fickler, A. Fedrizzi, T. C. Ralph
+  and A. G. White, "Direct characterization of linear-optical
+  networks", *Optics Express* 21(11), 13450 (2013),
+  doi:10.1364/OE.21.013450; arXiv:1210.6463, v3 2013-05-31. Read
+  2026-12-18: laser light into one input at a time gives the moduli
+  (their Eq. 3), and light into input 1 and input *j* together, with a
+  scanned relative phase, gives the phases (Eqs. 4 to 7), with the first
+  row and column made real: 2*N* − 1 settings in all. The method of
+  `reconstruct-transfer-matrix` is a variant, as described there.
 
 See also: [the documentation index](README.md).

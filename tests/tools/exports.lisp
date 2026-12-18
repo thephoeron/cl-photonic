@@ -1,0 +1,70 @@
+;;;; tests/tools/exports.lisp
+
+;;;; Copyright (c) 2026 the cl-photonic authors: Claude (Anthropic), author,
+;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
+;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
+
+;;;; Checks that docs/ documents every exported symbol.  From the
+;;;; repository root:
+;;;;   sbcl --non-interactive --no-userinit --load tests/tools/exports.lisp
+;;;; For each layer package cl-photonic/NAME, every external symbol must
+;;;; be named, in backquotes, on docs/NAME.md: in a heading of its own,
+;;;; or (readers, predicates, type names) in the section of the
+;;;; constructor or class it belongs to.  Which of the two each symbol has
+;;;; is counted.  The top-level
+;;;; package cl-photonic must export exactly the layers' symbols.  Prints
+;;;; each symbol that is missing and exits 1 if any is.
+
+(load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))
+(push (uiop:getcwd) asdf:*central-registry*)
+(asdf:load-system "cl-photonic")
+
+(defpackage #:cl-photonic/exports (:use #:cl))
+(in-package #:cl-photonic/exports)
+
+(defparameter *layers*
+  '("conditions" "matrices" "meshes" "permanents" "photons" "sampling"
+    "hardware" "devices" "reports"))
+
+(defun page-lines (file)
+  "The lines of FILE, in lower case."
+  (with-open-file (in file :external-format :utf-8)
+    (loop for line = (read-line in nil)
+          while line
+          collect (string-downcase line))))
+
+(defun named-p (symbol lines &key headings-only)
+  "True if LINES (only the headings, with HEADINGS-ONLY) name SYMBOL in
+backquotes."
+  (let ((name (format nil "`~(~A~)`" (symbol-name symbol))))
+    (some (lambda (line)
+            (and (or (not headings-only)
+                     (and (plusp (length line)) (char= (char line 0) #\#)))
+                 (search name line)))
+          lines)))
+
+(defun externals (package)
+  (let ((symbols '()))
+    (do-external-symbols (s package) (push s symbols))
+    (sort symbols #'string< :key #'symbol-name)))
+
+(let ((missing 0) (all '()))
+  (dolist (layer *layers*)
+    (let* ((package (find-package (format nil "CL-PHOTONIC/~:@(~A~)" layer)))
+           (lines (page-lines (merge-pathnames (format nil "docs/~A.md" layer) (uiop:getcwd))))
+           (symbols (externals package))
+           (undocumented (remove-if (lambda (s) (named-p s lines)) symbols))
+           (headed (count-if (lambda (s) (named-p s lines :headings-only t)) symbols)))
+      (setf all (append symbols all))
+      (format t "~&~A: ~D exported, ~D with a heading, ~D in a section~@[; missing: ~{~(~A~)~^, ~}~].~%"
+              layer (length symbols) headed (- (length symbols) (length undocumented) headed)
+              undocumented)
+      (incf missing (length undocumented))))
+  (let* ((top (externals "CL-PHOTONIC"))
+         (extra (set-difference top all))
+         (absent (set-difference all top)))
+    (format t "~&cl-photonic: ~D exported~@[; not from a layer: ~{~(~A~)~^, ~}~]~@[; not re-exported: ~{~(~A~)~^, ~}~].~%"
+            (length top) extra absent)
+    (incf missing (+ (length extra) (length absent))))
+  (format t "~&~:[~D problem~:P~;Every exported symbol is documented~].~%" (zerop missing) missing)
+  (uiop:quit (if (zerop missing) 0 1)))

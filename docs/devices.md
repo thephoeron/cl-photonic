@@ -67,7 +67,8 @@ method substitution from a lower layer inside an operation is signalled
 again as that operation's, with the same details:
 
 ```lisp
-(detect *device* -1)
+(progn (inject *device* '(1 1 0))
+       (detect *device* -1))
 ;; signals ARGUMENT-ERROR:
 ;; DETECT: the argument COUNT should be a non-negative integer below 17592186044416, but it is -1.
 ```

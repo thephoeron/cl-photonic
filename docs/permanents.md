@@ -21,10 +21,13 @@ results are as SBCL prints them.
 
 ## The formulas (F4.1)
 
-- **Ryser** (H. J. Ryser, *Combinatorial Mathematics*, 1963):
+- **Ryser** (H. J. Ryser, *Combinatorial Mathematics*, 1963; the book
+  was not checked, and the formula is tested against the definition):
   perm *A* = (−1)ⁿ Σ_S (−1)^|S| ∏ᵢ Σ_{j∈S} *a*ᵢⱼ, over the non-empty
   subsets *S* of the columns: 2ⁿ − 1 terms.
-- **Glynn** (D. G. Glynn, *European J. Combin.* 31, 1887, 2010):
+- **Glynn** (D. G. Glynn, "The permanent of a square matrix",
+  *European J. Combin.* 31(7), 1887–1891, 2010,
+  doi:10.1016/j.ejc.2010.01.010, checked on Crossref 2026-12-18):
   perm *A* = 2^−(n−1) Σ_δ (∏ₖ δₖ) ∏ⱼ Σᵢ δᵢ *a*ᵢⱼ, over the sign vectors
   δ ∈ {±1}ⁿ with δ₀ = +1: 2ⁿ⁻¹ terms.
 

@@ -4,9 +4,8 @@ Package: `cl-photonic/photons`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
 milestone M5 (features F5.1 to F5.4).
 
 The physics references on this page (Scheel; Halmos; Tichy;
-Shchesnovich) were cited from memory and have not yet been checked
-against the papers. They are marked for verification during M10
-(F10.1).
+Shchesnovich) were checked in M10 (F10.1); what was read for each is
+under [Sources](#sources).
 
 The layer sends photons through a linear-optical network: Fock-state
 inputs and output patterns, exact output probabilities by permanents,
@@ -188,8 +187,8 @@ A lossy network is a **transmission matrix** *T*: an *M*×*M* complex
 matrix whose singular values are at most 1 (within
 `*unitarity-tolerance*`). Loss is handled exactly: *T* is the top-left
 block of Halmos's unitary dilation on 2*M* modes (P. R. Halmos, "Normal
-dilations and extensions of operators", *Summa Brasil. Math.* 2, 125,
-1950),
+dilations and extensions of operators", *Summa Brasil. Math.* 2,
+125–134, 1950),
 
     W = [ T                sqrt(I - T T†) ]
         [ sqrt(I - T† T)   -T†            ],
@@ -303,12 +302,13 @@ the `lossy-output-distribution` example above:
 ## Partial distinguishability (F5.3)
 
 The photons' internal states ψₖ (polarisation, time, frequency) enter
-only through their **Gram matrix** *S*[*j*, *k*] = ⟨ψⱼ|ψₖ⟩ (M. C. Tichy,
-"Sampling of partially distinguishable bosons and the relation to the
-multidimensional permanent", *Phys. Rev. A* 91, 022316, 2015; V. S.
-Shchesnovich, "Partial indistinguishability theory for multiphoton
-experiments in multiport devices", *Phys. Rev. A* 91, 013844, 2015).
-With *M* = *U*[*t*, *s*],
+only through their **Gram matrix** *S*[*j*, *k*] = ⟨ψⱼ|ψₖ⟩. The
+probability below is M. C. Tichy's Eq. 22 ("Sampling of partially
+distinguishable bosons and the relation to the multidimensional
+permanent", *Phys. Rev. A* 91, 022316, 2015), in this page's notation;
+V. S. Shchesnovich ("Partial indistinguishability theory for multiphoton
+experiments in multiport devices", *Phys. Rev. A* 91, 013844, 2015)
+gives the same theory in a more general form. With *M* = *U*[*t*, *s*],
 
     P(t) = Σ_σ (∏ₖ S[σ(k), k]) perm(M ∘ conj(M_σ)) / μ,
 
@@ -481,6 +481,38 @@ it can't change the distribution.
 (postselect (output-distribution *bs* '(1 1)) (lambda (p) (= (first p) 2)))
 ; => (((2 0) . 1.0d0)), 0.5000000000000002d0
 ```
+
+## Sources
+
+Checked on 2026-12-18 (M10, F10.1). Publication details are from the
+arXiv abstract pages and Crossref.
+
+- S. Scheel, "Permanents in linear optical networks",
+  arXiv:quant-ph/0406127 (v1 only, 2004-06-18; arXiv lists no journal
+  version). Its Eq. 10 (Sec. III) is the amplitude above: the permanent
+  of the matrix with rows and columns repeated, over the square roots of
+  the factorials.
+- P. R. Halmos, "Normal dilations and extensions of operators", *Summa
+  Brasil. Math.* 2, 125–134 (1950). The details were confirmed through
+  O. M. Shalit's survey (arXiv:0902.3989, its reference [Hal50]), which
+  credits Halmos with showing that every contraction has a unitary
+  dilation. Halmos's paper itself was not read, so the explicit block
+  form W is the standard one rather than a quotation; the tests check
+  that W is unitary and that its top-left block is *T*.
+- M. C. Tichy, "Sampling of partially distinguishable bosons and the
+  relation to the multidimensional permanent", *Phys. Rev. A* 91, 022316
+  (2015-02-17), doi:10.1103/PhysRevA.91.022316; arXiv:1410.7687, v1
+  2014-10-28 to v3 2015-02-18. Eq. 22 is the probability above: a sum
+  over permutations of products of Gram-matrix entries times the
+  permanent of an entrywise product, normalised by ∏ *s*ᵢ! *t*ⱼ!. This
+  page sums over σ where Tichy sums over ρ = σ⁻¹, which gives the same
+  terms.
+- V. S. Shchesnovich, "Partial indistinguishability theory for
+  multiphoton experiments in multiport devices", *Phys. Rev. A* 91,
+  013844 (2015-01-29), doi:10.1103/PhysRevA.91.013844; arXiv:1410.1506
+  (as "multi-photon"), v1 2014-10-06 to v7 2015-01-29. Its general form
+  (Eq. 9) and its forms with an entrywise product (Eqs. 66 and 69) cover
+  the formula above, which is not written there in this form.
 
 See also: [the documentation index](README.md), [matrices](matrices.md),
 [permanents](permanents.md), [conditions](conditions.md).

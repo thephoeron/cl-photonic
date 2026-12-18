@@ -4,11 +4,8 @@ Package: `cl-photonic/sampling`. Planned in [BUILD-PLAN.md](../BUILD-PLAN.md),
 milestone M6 (features F6.1 and F6.2).
 
 The physics references on this page (Clifford and Clifford; Moylett,
-García-Patrón, Renema and Turner; Halmos) were cited from memory. For
-the first two, the arXiv abstract page was read on 2026-12-17, and
-Moylett et al.'s Section III was read as far as their Eq. 26; the
-algorithms were not re-read line by line. All are marked for
-verification during M10 (F10.1).
+García-Patrón, Renema and Turner; Halmos) were checked in M10 (F10.1);
+what was read for each is under [Sources](#sources).
 
 The layer draws samples of what number-resolving detectors would report
 when photons go through a linear-optical network: exactly, by Clifford
@@ -59,8 +56,8 @@ splitter:
 
 For *N* photons in distinct input modes, Clifford and Clifford's
 algorithm B (P. Clifford and R. Clifford, "The classical complexity of
-boson sampling", arXiv:1706.01260, v1 2017-06-05, v2 2017-10-17; SODA
-2018) draws a sample in about *N* · 2^*N* steps, against a permanent for
+boson sampling", arXiv:1706.01260, v1 2017-06-05, v2 2017-10-17;
+*Proc. SODA 2018*, 146–155) draws a sample in about *N* · 2^*N* steps, against a permanent for
 every output pattern for the exact distribution. Let *A* be the *M*×*N*
 matrix of *U*'s columns for the occupied input modes, in a uniformly
 random order. The output modes *r*₁ … *r*_*N* are drawn one at a time:
@@ -333,6 +330,31 @@ predicts, and partial distinguishability costs almost nothing more: the
 2^*N* sums don't grow with the extra rows. The exact distribution of 9
 partially distinguishable photons takes 14 s a probability (see
 [photons](photons.md#timing)); a sample of 20 takes 2.4 s.
+
+## Sources
+
+Checked on 2026-12-18 (M10, F10.1). Publication details are from the
+arXiv abstract pages, Crossref and the University of Bristol's research
+portal.
+
+- P. Clifford and R. Clifford, "The classical complexity of boson
+  sampling", *Proceedings of the 2018 ACM-SIAM Symposium on Discrete
+  Algorithms (SODA)*, 146–155 (SIAM, 2018); arXiv:1706.01260, v1
+  2017-06-05, v2 2017-10-17. Read: algorithm B, as above (a random
+  permutation of the columns, the output modes drawn one at a time from
+  |Σₗ *A*[*i*, *l*] perm *B*ₖ,ₗ|², the minors together by Laplace
+  expansion, then the modes sorted), and its time O(*n* 2^*n* +
+  poly(*m*, *n*)) with O(*m*) extra space. The paper takes *A* as the
+  first *n* columns of the unitary; "photons in distinct input modes" is
+  this page's way of saying which columns those are.
+- A. E. Moylett, R. García-Patrón, J. J. Renema and P. S. Turner,
+  "Classically simulating near-term partially-distinguishable and lossy
+  boson sampling", *Quantum Sci. Technol.* 5(1), 015001 (online
+  2019-11-26), doi:10.1088/2058-9565/ab5555; arXiv:1907.00022, v1 only
+  (2019-06-28). Section III was read as far as Eq. 26 on 2026-12-17; the
+  mixture weights of Eq. 26 were not checked, since the method that
+  used them was rejected (above).
+- P. R. Halmos, 1950: see [photons](photons.md#sources).
 
 See also: [the documentation index](README.md), [photons](photons.md),
 [permanents](permanents.md), [matrices](matrices.md),

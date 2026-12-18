@@ -305,7 +305,14 @@ NIL when their patterns differ."
     (dolist (report reports)
       (expect (report-p report) (format nil "~S is a report" (first report)))
       (expect (equal report (round-trip report)) (format nil "~S round trip" (first report)))))
-  (expect-equal (format nil "(:REPORT 0.5 (1 2) \"x\")~%")
+  ;; The text is what this Lisp prints in the standard syntax with
+  ;; double-floats as the default format: (:REPORT 0.5 (1 2) "x") on
+  ;; SBCL, while ABCL and CLISP print 0.5d0 there and CLISP also
+  ;; (:|REPORT| ... (1. 2.) ...); a WRITE-REPORT that left the float format
+  ;; single would print 0.5d0 on SBCL.
+  (expect-equal (with-standard-io-syntax
+                  (let ((*read-default-float-format* 'double-float))
+                    (format nil "~S~%" '(:report 0.5d0 (1 2) "x"))))
                 (with-output-to-string (out) (write-report '(:report 0.5d0 (1 2) "x") out))
                 :description "double-floats are written as the default format")
   (flet ((read-error (text)

@@ -52,9 +52,9 @@ gets an argument it can't accept.
   what was expected.
 
 ```lisp
-(make-condition 'argument-error :operator 'make-unitary :name 'size
-                                :value -1 :expected "a positive integer")
-;; reports: MAKE-UNITARY: the argument SIZE should be a positive integer, but it is -1.
+(format nil "~A" (make-condition 'argument-error :operator 'make-unitary :name 'size
+                                                 :value -1 :expected "a positive integer"))
+;; => "MAKE-UNITARY: the argument SIZE should be a positive integer, but it is -1."
 ```
 
 ## `dimension-mismatch`
