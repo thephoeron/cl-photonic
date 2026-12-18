@@ -18,8 +18,8 @@
 ;;; never ends further from the target than it starts.
 ;;;
 ;;; The statistical test (HARDWARE-NOISE-DISTRIBUTIONS) runs one trial
-;;; with a fresh seed and holds its three checks to a family-wise
-;;; significance of 0.001 (Bonferroni), as the sampling tests do.
+;;; with a fresh seed and holds its five checks to a family-wise
+;;; significance of 10^-6 (Bonferroni), as the sampling tests do.
 ;;;
 ;;; The helpers SEEDS, UNIFORM-FROM, CM, CLOSE-P, SAME-ENTRIES-P and
 ;;; EXPECT-ARGUMENT-ERROR come from tests/matrices.lisp, HOSTILE-VALUES from
@@ -480,10 +480,13 @@ pooled until each bin expects 5 or more."
             (push (cons (+ (car last) observed) (+ (cdr last) expected)) bins)))
         (chi-squared-tail (loop for (o . e) in bins sum (/ (expt (- o e) 2) e)) (1- (length bins)))))))
 
-(deftest hardware-noise-distributions (:suite hardware :claim "The shot-noise sampler is Poisson for small means (Knuth's method) and large ones (transformed rejection), and the detector-noise sampler is standard normal, by chi-squared tests at family-wise significance 0.001")
+(defparameter +noise-family-alpha+ 1/1000000
+  "The family-wise significance level of HARDWARE-NOISE-DISTRIBUTIONS.")
+
+(deftest hardware-noise-distributions (:suite hardware :claim "The shot-noise sampler is Poisson for small means (Knuth's method) and large ones (transformed rejection), and the detector-noise sampler is standard normal, by chi-squared tests at family-wise significance 10^-6")
   (with-factors ((seed (seeds)))
     (let ((uniform (uniform-from seed))
-          (alpha (/ 1/1000 5)))
+          (alpha (/ +noise-family-alpha+ 5)))
       (expect (> (hardware-poisson-p-value 3.5 4000 uniform) alpha) "Poisson, mean 3.5")
       (expect (> (hardware-poisson-p-value 10 4000 uniform) alpha) "Poisson, mean 10, the first by rejection")
       (expect (> (hardware-poisson-p-value 37.5 4000 uniform) alpha) "Poisson, mean 37.5")

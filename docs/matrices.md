@@ -222,7 +222,7 @@ implementation.
 The test suite checks the distribution: for *n* = 2, 3 and 5, with 2000
 matrices each, Kolmogorov–Smirnov tests that |*U*ᵢⱼ|² is Beta(1, *n* − 1)
 and arg *U*ᵢⱼ uniform, and a z-test that the mean of |tr *U*|² is 1
-(Diaconis and Shahshahani), at a family-wise significance level of 0.001
-(Bonferroni over the nine tests).
+(Diaconis and Shahshahani), at a family-wise significance level of
+10⁻⁶ (Bonferroni over the nine tests).
 
 See also: [the documentation index](README.md), [conditions](conditions.md).

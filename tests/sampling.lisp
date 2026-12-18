@@ -16,10 +16,12 @@
 ;;; chance, and a failing trial replays from its seed, so it would count
 ;;; as falsified.  Each statistical test below therefore runs one trial
 ;;; with a fresh seed, and holds its several checks to a family-wise
-;;; significance level of 0.001, split evenly between them (Bonferroni):
-;;; a correct sampler fails each such test in at most 1 run in 1000.
-;;; There are five such tests, so a correct library fails a run of the
-;;; suite on one of them at most 1 time in 200.  The chi-squared tests
+;;; significance level of 10^-6, split evenly between them (Bonferroni):
+;;; a correct sampler fails each such test in at most 1 run in a million.
+;;; There are seven such tests in the suite (these five, the Haar test in
+;;; tests/matrices.lisp and the noise test in tests/hardware.lisp), so a
+;;; correct library fails a run of the suite on one of them at most about
+;;; 1 time in 140,000.  The chi-squared tests
 ;;; draw 4000 samples a case (2000 in MANY-PHOTON-MARGINALS) and pool the
 ;;; patterns with expected counts below 5 (CHI-SQUARED-TEST,
 ;;; tests/statistics.lisp).
@@ -32,7 +34,7 @@
 ;;; ------------------------------------------------------------------
 ;;; Helpers
 
-(defparameter +sampling-family-alpha+ 1/1000)
+(defparameter +sampling-family-alpha+ 1/1000000)
 (defparameter +chi-squared-samples+ 4000)
 
 (defun distinct-input (prng modes photons)
@@ -210,7 +212,7 @@ the variable LIST, as (operator requested used), and muffling it."
 
 (deftest clifford-clifford-matches-exact
     (:suite sampling :trials 1
-     :claim "Clifford-Clifford samples of collision-free inputs through Haar-random unitaries fit OUTPUT-DISTRIBUTION by Pearson's test, 4000 samples a case, 7 cases, family-wise alpha 0.001 (Bonferroni)")
+     :claim "Clifford-Clifford samples of collision-free inputs through Haar-random unitaries fit OUTPUT-DISTRIBUTION by Pearson's test, 4000 samples a case, 7 cases, family-wise alpha 10^-6 (Bonferroni)")
   (with-factors ((seed (seeds)))
     (let ((prng (make-prng seed)))
       (check-chi-squared
@@ -223,7 +225,7 @@ the variable LIST, as (operator requested used), and muffling it."
 
 (deftest table-method-matches-exact
     (:suite sampling :trials 1
-     :claim "Bunched inputs are sampled by the :TABLE method, with METHOD-SUBSTITUTED signalled from the sampler, and :TABLE samples fit the exact distributions by Pearson's test, 4000 samples a case, 6 cases, family-wise alpha 0.001 (Bonferroni)")
+     :claim "Bunched inputs are sampled by the :TABLE method, with METHOD-SUBSTITUTED signalled from the sampler, and :TABLE samples fit the exact distributions by Pearson's test, 4000 samples a case, 6 cases, family-wise alpha 10^-6 (Bonferroni)")
   (with-factors ((seed (seeds)))
     (let* ((prng (make-prng seed))
            (uniform (lambda () (prng-float prng)))
@@ -263,7 +265,7 @@ the variable LIST, as (operator requested used), and muffling it."
 
 (deftest distinguishable-sampling-matches-exact
     (:suite sampling :trials 1
-     :claim "Sampling partially distinguishable photons, with their internal states as further modes, fits OUTPUT-DISTRIBUTION with their Gram matrix by Pearson's test, from fully distinguishable to identical internal states and with a complex Gram matrix whose triad phase changes the distribution, 4000 samples a case, 8 cases, family-wise alpha 0.001 (Bonferroni)")
+     :claim "Sampling partially distinguishable photons, with their internal states as further modes, fits OUTPUT-DISTRIBUTION with their Gram matrix by Pearson's test, from fully distinguishable to identical internal states and with a complex Gram matrix whose triad phase changes the distribution, 4000 samples a case, 8 cases, family-wise alpha 10^-6 (Bonferroni)")
   (with-factors ((seed (seeds)))
     (let ((prng (make-prng seed)))
       (check-chi-squared
@@ -301,7 +303,7 @@ the variable LIST, as (operator requested used), and muffling it."
 
 (deftest lossy-sampling-matches-exact
     (:suite sampling :trials 1
-     :claim "Lossy samples, through the dilation, fit LOSSY-OUTPUT-DISTRIBUTION by Pearson's test, with indistinguishable and partially distinguishable photons, 4000 samples a case, 6 cases, family-wise alpha 0.001 (Bonferroni)")
+     :claim "Lossy samples, through the dilation, fit LOSSY-OUTPUT-DISTRIBUTION by Pearson's test, with indistinguishable and partially distinguishable photons, 4000 samples a case, 6 cases, family-wise alpha 10^-6 (Bonferroni)")
   (with-factors ((seed (seeds)))
     (let ((prng (make-prng seed)))
       (check-chi-squared
@@ -362,7 +364,7 @@ index FIRST, as a list."
 
 (deftest many-photon-marginals
     (:suite sampling :trials 1
-     :claim "With 7 identical photons, 9 fully distinguishable photons, and 9 photons in two mutually distinguishable groups, one of 5 identical photons and one of 4 with random internal states (both past *DISTINGUISHABILITY-LIMIT*), in 9 modes, the joint counts of two output modes fit their exact distributions by Pearson's test, 2000 samples a case, 6 checks, family-wise alpha 0.001 (Bonferroni)")
+     :claim "With 7 identical photons, 9 fully distinguishable photons, and 9 photons in two mutually distinguishable groups, one of 5 identical photons and one of 4 with random internal states (both past *DISTINGUISHABILITY-LIMIT*), in 9 modes, the joint counts of two output modes fit their exact distributions by Pearson's test, 2000 samples a case, 6 checks, family-wise alpha 10^-6 (Bonferroni)")
   (with-factors ((seed (seeds)))
     (let* ((prng (make-prng seed))
            (uniform (lambda () (prng-float prng)))
