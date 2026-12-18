@@ -278,8 +278,9 @@ marginals computed exactly by other means. Each test rejects a correct
 sampler with probability at most 10⁻⁶, by a Bonferroni split of that
 across its checks. With the Haar test of the matrices layer and the
 noise test of the hardware layer, which use the same level, the whole
-suite fails by chance at most about once in 140,000 runs. Each runs one trial, because cl-falsify replays a failing
-trial from its seed, and a failure is a falsification. Other tests check
+suite fails by chance at most about once in 140,000 runs. Each runs one
+trial, because cl-falsify replays a failing trial from its seed, and a
+failure is a falsification. Other tests check
 properties that hold for every sample: only possible patterns, the
 Hong–Ou–Mandel effect, reproducibility from a seed, the conditions and
 the limits.
