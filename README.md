@@ -183,7 +183,7 @@ CI runs the test suite on GitHub Actions for every push and pull request
 that changes Lisp code, a system definition or the CI itself, on Ubuntu
 24.04 (x86-64), with each Lisp installed from its most recent binary
 release. Only SBCL has to pass for a run to pass; every implementation's
-result is shown. Results as of the CI run of 2026-12-17:
+result is shown. Results as of the CI run of 2026-12-18:
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
