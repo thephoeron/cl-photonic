@@ -151,6 +151,9 @@ permission.
   Colin decided to ask QuiX and Quandela for what their drivers need (D10).
 - **More presets.** A preset for QuiX's Carina once figures are published,
   and for ORCA's loops once enough loop figures are.
+- **PsiQuantum, beyond its published figures.** A preset or device for
+  PsiQuantum's machines would need figures it hasn't published, or its
+  cooperation.
 - **A live driver tested by the conformance suite,** before 1.0.0 if one
   exists by then.
 
@@ -173,6 +176,7 @@ libraries, not planned yet. Figures were read on 2026-12-19 unless marked.
 | [ORCA Computing](https://nvidia.github.io/cuda-quantum/latest/using/backends/hardware/photonic.html) | PT Series time-bin interferometers with one or two fibre delay loops. [PT-2](https://arxiv.org/abs/2605.30935) samples photon-subtracted squeezed states with a photon-number-resolving detector. | A REST server per installation, programmed as input state, loop lengths and beam-splitter angles. Systems are on-premises. | None | A generic time-bin model (0.7.0) with 0.3.0's states. |
 | [Aegiq](https://thequantuminsider.com/2025/09/25/aegiq-commissions-photonic-quantum-computer-at-the-uks-nqcc/) | Artemis at the UK's NQCC, on a processor QuiX built in LioniX silicon nitride, with quantum-dot sources. Modes and qubits not published. | Remote circuits for NQCC users through [Lightworks](https://pypi.org/project/lightworks/) (Apache-2.0, 2.3.6). | None | A simulated device on the QuiX model, with its size as an assumption. |
 | [TuringQ](https://finance.sina.com.cn/tech/2026-09-13/doc-inirscya7880220.shtml) (Shanghai) | Gen3, unveiled 2026-09-12: thin-film lithium niobate chips with space-time multiplexing, claimed to scale to 10,000 photons and 1,000,000 modes per chip; waveguide loss 0.03 dB/cm, component insertion loss under 0.1 dB, fibre-to-chip coupling 0.9 dB per facet. Checked by Gaussian boson sampling. Source in Chinese. [Gen2](https://eu.36kr.com/en/p/3656992648650888) has no published processor figures. | A "Liangqing" cloud platform is named, with no access details. [DeepQuantum](https://pypi.org/project/deepquantum/) (Apache-2.0, 4.5.0) simulates, with no hardware link named. | None | Its loss figures could inform a generic preset; its Gaussian boson sampling needs 0.3.0. |
+| [PsiQuantum](https://psiquantum.com/omega) | Omega chipset: component figures only (fusion fidelity 99.22 %, detector efficiency about 99 %, and others). | None. | None | Last in line: its component figures as reference settings for loss and fidelity, then, after 0.8.0, a model of its fusion-based, measurement-based design if published figures allow. |
 
 Startups with nothing on sale were not surveyed.
 
@@ -291,6 +295,10 @@ Numbering continues from the build plan's D1 to D4. Colin made all six on
   with no journal reference or DOI, so there is no published version to
   compare. It gives no mode or photon counts.
 - **Aegiq's Artemis:** size not published.
+- **PsiQuantum's Omega:** figures from PsiQuantum's page; its Nature paper
+  was not read or compared with arXiv. That its design is fusion-based and
+  measurement-based comes from its fusion-fidelity figure and from memory,
+  not from a paper read for this roadmap.
 - **QuiX's 20-mode paper:** taken from [docs/hardware.md](docs/hardware.md),
   checked on 2026-12-18.
 - **The 0.3.0 sources:** authors, affiliations, venues and versions were read
@@ -328,6 +336,7 @@ table above.
 - [exqalibur on PyPI](https://pypi.org/project/exqalibur/)
 - [CUDA-Q, photonic hardware back ends](https://nvidia.github.io/cuda-quantum/latest/using/backends/hardware/photonic.html)
 - [Park, Stepney and D'Amico, Benchmarking the ORCA PT-2 Boson Sampler, arXiv:2605.30935 v2](https://arxiv.org/abs/2605.30935)
+- [PsiQuantum, Omega](https://psiquantum.com/omega)
 - [Sina Finance, TuringQ Gen3](https://finance.sina.com.cn/tech/2026-09-13/doc-inirscya7880220.shtml) (2026-09-13, in Chinese) and [36Kr, TuringQ](https://eu.36kr.com/en/p/3656992648650888) (2026-01-27)
 - [DeepQuantum on PyPI](https://pypi.org/project/deepquantum/)
 - [McCool, Reinders and Robison, Structured Parallel Programming](https://www.oreilly.com/library/view/structured-parallel-programming/9780124159938/) (Morgan Kaufmann, 2012, ISBN 978-0-12-415993-8; table of contents only)
