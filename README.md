@@ -5,10 +5,10 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: version 0.1.0, the first release.** Every layer below is
-documented page by page in [docs/](docs/README.md), tested with
-cl-falsify, and covered branch by branch on SBCL. What it does, layer by
-layer:
+**Status: version 0.1.1: the first release, 0.1.0, and its
+[roadmap](ROADMAP.md).** Every layer below is documented page by page in
+[docs/](docs/README.md), tested with cl-falsify, and covered branch by
+branch on SBCL. What it does, layer by layer:
 
 - **Matrices**: complex matrices, Householder QR, unitarity checks
   and Haar-random unitaries.
@@ -42,6 +42,9 @@ layer:
   evaluation and compared.
 
 - [docs/](docs/README.md): the API documentation, one page per layer.
+- [ROADMAP.md](ROADMAP.md): the plan from 0.2 on, how each new result will
+  be derived and checked by brute force, vendor support, and the decisions
+  behind it.
 - [notes/](notes/): how the library was planned and built: the approved
   [pitch](notes/PITCH.md), the [novelty survey](notes/SURVEY.md) of prior
   art, the [build plan](notes/BUILD-PLAN.md) with its design decisions,
