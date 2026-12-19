@@ -129,7 +129,17 @@ merges and tags.
 7. **0.8.0, heralded sources and feed-forward.** Models for
    measurement-based machines, built from the published literature. Vendor
    presets for such machines are desiderata.
-8. **1.0.0, a frozen protocol.** Once the protocol has carried the
+8. **0.9.0, constraint search (D11).** An optional system,
+   `cl-photonic/search`, built on Screamer, for the hardware layer's search
+   problems: mapping a circuit onto a processor with dead or weak phase
+   shifters, choosing ancilla and heralding patterns for postselected gates,
+   and assigning modes under connectivity limits. It is not for the numeric
+   kernels or for fitting phases, which stay with the optimization path and
+   Levenberg–Marquardt. Choice points are tried in a fixed order, so its
+   results are deterministic, and the core stays dependency-free. Gate:
+   Screamer loads and passes its own tests on the Lisps in CI; where it
+   doesn't, the system says so and the core is unaffected.
+9. **1.0.0, a frozen protocol.** Once the protocol has carried the
    open-blackfire adapter through the releases above without breaking
    changes.
 
@@ -270,7 +280,7 @@ lparallel nor bordeaux-threads enters the core.
 
 ## Decisions
 
-Numbering continues from the build plan's D1 to D4. Colin made all six on
+Numbering continues from the build plan's D1 to D4. Colin made all seven on
 2026-12-19.
 
 | Decision | Options | Decided |
@@ -281,6 +291,7 @@ Numbering continues from the build plan's D1 to D4. Colin made all six on
 | **D8, drivers' dependencies** | Each driver in its own ASDF system, or everything in the core | One system per driver; the core stays dependency-free, as D2 decided |
 | **D9, squeezed and Gaussian states** | Build them, or leave squeezed-light devices out | Build them as early as possible, in 0.3.0, from independent derivations checked by brute force, with Serafini's book as the reference |
 | **D10, vendor interfaces** | Wait for publication, or ask | Ask QuiX for the Alquor 2.0 interface and Quandela for a public circuit schema; until an answer allows a driver, drivers stay desiderata |
+| **D11, constraint search** | Write search by hand, use Screamer in an optional system, or leave it out | Screamer in an optional system, `cl-photonic/search`, for the hardware layer's search problems only |
 
 ## Not verified
 
@@ -316,6 +327,11 @@ Numbering continues from the build plan's D1 to D4. Colin made all six on
   0.4.0's measurements.
 - **A method below N! for partly distinguishable photons:** none confirmed;
   0.4.0 searches for one.
+- **Screamer on the seven Lisps:** the Quicklisp release of 2026-11-29
+  (Screamer 5.1.3, core 5.2.2) was read as text only; it was not loaded or
+  tested on any Lisp for this roadmap. Its code transformation has few
+  implementation-specific branches, but whether it works on ECL, ABCL,
+  Clasp, CLISP and CMUCL is unknown until 0.9.0 tests it.
 - **lparallel:** whether `preduce` combines in a fixed order wasn't checked,
   which is why cl-photonic fixes the order itself. Not confirmed on ECL,
   Clasp, CLISP or CMUCL.
@@ -342,6 +358,10 @@ table above.
 - [McCool, Reinders and Robison, Structured Parallel Programming](https://www.oreilly.com/library/view/structured-parallel-programming/9780124159938/) (Morgan Kaufmann, 2012, ISBN 978-0-12-415993-8; table of contents only)
 - [lparallel Reference Manual on Quickref](https://quickref.common-lisp.net/lparallel.html) and [lparallel on GitHub](https://github.com/sharplispers/lparallel)
 - [cl-falsify's README](https://github.com/thephoeron/cl-falsify) (at commit 760210f, 2026-12-15)
+- Screamer's Quicklisp release of 2026-11-29 (`screamer-20261129-git`): its
+  `screamer.asd`, README, CHANGELOG and LICENSE (MIT, one-clause, from Siskind
+  and McAllester; maintained by Swapneil Singh; depends on alexandria,
+  serapeum, trivia and iterate)
 - cl-photonic's own `src/` and `tests/`, and the timing tables in [docs/](docs/README.md), at version 0.1.0
 
 ## About this roadmap
