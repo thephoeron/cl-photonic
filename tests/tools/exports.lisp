@@ -25,7 +25,7 @@
 (in-package #:cl-photonic/exports)
 
 (defparameter *layers*
-  '("conditions" "matrices" "meshes" "permanents" "photons" "sampling"
+  '("conditions" "matrices" "meshes" "permanents" "hafnians" "photons" "sampling"
     "hardware" "devices" "reports"))
 
 (defun page-lines (file)

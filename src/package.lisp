@@ -127,6 +127,19 @@ permutation programming.")
 Gray-code ordering, and the photon count past which the library refuses or
 samples.")
 
+(defpackage #:cl-photonic/hafnians
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p)
+  (:export #:hafnian
+           #:loop-hafnian
+           #:hafnian-methods
+           #:*hafnian-limit*))
+(setf (documentation (find-package '#:cl-photonic/hafnians) t)
+      "Exact hafnians and loop hafnians, by a sum over sign vectors and by
+Bjorklund's removal of pairs, and the size past which the library refuses
+them.")
+
 (defpackage #:cl-photonic/photons
   (:use #:cl #:cl-photonic/conditions)
   (:import-from #:cl-photonic/matrices
@@ -375,6 +388,7 @@ fidelity reports and exported phase settings.")
         #:cl-photonic/matrices
         #:cl-photonic/meshes
         #:cl-photonic/permanents
+        #:cl-photonic/hafnians
         #:cl-photonic/photons
         #:cl-photonic/sampling
         #:cl-photonic/hardware

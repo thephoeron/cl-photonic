@@ -17,6 +17,7 @@
                   #:cl-photonic/matrices
                   #:cl-photonic/meshes
                   #:cl-photonic/permanents
+                  #:cl-photonic/hafnians
                   #:cl-photonic/photons
                   #:cl-photonic/sampling
                   #:cl-photonic/hardware
