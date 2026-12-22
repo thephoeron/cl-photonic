@@ -28,6 +28,7 @@ alone or with the layers it builds on.
 | [Hardware](hardware.md) | `cl-photonic/hardware` |
 | [Devices](devices.md) | `cl-photonic/devices` |
 | [Reports](reports.md) | `cl-photonic/reports` |
+| [Conformance suite](conformance.md) | `cl-photonic/conformance`, a separate system |
 
 How each layer was planned and built is in [notes/](../notes/).
 

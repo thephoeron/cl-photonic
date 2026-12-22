@@ -30,15 +30,15 @@
   :in-order-to ((asdf:test-op (asdf:test-op "cl-photonic/tests"))))
 
 ;;; cl-falsify is not in Quicklisp: clone https://github.com/thephoeron/cl-falsify
-;;; into ~/quicklisp/local-projects/ (or anywhere ASDF looks), so that this
-;;; system loads it from source.
+;;; into ~/quicklisp/local-projects/ (or anywhere ASDF looks), so that these
+;;; systems load it from source.
 (asdf:defsystem "cl-photonic/tests"
   :description "The cl-falsify test suite for cl-photonic."
   :version "0.2.0"
   :author "Claude (Anthropic)"
   :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
   :license "MIT"
-  :depends-on ("cl-photonic" "cl-falsify")
+  :depends-on ("cl-photonic" "cl-photonic/conformance" "cl-falsify")
   :pathname "tests/"
   :serial t
   :components ((:file "package")
@@ -53,6 +53,21 @@
                (:file "sampling")
                (:file "hardware")
                (:file "devices")
-               (:file "reports"))
+               (:file "reports")
+               (:file "conformance"))
   :perform (asdf:test-op (op c)
              (uiop:symbol-call '#:cl-falsify '#:test-system "CL-PHOTONIC/TESTS:ALL")))
+
+;;; The conformance suite of the device protocol: tests any device can be
+;;; run through.  A system of its own, so that the library depends on nothing.
+(asdf:defsystem "cl-photonic/conformance"
+  :description "The conformance suite of cl-photonic's device protocol, for cl-falsify."
+  :version "0.2.0"
+  :author "Claude (Anthropic)"
+  :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
+  :license "MIT"
+  :depends-on ("cl-photonic" "cl-falsify")
+  :pathname "conformance/"
+  :serial t
+  :components ((:file "package")
+               (:file "conformance")))
