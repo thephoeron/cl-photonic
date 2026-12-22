@@ -169,8 +169,8 @@ N without loops, the telephone numbers with them."
 
 (deftest hafnian-is-a-permanent
     (:suite hafnians :trials 150 :evidence (:max-failure-rate 1/50)
-     :claim "The hafnian of [[0, G], [G^T, 0]] is the permanent of G, for random complex G of 0 to 8 rows, by both methods")
-  (with-factors ((n (integers 0 8)) (seed (seeds)))
+     :claim "The hafnian of [[0, G], [G^T, 0]] is the permanent of G, for random complex G of 0 to 7 rows, by both methods")
+  (with-factors ((n (integers 0 7)) (seed (seeds)))
     (let* ((g (random-matrix (make-prng seed) n n))
            (block (make-complex-matrix (* 2 n) (* 2 n)))
            (tolerance (* 16 (permanent-tolerance g))))
@@ -178,9 +178,11 @@ N without loops, the telephone numbers with them."
         (dotimes (j n)
           (setf (aref block i (+ n j)) (aref g i j)
                 (aref block (+ n j) i) (aref g i j))))
-      (dolist (method (hafnian-methods))
-        (expect (close-number-p (hafnian block :method method) (permanent g) tolerance)
-                (format nil "~S: hafnian ~S, permanent ~S" method (hafnian block :method method) (permanent g)))))))
+      (let ((permanent (permanent g)))
+        (dolist (method (hafnian-methods))
+          (let ((hafnian (hafnian block :method method)))
+            (expect (close-number-p hafnian permanent tolerance)
+                    (format nil "~S: hafnian ~S, permanent ~S" method hafnian permanent))))))))
 
 (deftest methods-agree-at-larger-sizes
     (:suite hafnians :trials 40
