@@ -268,6 +268,39 @@ NIL when their patterns differ."
                     (mapcar (lambda (r) (getf r :pattern)) (getf (rest (sample-report records)) :records)))
       (expect (equal (sample-report records) (round-trip (sample-report records))) "a sample report round trip"))))
 
+(deftest reports-gaussian-states (:suite reports :trials 150 :evidence (:max-failure-rate 1/50)
+                                  :claim "EXPORT-GAUSSIAN-STATE writes a Gaussian state of 1 to 4 modes as a report of its moments, which IMPORT-GAUSSIAN-STATE reads back exactly from a written and read report; SAMPLE-REPORT writes a Gaussian input of a device's records, 2 to 4 modes, the same way, and the report reads back as written")
+  (with-factors ((modes (integers 1 4)) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (state (random-gaussian-input prng modes))
+           (report (export-gaussian-state state)))
+      (expect (report-p report) "the export is a report")
+      (expect-equal (list :gaussian-state :modes modes) (subseq report 0 3))
+      (expect (equal report (round-trip report)) "the export round trip")
+      (expect (same-state-p state (import-gaussian-state (round-trip report)) 0) "the state read back")
+      ;; A processor has at least two modes.
+      (when (> modes 1)
+        (let ((device (make-simulated-device (make-processor modes) :clock (lambda () 7))))
+          (inject device state)
+          (let* ((samples (sample-report (detect device 2 :uniform (uniform-from seed))))
+               (records (getf (rest samples) :records)))
+            (expect-equal (list report report) (mapcar (lambda (r) (getf r :input)) records))
+            (expect (equal samples (round-trip samples)) "the sample report round trip")))))))
+
+(deftest reports-gaussian-import-errors (:suite reports :claim "IMPORT-GAUSSIAN-STATE signals ARGUMENT-ERROR for anything but a Gaussian state report of matching sizes, and for moments that describe no state; EXPORT-GAUSSIAN-STATE for anything but a Gaussian state")
+  (let ((good (export-gaussian-state (squeezed-vacuum '(0.2d0)))))
+    (expect (gaussian-state-p (import-gaussian-state good)) "the report itself reads back")
+    (dolist (bad (list nil :gaussian-state '(:probability-table :modes 1) '(:gaussian-state :modes)
+                       (list* :gaussian-state :modes 2 (cdddr good))
+                       (substitute '((1 0) (0 0)) (getf (rest good) :mean) good :test #'equal)
+                       (list :gaussian-state :modes 1 :mean '((0 0)) :number-matrix '(((0 0)))
+                             :pair-matrix '((0 0)))))
+      (expect-argument-error (report import-gaussian-state) (import-gaussian-state bad)))
+    (expect-argument-error (number-matrix import-gaussian-state)
+                           (import-gaussian-state (list :gaussian-state :modes 1 :mean '((0 0))
+                                                        :number-matrix '(((0 0))) :pair-matrix '(((1 0))))))
+    (expect-argument-error (state export-gaussian-state) (export-gaussian-state '(0 1)))))
+
 (deftest reports-fidelity-and-phase-settings (:suite reports :trials 150 :evidence (:max-failure-rate 1/50)
                                                :claim "FIDELITY-REPORT gives the hardware layer's amplitude fidelity with both matrices' moduli; EXPORT-PHASE-SETTING keeps a processor's description, drives and element phases, and IMPORT-PHASE-SETTING reads the drives back for a processor of the same modes, layout and convention, from a written and read report")
   (with-factors ((seed (seeds)) (modes (integers 2 4)))
@@ -444,6 +477,10 @@ NIL when their patterns differ."
           (lambda () (export-phase-setting p x))
           (lambda () (import-phase-setting x p))
           (lambda () (import-phase-setting (export-phase-setting p '(0 0)) x))
+          (lambda () (export-gaussian-state x))
+          (lambda () (import-gaussian-state x))
+          (lambda () (import-gaussian-state (list :gaussian-state :modes 1 :mean (list x)
+                                                  :number-matrix '(((0 0))) :pair-matrix '(((0 0))))))
           (lambda () (write-report x (make-broadcast-stream)))
           (lambda () (write-report '(:report) x))
           (lambda () (read-report x)))))
@@ -477,10 +514,10 @@ NIL when their patterns differ."
     (expect (report-p (quantum-walk (line-graph 3) '(1 0 1) '(0 1d6) :gram (uniform-gram-matrix 2 1d-50)))
             "a long walk of nearly distinguishable photons")))
 
-(deftest every-reports-export-is-covered (:suite reports :claim "Every symbol the reports package exports is one this suite tests, with a docstring, and the layer imports only the matrices, photons, hardware and devices symbols it needs")
+(deftest every-reports-export-is-covered (:suite reports :claim "Every symbol the reports package exports is one this suite tests, with a docstring, and the layer imports only the matrices, photons, hardware, devices and gaussian symbols it needs")
   (let ((named '(hom-dip interference-experiment line-graph cycle-graph walk-unitary quantum-walk report-p
                  probability-report sample-report fidelity-report export-phase-setting import-phase-setting
-                 write-report read-report)))
+                 export-gaussian-state import-gaussian-state write-report read-report)))
     (expect-equal (sort (mapcar #'symbol-name (external-symbols (find-package '#:cl-photonic/reports))) #'string<)
                   (sort (mapcar #'symbol-name named) #'string<))
     (dolist (s named)
@@ -502,4 +539,7 @@ NIL when their patterns differ."
     (expect-equal (list "SAMPLE-RECORD-CALIBRATION" "SAMPLE-RECORD-DETECTION" "SAMPLE-RECORD-DEVICE"
                         "SAMPLE-RECORD-INPUT" "SAMPLE-RECORD-P" "SAMPLE-RECORD-PATTERN" "SAMPLE-RECORD-PHASES"
                         "SAMPLE-RECORD-SIMULATED-P" "SAMPLE-RECORD-TIMESTAMP")
-                  (imported-from '#:cl-photonic/devices))))
+                  (imported-from '#:cl-photonic/devices))
+    (expect-equal (list "GAUSSIAN-MEAN" "GAUSSIAN-MODES" "GAUSSIAN-NUMBER-MATRIX" "GAUSSIAN-PAIR-MATRIX"
+                        "GAUSSIAN-STATE-P" "MAKE-GAUSSIAN-STATE")
+                  (imported-from '#:cl-photonic/gaussian))))

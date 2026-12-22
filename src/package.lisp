@@ -321,6 +321,13 @@ programming under imperfections and simulated characterisation.")
   (:import-from #:cl-photonic/sampling
                 #:lossy-boson-samples
                 #:sample-distribution)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state
+                #:gaussian-state-p
+                #:gaussian-modes
+                #:apply-network
+                #:gaussian-distribution
+                #:gaussian-samples)
   (:import-from #:cl-photonic/hardware
                 #:processor-p
                 #:processor-name
@@ -349,6 +356,7 @@ programming under imperfections and simulated characterisation.")
            #:device-universal-p
            #:device-photon-limit
            #:device-time-limit
+           #:device-input-types
            #:simulated-device
            #:simulated-device-processor
            #:make-simulated-device
@@ -402,6 +410,13 @@ architecture implements, its simulated QuiX device, and raw sample records.")
                 #:sample-record-timestamp
                 #:sample-record-input
                 #:sample-record-simulated-p)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state-p
+                #:gaussian-modes
+                #:gaussian-mean
+                #:gaussian-number-matrix
+                #:gaussian-pair-matrix
+                #:make-gaussian-state)
   (:export #:hom-dip
            #:interference-experiment
            #:line-graph
@@ -414,6 +429,8 @@ architecture implements, its simulated QuiX device, and raw sample records.")
            #:fidelity-report
            #:export-phase-setting
            #:import-phase-setting
+           #:export-gaussian-state
+           #:import-gaussian-state
            #:write-report
            #:read-report))
 (setf (documentation (find-package '#:cl-photonic/reports) t)

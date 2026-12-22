@@ -9,8 +9,8 @@ result as a report: a plain s-expression of lists, reals, strings,
 keywords, `t` and `nil`, with no arrays, structures or complex numbers,
 so that it can be printed, saved, read back by any Lisp and compared with
 `equal`. It also turns probability tables, sample lists, sample records
-and fidelities into reports, and exports a processor's phase setting as
-plain data and reads it back.
+and fidelities into reports, and exports a processor's phase setting and a
+Gaussian state as plain data and reads them back.
 
 It is pure Common Lisp. It uses `common-lisp` and
 `cl-photonic/conditions`, and imports five symbols from
@@ -22,8 +22,11 @@ It is pure Common Lisp. It uses `common-lisp` and
 [`cl-photonic/hardware`](hardware.md) (`processor-p`, `processor-name`,
 `processor-modes`, `processor-layout`, `processor-convention`,
 `element-phases`, `transfer-matrix`, `program-unitary`,
-`amplitude-fidelity`) and nine from [`cl-photonic/devices`](devices.md)
-(`sample-record-p` and the eight `sample-record-` readers).
+`amplitude-fidelity`), nine from [`cl-photonic/devices`](devices.md)
+(`sample-record-p` and the eight `sample-record-` readers) and six from
+[`cl-photonic/gaussian`](gaussian.md) (`gaussian-state-p`,
+`gaussian-modes`, `gaussian-mean`, `gaussian-number-matrix`,
+`gaussian-pair-matrix`, `make-gaussian-state`).
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them. The examples use the devices page's
@@ -230,8 +233,8 @@ data: reals, strings, keywords, `t`, `nil` and proper lists of these, no
 deeper than 100 lists. Integers stay integers and every other real is a
 double-float; a complex matrix entry is the list (real imaginary). Each
 report's first element says what it is: `:hom-dip`, `:interference`,
-`:quantum-walk`, `:probability-table`, `:sample-list`, `:fidelity` or
-`:phase-setting`.
+`:quantum-walk`, `:probability-table`, `:sample-list`, `:fidelity`,
+`:phase-setting` or `:gaussian-state`.
 
 ### `report-p` *object*
 
@@ -267,7 +270,9 @@ A list of samples as a report: patterns of one length (as the
 of the [devices layer](devices.md) as `:records`, each a property list of
 its pattern, detection, device, phases, calibration, timestamp, input and
 simulated flag. Records whose calibration is not plain data are refused.
-An empty list gives `(:sample-list :count 0 :samples ())`.
+An empty list gives `(:sample-list :count 0 :samples ())`. A record's
+Gaussian input is written as `export-gaussian-state` writes it, and
+`import-gaussian-state` reads it back.
 
 ```lisp
 (sample-report '((1 1 0) (0 2 0)))
@@ -338,6 +343,35 @@ responses and crosstalk decide the phases the drives give:
 ;;      4.4505895925855405d0 1.5707963267948968d0 5.235987755982988d0)
 ```
 
+### `export-gaussian-state` *state*
+
+The Gaussian state *state* of the [gaussian layer](gaussian.md) as a
+report of the moments that layer keeps: the means ⟨*a*ᵢ⟩, *N*ᵢⱼ =
+⟨δ*a*ᵢ† δ*a*ⱼ⟩ and *K*ᵢⱼ = ⟨δ*a*ᵢ δ*a*ⱼ⟩, each complex number the list
+(real imaginary). These are normally ordered moments, with no ħ in them;
+the gaussian layer's `quadrature-means` and `quadrature-covariance` give
+the quadrature form.
+
+```lisp
+(export-gaussian-state (squeezed-vacuum '(0.5d0)))
+;; => (:GAUSSIAN-STATE :MODES 1 :MEAN ((0.0d0 0.0d0)) :NUMBER-MATRIX
+;;     (((0.2715403174076219d0 0.0d0))) :PAIR-MATRIX (((0.5876005968219007d0 0.0d0))))
+```
+
+### `import-gaussian-state` *report*
+
+The Gaussian state that *report*, as `export-gaussian-state` writes it,
+describes, made by the gaussian layer's `make-gaussian-state`, which checks
+that the moments describe a state. A report written and read back gives
+the same moments exactly. Signals `argument-error` naming *report* for
+anything else, and the gaussian layer's `argument-error`, from
+`import-gaussian-state`, for moments that describe no state.
+
+```lisp
+(mean-photon-number (import-gaussian-state (export-gaussian-state (squeezed-vacuum '(0.5d0)))))
+;; => 0.2715403174076219d0
+```
+
 ### `write-report` *report* `&optional` *stream*
 
 Writes *report* to *stream* (by default `*standard-output*`) as one
@@ -398,7 +432,7 @@ notes).
 
 ## How the layer is tested
 
-The cl-falsify suite `reports` has 17 tests: the HOM dip on balanced
+The cl-falsify suite `reports` has 19 tests: the HOM dip on balanced
 cells against (1 − s² exp(−(τ/τc)²))/2, on Haar-random and uniformly lossy
 2 x 2 matrices against the closed form and the photons layer, and its
 known reports; the interference experiment against the photons layer's
@@ -409,7 +443,9 @@ discrete Fourier modes, with eigenvalues 2 cos(2πm/n)), two coupled
 sites, weighted graphs and arrays; quantum-walk reports against the
 photons layer, with and without a processor; probability, sample,
 fidelity and phase-setting reports, and every report written and read
-back; `read-report` refusing `#.`, stray symbols, unfinished and
+back; Gaussian states and the records of a device with a Gaussian input
+written, read back and imported with the same moments, and imports that
+are refused; `read-report` refusing `#.`, stray symbols, unfinished and
 non-report text; every argument error; hostile arguments; strict float
 traps; and a check that every export is tested and every import used.
 Under sb-cover every branch of `src/reports.lisp` is taken, and each of

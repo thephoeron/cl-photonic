@@ -475,7 +475,8 @@ report (:PROBABILITY-TABLE :MODES n :TOTAL sum :ENTRIES ((pattern p)
         :phases (plain-reals (sample-record-phases record))
         :calibration (copy-tree (sample-record-calibration record))
         :timestamp (sample-record-timestamp record)
-        :input (copy-list (sample-record-input record))
+        :input (let ((input (sample-record-input record)))
+                 (if (gaussian-state-p input) (export-gaussian-state input) (copy-list input)))
         :simulated-p (and (sample-record-simulated-p record) t)))
 
 (defun sample-report (samples)
@@ -484,7 +485,8 @@ one length, as (:SAMPLE-LIST :COUNT n :SAMPLES (pattern ...)); sample
 records of the devices layer as (:SAMPLE-LIST :COUNT n :RECORDS (record
 ...)), each record a property list of its :PATTERN, :DETECTION, :DEVICE,
 :PHASES, :CALIBRATION, :TIMESTAMP, :INPUT and :SIMULATED-P.  An empty list
-gives (:SAMPLE-LIST :COUNT 0 :SAMPLES ())."
+gives (:SAMPLE-LIST :COUNT 0 :SAMPLES ()).  A Gaussian input is written as
+EXPORT-GAUSSIAN-STATE writes it, and IMPORT-GAUSSIAN-STATE reads it back."
   (cond ((and (proper-list-p samples) (every #'sample-record-p samples) samples
               (plain-data-p (mapcar #'sample-record-calibration samples) 100))
          (list :sample-list :count (length samples) :records (mapcar #'record-plist samples)))
@@ -550,6 +552,58 @@ drives give."
   (let ((drives (getf (rest setting) :drives)))
     (as-operator ('import-phase-setting) (element-phases processor drives))
     (map 'vector (lambda (d) (coerce d 'double-float)) drives)))
+
+(defun export-gaussian-state (state)
+  "The Gaussian state STATE as the report (:GAUSSIAN-STATE :MODES n :MEAN
+means :NUMBER-MATRIX rows :PAIR-MATRIX rows), each complex number a list
+(real imaginary): the means <a_i>, N[i,j] = <da_i+ da_j> and K[i,j] =
+<da_i da_j> as the gaussian layer keeps them.  IMPORT-GAUSSIAN-STATE reads
+the state back."
+  (unless (gaussian-state-p state)
+    (argument-fail 'export-gaussian-state 'state state "a Gaussian state"))
+  (list :gaussian-state
+        :modes (gaussian-modes state)
+        :mean (map 'list (lambda (z) (list (plain-real (realpart z)) (plain-real (imagpart z))))
+                   (gaussian-mean state))
+        :number-matrix (plain-matrix (gaussian-number-matrix state))
+        :pair-matrix (plain-matrix (gaussian-pair-matrix state))))
+
+(defun plain-complex-p (object)
+  "True when OBJECT is a complex number as plain data: a list of two reals."
+  (and (consp object) (proper-list-p object) (= (length object) 2) (every #'realp object)))
+
+(defun plain-rows-p (object modes)
+  "True when OBJECT is a MODES x MODES complex matrix as plain data."
+  (and (proper-list-p object) (= (length object) modes)
+       (every (lambda (row) (and (proper-list-p row) (= (length row) modes)
+                                 (every #'plain-complex-p row)))
+              object)))
+
+(defun import-gaussian-state (report)
+  "The Gaussian state that REPORT, as EXPORT-GAUSSIAN-STATE writes it,
+describes, made by the gaussian layer's MAKE-GAUSSIAN-STATE, which checks
+that the moments describe a state."
+  (let* ((plist (and (report-p report) (eq (first report) :gaussian-state)
+                     (evenp (length (rest report))) (rest report)))
+         (modes (getf plist :modes)))
+    (unless (and plist (typep modes '(integer 1))
+                 (proper-list-p (getf plist :mean)) (= (length (getf plist :mean)) modes)
+                 (every #'plain-complex-p (getf plist :mean))
+                 (plain-rows-p (getf plist :number-matrix) modes)
+                 (plain-rows-p (getf plist :pair-matrix) modes))
+      (argument-fail 'import-gaussian-state 'report report
+                     "a Gaussian state report, as EXPORT-GAUSSIAN-STATE writes it"))
+    (labels ((z (pair) (complex (coerce (first pair) 'double-float) (coerce (second pair) 'double-float)))
+             (matrix (rows)
+               (let ((m (make-array (list modes modes) :element-type '(complex double-float))))
+                 (loop for row in rows for i from 0
+                       do (loop for pair in row for j from 0
+                                do (setf (aref m i j) (z pair))))
+                 m)))
+      (as-operator ('import-gaussian-state)
+        (make-gaussian-state modes :mean (mapcar #'z (getf plist :mean))
+                                   :number-matrix (matrix (getf plist :number-matrix))
+                                   :pair-matrix (matrix (getf plist :pair-matrix)))))))
 
 (defun plain-data-p (object depth)
   "True when OBJECT is plain data no deeper than DEPTH: a real, a string, a

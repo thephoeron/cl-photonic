@@ -9,7 +9,8 @@
 ;;;; own, uses only the protocol's exported operations, and is skipped, with
 ;;;; the reason, when the device doesn't support an operation it needs.
 ;;;; What a device declares through DEVICE-OPERATIONS, DEVICE-UNIVERSAL-P,
-;;;; DEVICE-PHOTON-LIMIT and DEVICE-TIME-LIMIT decides what it is held to.
+;;;; DEVICE-PHOTON-LIMIT, DEVICE-TIME-LIMIT and DEVICE-INPUT-TYPES decides
+;;;; what it is held to.
 
 (in-package #:cl-photonic/conformance)
 
@@ -410,6 +411,122 @@ nor COUNT or more occurrences.  PROBABILITY may be off by 1e-9 either way."
         (let ((seconds (/ (- (get-internal-real-time) start) internal-time-units-per-second)))
           (observe :seconds (float seconds 1d0))
           (expect (<= seconds limit) (format nil "~,3F seconds" seconds)))))))
+
+;;; ------------------------------------------------------------------
+;;; Gaussian input (ROADMAP.md, 0.3.0)
+
+(defparameter *input-types* '(:fock :gaussian)
+  "Every kind of input a device may declare in DEVICE-INPUT-TYPES.")
+
+(defparameter *click-table-modes* 10
+  "The most modes for which the suite checks a table of every click pattern.")
+
+(defun %gaussian-device (&rest operations)
+  "A new device under test that takes Gaussian states.  Skips the current
+test unless it declares them and supports every one of OPERATIONS."
+  (let ((device (apply #'%fresh-device operations)))
+    (unless (member :gaussian (device-input-types device))
+      (%skip "the device doesn't take Gaussian states"))
+    device))
+
+(defun %random-gaussian (prng modes)
+  "A Gaussian state of MODES modes: up to three modes squeezed by 0.1 to
+0.5 and displaced by at most 0.5, at phases drawn from PRNG, then sent
+through a Haar-random unitary."
+  (let ((state (vacuum-state modes)))
+    (dotimes (mode (min modes 3))
+      (setf state (displace (squeeze state mode (+ 0.1d0 (* 0.4d0 (prng-float prng)))
+                                     :phase (* 2 pi (prng-float prng)))
+                            mode (* 0.5d0 (prng-float prng) (cis (* 2 pi (prng-float prng)))))))
+    (apply-network state (random-unitary modes :uniform (%uniform prng)))))
+
+(defun %prepare-gaussian (device prng)
+  "Program DEVICE to a random unitary, when it can realise any, and inject
+a random Gaussian state.  Returns the state."
+  (let ((modes (device-modes device)))
+    (when (and (device-universal-p device) (%supports-p device 'program-device))
+      (program-device device (random-unitary modes :uniform (%uniform prng))))
+    (inject device (%random-gaussian prng modes))))
+
+(defun %same-gaussian-p (a b)
+  "True when A and B are Gaussian states with the same moments."
+  (and (gaussian-state-p a) (gaussian-state-p b)
+       (= (gaussian-modes a) (gaussian-modes b))
+       (equalp (gaussian-mean a) (gaussian-mean b))
+       (equalp (gaussian-number-matrix a) (gaussian-number-matrix b))
+       (equalp (gaussian-pair-matrix a) (gaussian-pair-matrix b))))
+
+(deftest input-types-answer
+    (:suite device-conformance
+     :claim "DEVICE-INPUT-TYPES lists kinds of input the protocol knows, :FOCK and :GAUSSIAN, each once and at least one")
+  (let ((types (device-input-types (%fresh-device))))
+    (expect (and (consp types) (subsetp types *input-types*)) "kinds the protocol knows")
+    (expect-equal (length types) (length (remove-duplicates types)) :description "each once")))
+
+(deftest gaussian-records-are-complete
+    (:suite device-conformance
+     :claim "For a Gaussian input, DETECT returns as many sample records as asked, each a pattern of the device's modes with the device's name and detector model and the injected state")
+  (with-factors ((seed (%seeds)) (count (integers 0 5)))
+    (let* ((device (%gaussian-device 'device-modes 'inject 'detect))
+           (prng (make-prng seed))
+           (state (%prepare-gaussian device prng))
+           (records (%detect device count prng)))
+      (expect-equal count (length records))
+      (expect (every #'sample-record-p records) "all sample records")
+      (dolist (record records)
+        (let ((pattern (sample-record-pattern record)))
+          (expect-equal (device-modes device) (length pattern) :description "a count for each mode")
+          (expect (%same-gaussian-p state (sample-record-input record)) "the injected state")
+          (expect-equal (device-name device) (sample-record-device record))
+          (when (%supports-p device 'device-detection)
+            (expect-equal (device-detection device) (sample-record-detection record)))
+          (when (eq (sample-record-detection record) :threshold)
+            (expect (every (lambda (n) (<= n 1)) pattern) "clicks are 0 or 1")))))))
+
+(deftest gaussian-distribution-is-one
+    (:suite device-conformance
+     :claim "For a Gaussian input on threshold detectors, EXACT-DISTRIBUTION gives each click pattern of the device's modes once, with probabilities of at least 0 that sum to 1 within 1e-9; on number-resolving detectors, whose patterns never end, it signals UNSUPPORTED-OPERATION")
+  (with-factors ((seed (%seeds)))
+    (let* ((device (%gaussian-device 'device-modes 'device-detection 'inject 'exact-distribution))
+           (modes (device-modes device)))
+      (%prepare-gaussian device (make-prng seed))
+      (if (eq (device-detection device) :number-resolving)
+          (expect-signals unsupported-operation (exact-distribution device)
+                          :description "no table of number-resolving patterns")
+          (let* ((distribution (if (> modes *click-table-modes*)
+                                   (%skip "~D modes have too many click patterns to check" modes)
+                                   (exact-distribution device)))
+                 (patterns (mapcar #'car distribution)))
+            (expect-equal (expt 2 modes) (length patterns) :description "every click pattern")
+            (expect (every (lambda (p) (and (fock-state-p p) (= (length p) modes) (every (lambda (n) (<= n 1)) p)))
+                           patterns)
+                    "click patterns of the device's modes")
+            (expect-equal (length patterns) (length (remove-duplicates patterns :test #'equal))
+                          :description "each once")
+            (expect (every (lambda (entry) (typep (cdr entry) '(real 0))) distribution) "no negative probability")
+            (expect (< (abs (- 1 (reduce #'+ distribution :key #'cdr))) 1d-9) "they sum to 1"))))))
+
+(deftest gaussian-samples-fit-the-distribution
+    (:suite device-conformance
+     :claim "For a Gaussian input on threshold detectors, how often each click pattern occurs among the device's samples is consistent with its exact probability, by the exact binomial test with a chance of a false alarm of at most 1e-6 a trial")
+  (with-factors ((seed (%seeds)))
+    (let* ((device (%gaussian-device 'device-modes 'device-detection 'inject 'detect 'exact-distribution))
+           (prng (make-prng seed)))
+      (unless (eq (device-detection device) :threshold)
+        (%skip "number-resolving detectors give no table of a Gaussian input to compare with"))
+      (when (> (device-modes device) *click-table-modes*)
+        (%skip "~D modes have too many click patterns to check" (device-modes device)))
+      (%prepare-gaussian device prng)
+      (let* ((distribution (exact-distribution device))
+             (alpha (/ *false-alarm-rate* (* 2 (length distribution))))
+             (logs (%log-factorials *runs*))
+             (counts (%tally (mapcar #'sample-record-pattern (%detect device *runs* prng)))))
+        (loop for (pattern . probability) in distribution
+              do (let ((count (gethash pattern counts 0)))
+                   (expect (%consistent-p count probability alpha logs)
+                           (format nil "~S: ~D of ~D runs, probability ~A" pattern count *runs* probability))
+                   (remhash pattern counts)))
+        (expect-equal 0 (hash-table-count counts) :description "no pattern outside the distribution")))))
 
 ;;; ------------------------------------------------------------------
 ;;; Characterisation and bad arguments
