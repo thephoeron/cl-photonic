@@ -445,8 +445,8 @@ sites, weighted graphs and arrays; quantum-walk reports against the
 photons layer, with and without a processor; probability, sample,
 fidelity and phase-setting reports, and every report written and read
 back; Gaussian states and the records of a device with a Gaussian input
-written, read back and imported with the same moments, and imports that
-are refused; `read-report` refusing `#.`, stray symbols, unfinished and
+written, read back and imported with the same moments within 1e-15, and
+imports that are refused; `read-report` refusing `#.`, stray symbols, unfinished and
 non-report text; every argument error; hostile arguments; strict float
 traps; and a check that every export is tested and every import used.
 Under sb-cover every branch of `src/reports.lisp` is taken, and each of
