@@ -13,7 +13,7 @@
 
 (defsuite stable :parent all :documentation "The stable surface named in README.md: the calls open-blackfire's photonic back end makes, and what a device's author needs.")
 
-(defparameter +stable-symbols+
+(defparameter *stable-symbols*
   '((#:cl-photonic/conditions unsupported-operation)
     (#:cl-photonic/matrices make-complex-matrix identity-matrix matrix*)
     (#:cl-photonic/photons make-fock-state)
@@ -23,8 +23,8 @@
   "The stable symbols, after the name of the layer package that exports them.")
 
 (deftest stable-symbols-are-exported (:suite stable :claim "There are 17 stable symbols, each external in its layer's package and, as the same symbol, in CL-PHOTONIC")
-  (expect-equal 17 (reduce #'+ +stable-symbols+ :key (lambda (entry) (length (rest entry)))))
-  (loop for (package . symbols) in +stable-symbols+
+  (expect-equal 17 (reduce #'+ *stable-symbols* :key (lambda (entry) (length (rest entry)))))
+  (loop for (package . symbols) in *stable-symbols*
         do (dolist (symbol symbols)
              (dolist (home (list package '#:cl-photonic))
                (expect-equal (list symbol :external)

@@ -12,7 +12,7 @@
 
 (defsuite conformance :parent all :documentation "The conformance suite of the device protocol: simulated devices and a device written outside the library pass it, and devices broken in one way each fail the test aimed at that way.")
 
-(defparameter +conformance-tests+
+(defparameter *conformance-tests*
   (mapcar #'test-name (list-tests 'cl-photonic/conformance:device-conformance))
   "The names of the conformance suite's tests.")
 
@@ -106,7 +106,7 @@ phases to set, two photons at most and a time limit."))
                         "CHARACTERISATION-IS-RECORDED")
                       :trials 5 :runs 10 :seed 1)
   (expect-conformance "a bare device" (lambda () (make-instance 'stub-device :name "Stub"))
-                      (set-difference (mapcar #'symbol-name +conformance-tests+)
+                      (set-difference (mapcar #'symbol-name *conformance-tests*)
                                       '("QUERIES-ANSWER" "OPERATIONS-ARE-AS-DECLARED" "DESCRIPTION-IS-STEADY")
                                       :test #'string=)
                       :trials 1 :seed 1))
@@ -116,7 +116,7 @@ phases to set, two photons at most and a time limit."))
 
 (defclass broken-device (simulated-device)
   ((fault :initarg :fault :reader broken-device-fault
-          :documentation "Which promise the device breaks, a keyword of +FAULTS+.")
+          :documentation "Which promise the device breaks, a keyword of *FAULTS*.")
    (asked :initform 0 :accessor broken-device-asked
           :documentation "How often its number of modes was asked for.")
    (records :initform '() :accessor broken-device-records
@@ -226,7 +226,7 @@ each time, late or refused, with eight faults."
       (mapcar (lambda (entry) (cons (car entry) (/ (cdr entry) 2))) (call-next-method))
       (call-next-method)))
 
-(defparameter +faults+
+(defparameter *faults*
   '((:name "QUERIES-ANSWER")
     (:unknown-operation "QUERIES-ANSWER")
     (:repeated-operation "QUERIES-ANSWER")
@@ -255,15 +255,15 @@ each time, late or refused, with eight faults."
   "Each fault of a BROKEN-DEVICE, with the name of the conformance test that
 must catch it.")
 
-(deftest broken-devices-are-caught (:suite conformance :claim "A device with any one of the faults in +FAULTS+ fails the conformance test aimed at it; the same device without a fault passes; and every test of the suite is shown able to fail")
+(deftest broken-devices-are-caught (:suite conformance :claim "A device with any one of the faults in *FAULTS* fails the conformance test aimed at it; the same device without a fault passes; and every test of the suite is shown able to fail")
   (expect-conformance "without a fault" (lambda () (make-broken-device nil)) '("DETECTION-KEEPS-TO-THE-TIME-LIMIT")
                       :trials 4 :runs 100 :seed 1)
-  (loop for (fault name) in +faults+
+  (loop for (fault name) in *faults*
         do (let ((report (cl-photonic/conformance:check-device (let ((fault fault)) (lambda () (make-broken-device fault)))
                                                                :stream nil :trials 4 :runs 100 :seed 1)))
              (expect (member name (mapcar #'symbol-name (outcomes report '(:failed :errored :exited))) :test #'string=)
                      (format nil "~S is caught by ~A" fault name))))
-  (expect-equal '() (set-difference (mapcar #'symbol-name +conformance-tests+) (mapcar #'second +faults+)
+  (expect-equal '() (set-difference (mapcar #'symbol-name *conformance-tests*) (mapcar #'second *faults*)
                                     :test #'string=)
                 :description "every test catches some fault"))
 
@@ -283,12 +283,12 @@ must catch it.")
                         (argument-error (c) (list (symbol-name (argument-error-name c))
                                                   (symbol-name (photonic-condition-operator c)))))
                       :description (format nil "~S ~S" name value))))
-    (expect-equal +conformance-tests+ (outcomes (check (constantly :chip) :stream nil :trials 1) '(:errored)))
+    (expect-equal *conformance-tests* (outcomes (check (constantly :chip) :stream nil :trials 1) '(:errored)))
     (let* ((output (make-string-output-stream))
            (report (check #'maker :stream output :trials 1 :runs 10 :seed 5)))
       (expect-equal 5 (report-seed report))
       (expect (contains (get-output-stream-string output) "cl-falsify") "the report is printed")))
-  (expect-equal +conformance-tests+
+  (expect-equal *conformance-tests*
                 (outcomes (run 'cl-photonic/conformance:device-conformance :print nil) '(:skipped))))
 
 (deftest every-conformance-export-is-covered (:suite conformance :claim "The conformance package exports CHECK-DEVICE and DEVICE-CONFORMANCE, both documented, and CL-PHOTONIC exports neither")

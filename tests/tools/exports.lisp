@@ -61,7 +61,7 @@ backquotes."
 
 (defun tested-stable-names ()
   "The names of the symbols that tests/stable.lisp pins."
-  (loop for (nil . symbols) in cl-photonic/tests::+stable-symbols+
+  (loop for (nil . symbols) in cl-photonic/tests::*stable-symbols*
         append (mapcar (lambda (s) (string-downcase (symbol-name s))) symbols)))
 
 (let ((missing 0) (all '()))
