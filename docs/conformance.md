@@ -80,8 +80,10 @@ as well as what passed.
 
 The last three run only on a device whose `device-input-types` include
 `:gaussian`, and are skipped otherwise. They inject up to three squeezed
-and displaced modes, sent through a Haar-random unitary, and, on a
-universal device, program another. A device of more than 10 modes skips
+and displaced modes (squeezing at most 0.5 and displacement at most 0.5,
+or 0.3 for number-resolving detectors, so that samples almost never need
+more photons than a mixed state's limit allows), sent through a
+Haar-random unitary, and, on a universal device, program another. A device of more than 10 modes skips
 the click-table tests, whose tables have 2^*M* patterns.
 
 `samples-fit-the-distribution` and `gaussian-samples-fit-the-distribution`

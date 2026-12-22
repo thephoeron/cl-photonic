@@ -5,9 +5,12 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: version 0.2.0: a [stable surface](#stable-surface) for
-open-blackfire, devices that say what they support, and a
-[conformance suite](docs/conformance.md) for them.** Every layer below is
+**Status: version 0.3.0: squeezed, displaced and thermal light
+([Gaussian states](docs/gaussian.md)) through the same networks and devices,
+counted by number-resolving or threshold detectors, with
+[hafnians](docs/hafnians.md) to compute it; built on 0.2.0's
+[stable surface](#stable-surface) for open-blackfire and
+[conformance suite](docs/conformance.md).** Every layer below is
 documented page by page in [docs/](docs/README.md), tested with
 cl-falsify, and covered branch by branch on SBCL. What it does, layer by
 layer:
@@ -20,6 +23,9 @@ layer:
 - **Permanents**: exact permanents by Ryser's and Glynn's formulas in
   Gray-code order, with a photon limit past which the library refuses an
   exact permanent.
+- **Hafnians**: exact hafnians and loop hafnians, by Björklund's removal
+  of pairs, extended here to loops, and by a sum over sign vectors in
+  Gray-code order, each checked against exact enumeration of matchings.
 - **Photons**: Fock states, output probabilities by permanents,
   number-resolving and threshold detection, exact loss by unitary
   dilation and a uniform-loss shortcut, partial distinguishability
@@ -28,6 +34,10 @@ layer:
 - **Sampling**: exact boson sampling by Clifford and Clifford's
   algorithm for indistinguishable, partially distinguishable and lossy
   photons, with χ² tests of the samples against the exact distributions.
+- **Gaussian states**: squeezed, displaced and thermal light through
+  lossless and lossy networks; exact photon-count and click probabilities,
+  distributions and samples, each probability checked against a sum in the
+  Fock basis; quadrature moments for import and export only.
 - **Hardware**: processor models with phase responses, thermal
   crosstalk, coupler errors and loss; programming a processor to a
   unitary by its mesh and by Levenberg-Marquardt refinement;
@@ -38,11 +48,12 @@ layer:
   of the hardware layer, and sample records that keep each run's pattern,
   detector model, phases, calibration, timestamp and input. A device says
   which operations it supports, whether it can be programmed to any
-  unitary, and its photon and time limits.
+  unitary, its photon and time limits, and whether it takes Gaussian
+  states as well as Fock states.
 - **Reports**: the Hong-Ou-Mandel dip on any cell, multi-photon
   interference across a unitary programmed on a processor,
-  continuous-time quantum walks, and every result, sample list and phase
-  setting as a plain s-expression that can be written, read back without
+  continuous-time quantum walks, and every result, sample list, phase
+  setting and Gaussian state as a plain s-expression that can be written, read back without
   evaluation and compared.
 - **Conformance**: a separate system, `cl-photonic/conformance`, that runs
   any device through cl-falsify tests of what the protocol promises.
@@ -92,8 +103,11 @@ Every other export is **provisional**: it is documented and tested, but a
 minor version may change it. The same goes for the arguments and return
 values that the table leaves out. Provisional exports include `device-operations`,
 `device-universal-p`, `device-photon-limit` and `device-time-limit`, new in
-0.2.0, and the conformance suite, until open-blackfire's back end calls
-them. The `stable` suite in `tests/stable.lisp` makes each call in the
+0.2.0, `device-input-types` and the hafnians and Gaussian layers, new in
+0.3.0, and the conformance suite, until open-blackfire's back end calls
+them. 0.3.0 widened two stable calls without breaking them: `inject` and
+`make-sample-record` also take a Gaussian state as the input, and
+`exact-distribution` may return a rounding bound as a second value for one. The `stable` suite in `tests/stable.lisp` makes each call in the
 table and checks what it promises.
 
 ## Packages
@@ -105,26 +119,31 @@ table and checks what it promises.
 | `cl-photonic/matrices` | complex matrices, QR, Haar-random unitaries |
 | `cl-photonic/meshes` | Clements and Reck meshes |
 | `cl-photonic/permanents` | exact permanents |
+| `cl-photonic/hafnians` | exact hafnians and loop hafnians |
 | `cl-photonic/photons` | Fock states, detection, loss, distinguishability |
+| `cl-photonic/gaussian` | squeezed, displaced and thermal light |
 | `cl-photonic/sampling` | boson sampling |
 | `cl-photonic/hardware` | processor models and QuiX presets |
 | `cl-photonic/devices` | the device protocol and sample records |
 | `cl-photonic/reports` | experiments and plain-data reports |
 | `cl-photonic/conformance` | the conformance suite, in its own system and not re-exported |
 
-Each of the eight layers uses only `common-lisp` and
+Each of the ten layers uses only `common-lisp` and
 `cl-photonic/conditions`. A layer that builds on another imports just the
 symbols it needs from it (the meshes layer imports seven from the matrices layer, the permanents layer
-imports one, the photons layer imports seven from the matrices layer
-and two from the permanents layer, the sampling layer imports three
+imports one, the hafnians layer imports one from the matrices layer, the
+photons layer imports seven from the matrices layer
+and two from the permanents layer, the Gaussian layer imports two from
+the matrices layer, two from the hafnians layer and three from the photons
+layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
 photons layer, and the hardware layer imports three from the matrices
 layer and eleven from the meshes layer, and the devices layer imports two
 from the meshes layer, one from the permanents layer, six from the photons
 layer, two from the sampling
-layer and ten from the hardware layer, and the reports layer imports
+layer, six from the Gaussian layer and ten from the hardware layer, and the reports layer imports
 five from the matrices layer, four from the photons layer, nine from the
-hardware layer and nine from the devices layer), so each layer is usable
+hardware layer, nine from the devices layer and six from the Gaussian layer), so each layer is usable
 alone or with the layers it builds on. cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 
@@ -135,9 +154,20 @@ does not depend on open-blackfire or protocol-phi.
   `*photon-limit*` photons (25 by default) the library signals
   `photon-limit-exceeded` instead of starting; with partially
   distinguishable photons the limit is `*distinguishability-limit*` (8
-  by default). The timing tables in [permanents](docs/permanents.md),
+  by default). Gaussian light needs loop hafnians, which take about
+  *n*⁵·2^(*n*/2) steps for *n* indices by the default method: past `*hafnian-limit*` (26 by
+  default) indices the library refuses, which is 26 photons from a pure
+  state and 13 from a mixed one, such as any state after loss. The timing
+  tables in [permanents](docs/permanents.md), [hafnians](docs/hafnians.md),
   [photons](docs/photons.md) and [sampling](docs/sampling.md) show the
   cost.
+- **No quadrature measurement.** Gaussian light is only counted, by
+  number-resolving or threshold detectors. Homodyne detection, squeezing
+  inside a device and feed-forward belong to other libraries or later
+  milestones ([ROADMAP.md](ROADMAP.md)). A device with number-resolving
+  detectors gives no exact table for Gaussian light, whose patterns never
+  end: `gaussian-distribution` gives one up to a photon cap, with the
+  probability left out.
 - **Clifford and Clifford's sampler** needs at most one photon in each
   input mode; other inputs are drawn from the exact distribution, with a
   `method-substituted` warning.
@@ -150,7 +180,8 @@ does not depend on open-blackfire or protocol-phi.
   interface, which is not public.
 - **Underflow.** CLISP and ABCL trap floating-point underflow where SBCL
   flushes to zero, so the library sets negligible parts of numbers to
-  zero before multiplying them. Partly distinguishable photons through
+  zero before multiplying them; in the Gaussian layer, probabilities below
+  about 10⁻²¹⁷ come out as 0 ([Gaussian states](docs/gaussian.md#limits-and-underflow)). Partly distinguishable photons through
   the darkest processors the hardware layer allows can still underflow on
   those two Lisps, inside a Gram-weighted permanent
   ([devices](docs/devices.md#limits-and-underflow)).
@@ -173,6 +204,13 @@ what was read and what was not.
   processor), QuiX's Alquor 2.0 product page, Hörmann (the Poisson
   sampler; its text was not read), Rahimi-Keshari et al. (characterising
   a network with coherent light).
+- [Hafnians](docs/hafnians.md#sources): Björklund (counting perfect
+  matchings; extended here to loops), read on 2026-12-22.
+- [Gaussian states](docs/gaussian.md#sources): Hamilton et al. and Kruse et
+  al. (photon-counting probabilities), Ferraro, Olivares and Paris (the
+  squeeze and the threshold detector), Adesso, Ragy and Lee (the quadrature
+  convention), read on 2026-12-22 in their arXiv versions; the published
+  texts were not compared.
 - [Reports](docs/reports.md#sources): Hong, Ou and Mandel (the effect).
 - The standard methods of the matrices, meshes and permanents layers
   (Householder QR, Mezzadri's Haar sampling, the Clements and Reck
@@ -215,10 +253,11 @@ Five tools in `tests/tools/` run on SBCL from the repository root:
   tests aimed at each break catch it.
 - `sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp`
   times one permanent by each formula for 10 to 28 photons, one
-  probability of partially distinguishable photons for 2 to 9 photons, and
-  one boson sample for 4 to 20 photons, and prints Markdown tables (see
-  [docs/permanents.md](docs/permanents.md), [docs/photons.md](docs/photons.md)
-  and [docs/sampling.md](docs/sampling.md)).
+  probability of partially distinguishable photons for 2 to 9 photons, one
+  boson sample for 4 to 20 photons, and one hafnian by each method for 8 to
+  28 indices, and prints Markdown tables (see
+  [docs/permanents.md](docs/permanents.md), [docs/photons.md](docs/photons.md),
+  [docs/sampling.md](docs/sampling.md) and [docs/hafnians.md](docs/hafnians.md)).
 - `sbcl --non-interactive --no-userinit --load tests/tools/examples.lisp`
   runs every example in `docs/`, each page in a fresh SBCL, and prints
   each one whose result differs from what the page shows.

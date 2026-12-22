@@ -1,7 +1,7 @@
 # cl-photonic roadmap
 
-This page plans cl-photonic from version 0.3 onward, and records what 0.2
-settled. It covers what the library will compute next, how each new result
+This page plans cl-photonic from version 0.4 onward, and records what 0.2
+and 0.3 settled. It covers what the library will compute next, how each new result
 will be checked, and which vendors' processors it can model. The decisions
 it records are Colin's, made on 2026-12-19 and 2026-12-22. Everything here
 that depends on a vendor publishing something, or on a vendor's
@@ -10,7 +10,8 @@ commitment.
 
 ## Where cl-photonic stands
 
-Version 0.2.0 simulates linear optics exactly, models QuiX Quantum's
+Version 0.3.0 simulates linear optics exactly, with single photons or
+Gaussian light (squeezed, displaced and thermal), models QuiX Quantum's
 published processors, and has a stable device protocol with a conformance
 suite. It drives no real hardware.
 
@@ -34,8 +35,11 @@ a naive permanent that sums over every permutation, on random complex
 matrices of up to 8 rows. From 0.3.0 on, the brute-force checks are:
 
 - **Photon-counting probabilities** of Gaussian states, against direct
-  computation in a truncated Fock basis;
-- **threshold-detector (click) probabilities**, against sums of the
+  computation in the Fock basis, which for a lossless network is a finite
+  sum with no truncation error, and for a lossy one is cut with a bound on
+  what is left out;
+- **threshold-detector (click) probabilities**, computed from vacuum
+  probabilities by a finite formula and checked against sums of the
   number-resolving probabilities they stand for, since a click means one
   photon or more;
 - **samples**, against the exact distribution by Pearson's χ² test, as the
@@ -100,21 +104,31 @@ merges and tags.
    its photon and time limits, instead of only signalling
    `unsupported-operation` after the fact. Gate, met: open-blackfire
    0.1.3's photonic back end passes its own tests against it.
-2. **0.3.0, squeezed and Gaussian states (D9).** A new layer of Gaussian
-   states: covariance matrices and means, squeezing, displacement, and
-   thermal noise and loss as Gaussian channels, through the existing
-   interferometers. Photon-counting probabilities by hafnians and loop
-   hafnians, written in fixed chunks from the start; probabilities for
-   threshold detectors; and exact sampling. The device
-   protocol gains a Gaussian input without changing the 0.2.0 surface.
-   Threshold-detector probabilities, displaced-state probabilities and the
-   exact sampler are derived from the independent sources below, and each
-   gets the brute-force checks above. Serafini's book is the reference for
-   Gaussian states.
+2. **0.3.0, squeezed and Gaussian states (D9) (built).** Two new layers.
+   [Hafnians](docs/hafnians.md): hafnians and loop hafnians by Björklund's
+   removal of pairs, extended to loops for this library, and by a sum over
+   sign vectors. [Gaussian states](docs/gaussian.md): means and normally
+   ordered moments, squeezing, displacement, thermal light and loss through
+   the existing networks; photon-counting probabilities by loop hafnians;
+   threshold-detector probabilities by a finite formula over vacuum
+   probabilities; and exact sampling, mode by mode. Quadrature moments
+   import and export a state, in the convention (q1, p1, q2, p2, ...),
+   ħ = 1, with the vacuum's covariance the identity. A simulated device
+   takes a Gaussian input, a new query `device-input-types` says which
+   inputs a device takes, and the conformance suite checks devices that
+   declare Gaussian input. The 0.2.0 surface is unchanged: `inject` and
+   `make-sample-record` accept a Gaussian state as well, and
+   `exact-distribution` signals `unsupported-operation` for Gaussian light
+   on number-resolving detectors, whose patterns never end, pointing to
+   `gaussian-distribution` with a photon cap. The kernels were not split
+   into fixed chunks; that moves to 0.4.0 with the rest of the serial
+   work. Serafini's book, the planned reference, was not available, so the
+   conventions come from the papers in the table below.
 3. **0.4.0, serial speed and determinism.** The serial half of the
    optimization path below: measure first, remove allocation and generic
    arithmetic from the hot loops, look for a faster method for partly
-   distinguishable photons, split each kernel into fixed chunks, add
+   distinguishable photons, split each kernel into fixed chunks (the
+   hafnians included, which 0.3.0 left unsplit), add
    counter-based random streams, and fix the CLISP and ABCL underflow.
    Results stay reproducible bit for bit, and every faster kernel is checked
    against the one it replaces.
@@ -199,30 +213,41 @@ Startups with nothing on sale were not surveyed.
 
 ## Sources for squeezed and Gaussian states (D9)
 
-0.3.0 is built from these sources only. Threshold-detector probabilities,
-displaced-state probabilities and the exact sampler are derived from them
-and checked by brute force, as above. Affiliations are as printed on each
-work.
+0.3.0 was built from these sources only. Threshold-detector probabilities,
+displaced-state probabilities, the loop extension of Björklund's algorithm
+and the exact sampler are derived from them and checked by brute force, as
+above. Affiliations are as printed on each work.
 
 | Work | Authors and affiliations | Published | arXiv against published | Used for |
 | --- | --- | --- | --- | --- |
 | [On quantum field theory I](https://link.springer.com/doi/10.1007/BF02781659) | E. R. Caianiello | Nuovo Cimento 10, 1634–1652 (1953), DOI 10.1007/BF02781659 | No arXiv | Credited with introducing the hafnian (not confirmed from the paper itself) |
-| [Counting perfect matchings as fast as Ryser](https://arxiv.org/abs/1107.4466) | Andreas Björklund, Lund University | SODA 2012, pages 914–921, DOI 10.1137/1.9781611973099.73 | v2 of 2011-10-14; not compared with the proceedings | The hafnian in O\*(2^(n/2)) time, by inclusion–exclusion like Ryser's permanent |
+| [Counting perfect matchings as fast as Ryser](https://arxiv.org/abs/1107.4466) | Andreas Björklund, Lund University | SODA 2012, pages 914–921, DOI 10.1137/1.9781611973099.73 | v2 of 2011-10-14; not compared with the proceedings | The hafnian in O\*(2^(n/2)) time, by inclusion–exclusion like Ryser's permanent; extended to loop hafnians for this library and checked against exact enumeration |
 | [Gaussian boson sampling](https://arxiv.org/abs/1612.01199) | Hamilton and Jex, Czech Technical University in Prague; Kruse, Sansoni, Barkhofen and Silberhorn, Paderborn University | Phys. Rev. Lett. 119, 170501 (2017), DOI 10.1103/PhysRevLett.119.170501 | v2 of 2017-04-20; not compared | Photon-number probabilities of zero-mean Gaussian states as hafnians; the starting point for click probabilities as sums of them |
-| [A detailed study of Gaussian boson sampling](https://arxiv.org/abs/1801.07488) | Kruse, Hamilton, Sansoni, Barkhofen, Silberhorn and Jex, as above | Phys. Rev. A 100, 032326 (2019), DOI 10.1103/PhysRevA.100.032326 | Only v1, of 2018-01-23, over a year before publication; differences not checked | The full derivation |
-| [The boundary for quantum advantage in Gaussian boson sampling](https://arxiv.org/abs/2108.01622) | Bulmer, Chadwick, Jones and Laing, Bristol; Bell, Patel and Walmsley, Imperial College; Moise, Rigazzi, Thorbecke, Haus and Van Vaerenbergh, Hewlett Packard Enterprise | Science Advances (2022), DOI 10.1126/sciadv.abl9236 | Only v1, of 2021-08-03; not compared | Its loop-hafnian algorithms only |
-| [Quantum continuous variables](https://www.routledge.com/Quantum-Continuous-Variables-A-Primer-of-Theoretical-Methods/Serafini/p/book/9781032169170) | Alessio Serafini, University College London | CRC Press, first edition 2017, second edition 2024, ISBN 978-1-032-16917-0 | Book | The reference for Gaussian states, symplectic methods, displacement and photon counting |
+| [A detailed study of Gaussian boson sampling](https://arxiv.org/abs/1801.07488) | Kruse, Hamilton, Sansoni, Barkhofen, Silberhorn and Jex, as above | Phys. Rev. A 100, 032326 (2019), DOI 10.1103/PhysRevA.100.032326 | Only v1, of 2018-01-23, over a year before publication; differences not checked | The full derivation, and in section III B displaced states, whose means bring in the loops |
+| [Gaussian states in continuous variable quantum information](https://arxiv.org/abs/quant-ph/0503237) | Alessandro Ferraro, Stefano Olivares and Matteo G. A. Paris; the arXiv page prints no affiliation, and the abstract says the notes come from lectures at the Universities of Napoli and Milano | Bibliopolis, Naples (2005) | Only v1; the book was not compared | The squeeze's effect on the moments, and the threshold detector as a projection on the vacuum |
+| [Continuous variable quantum information: Gaussian states and beyond](https://arxiv.org/abs/1401.4679) | Gerardo Adesso, Sammy Ragy and Antony R. Lee, University of Nottingham | Open Syst. Inf. Dyn. 21, 1440001 (2014), DOI 10.1142/S1230161214400010 | v3 of 2014-03-14; not compared | The quadrature convention |
+| [Quantum continuous variables](https://www.routledge.com/Quantum-Continuous-Variables-A-Primer-of-Theoretical-Methods/Serafini/p/book/9781032169170) | Alessio Serafini, University College London | CRC Press, first edition 2017, second edition 2024, ISBN 978-1-032-16917-0 | Book | Planned as the reference (D9), but not available while 0.3.0 was built, so nothing in it was used |
+
+Bulmer et al., "The boundary for quantum advantage in Gaussian boson
+sampling" (Science Advances, 2022), was in this table as the source of the
+loop-hafnian algorithms. It was dropped while 0.3.0 was planned: every one
+of its algorithms starts from a formula it cites to earlier work by a company
+this project does not draw on. Björklund's 2012 algorithm, which is
+independent and grows as fast, was extended to loops instead.
 
 The derivations each piece needs:
 
-- **Threshold detectors:** a click means one photon or more, so each click
-  probability is a sum of number-resolving probabilities, derived from
-  Hamilton et al.
-- **Displaced states (loop hafnians):** the probability formula derived from
-  Serafini's methods, computed with Bulmer et al.'s loop-hafnian algorithms.
+- **Threshold detectors:** a dark detector projects on the vacuum, so each
+  click probability is a finite sum, by inclusion and exclusion, of vacuum
+  probabilities of marginal states, with a bound on its rounding error. The
+  sum of number-resolving probabilities, which never ends for Gaussian
+  light, became the check.
+- **Displaced states (loop hafnians):** the probability formula of Kruse et
+  al., section III B, computed with Björklund's algorithm extended to loops.
 - **Exact sampling:** mode by mode from exact marginal probabilities, by the
   chain rule, checked by χ² tests as the sampling layer already is.
-- **Photon-subtracted states (as in ORCA's PT-2):** no source chosen yet.
+- **Photon-subtracted states (as in ORCA's PT-2):** no source chosen; left
+  out of 0.3.0.
 
 ## Optimization path (0.4.0 and 0.6.0)
 
@@ -324,6 +349,14 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
   on each arXiv page, its ar5iv rendering or the publisher's page. No arXiv
   version was compared with its published text. That Caianiello introduced
   the hafnian is not confirmed from the paper.
+- **Serafini's conventions:** the book was not read, so whether it orders the
+  quadratures and normalises the covariance as 0.3.0 does is unknown.
+- **The loop extension of Björklund's algorithm:** derived for this library
+  and checked against exact enumeration of matchings up to 11 indices, with
+  and without loops; not proved beyond that.
+- **The click-probability rounding bound:** an estimate checked against the
+  brute force, not a proof.
+- **LispWorks:** 0.3.0 was not run on it; CI covers seven other Lisps.
 - **TuringQ's figures:** from a Chinese-language news report of the Gen3
   launch, not from TuringQ's own pages.
 - **The vendor survey:** searches were in English, apart from one

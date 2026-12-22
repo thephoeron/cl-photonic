@@ -460,10 +460,12 @@ an operation supported."))
 
 (defun random-gaussian-input (prng modes)
   "A Gaussian state of MODES modes from PRNG: each mode squeezed and
-displaced as DRAW-PREPARATION draws them, then sent through a Haar-random
-unitary."
+displaced as DRAW-PREPARATION draws them, both scaled down by 3/8 to at
+most 0.3, then sent through a Haar-random unitary.  At DRAW-PREPARATION's
+full strength a sample of four modes can need more photons than a mixed
+state allows (CI on CMUCL drew 14 against a limit of 13)."
   (multiple-value-bind (rs phis betas) (draw-preparation prng modes)
-    (prepared-state rs phis betas (random-unitary modes :uniform (lambda () (prng-float prng))))))
+    (prepared-state (mapcar (lambda (r) (* 3/8 r)) rs) phis (mapcar (lambda (b) (* 3/8 b)) betas) (random-unitary modes :uniform (lambda () (prng-float prng))))))
 
 (deftest devices-gaussian-input-known (:suite devices :claim "DEVICE-INPUT-TYPES is (:FOCK) for a device that declares nothing and (:FOCK :GAUSSIAN) for a simulated device, a fresh list each time, and signals ARGUMENT-ERROR on something that is not a device; a simulated device takes a Gaussian state of its modes, returns it, keeps it in its records and gives it back after a Fock state; with a Gram matrix, or of other modes, it signals ARGUMENT-ERROR and keeps the input it had")
   (let ((stub (make-instance 'stub-device :name "Stub"))

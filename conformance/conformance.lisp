@@ -429,24 +429,28 @@ test unless it declares them and supports every one of OPERATIONS."
       (%skip "the device doesn't take Gaussian states"))
     device))
 
-(defun %random-gaussian (prng modes)
-  "A Gaussian state of MODES modes: up to three modes squeezed by 0.1 to
-0.5 and displaced by at most 0.5, at phases drawn from PRNG, then sent
-through a Haar-random unitary."
+(defun %random-gaussian (prng modes strength)
+  "A Gaussian state of MODES modes: up to three modes squeezed by 0.2 to 1
+times STRENGTH and displaced by at most STRENGTH, at phases drawn from
+PRNG, then sent through a Haar-random unitary."
   (let ((state (vacuum-state modes)))
     (dotimes (mode (min modes 3))
-      (setf state (displace (squeeze state mode (+ 0.1d0 (* 0.4d0 (prng-float prng)))
+      (setf state (displace (squeeze state mode (* strength (+ 0.2d0 (* 0.8d0 (prng-float prng))))
                                      :phase (* 2 pi (prng-float prng)))
-                            mode (* 0.5d0 (prng-float prng) (cis (* 2 pi (prng-float prng)))))))
+                            mode (* strength (prng-float prng) (cis (* 2 pi (prng-float prng)))))))
     (apply-network state (random-unitary modes :uniform (%uniform prng)))))
 
-(defun %prepare-gaussian (device prng)
+(defun %prepare-gaussian (device prng &optional (strength 0.5d0))
   "Program DEVICE to a random unitary, when it can realise any, and inject
-a random Gaussian state.  Returns the state."
+a random Gaussian state of STRENGTH (see %RANDOM-GAUSSIAN).  Returns the
+state.  GAUSSIAN-RECORDS-ARE-COMPLETE gives number-resolving detectors
+light of strength 0.3, so that a sample almost never needs more photons
+than a mixed state's photon limit allows; clicks have no such limit, and
+the stronger default makes a faulty device's clicks easier to tell apart."
   (let ((modes (device-modes device)))
     (when (and (device-universal-p device) (%supports-p device 'program-device))
       (program-device device (random-unitary modes :uniform (%uniform prng))))
-    (inject device (%random-gaussian prng modes))))
+    (inject device (%random-gaussian prng modes strength))))
 
 (defun %same-gaussian-p (a b)
   "True when A and B are Gaussian states with the same moments."
@@ -469,7 +473,11 @@ a random Gaussian state.  Returns the state."
   (with-factors ((seed (%seeds)) (count (integers 0 5)))
     (let* ((device (%gaussian-device 'device-modes 'inject 'detect))
            (prng (make-prng seed))
-           (state (%prepare-gaussian device prng))
+           (state (%prepare-gaussian device prng
+                                     (if (and (%supports-p device 'device-detection)
+                                              (eq (device-detection device) :threshold))
+                                         0.5d0
+                                         0.3d0)))
            (records (%detect device count prng)))
       (expect-equal count (length records))
       (expect (every #'sample-record-p records) "all sample records")
