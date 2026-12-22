@@ -431,7 +431,7 @@ level +SAMPLING-FAMILY-ALPHA+."
       (expect-equal '(5 4) (refusal (lambda () (gaussian-probability (thermal-state '(1 1 1 1 1)) '(1 1 1 1 1) :detection :threshold))))
       (expect-equal '(3 2) (refusal (lambda () (gaussian-distribution (thermal-state '(1)) :photons 3)))))))
 
-(deftest gaussian-argument-errors (:suite gaussian :claim "Probabilities, distributions and samples refuse a state, pattern, detection, count, cap or uniform source they can't use with ARGUMENT-ERROR")
+(deftest gaussian-argument-errors (:suite gaussian :claim "Probabilities, distributions and samples refuse a state, pattern, detection, count, cap, uniform source or *HAFNIAN-LIMIT* they can't use with ARGUMENT-ERROR")
   (let ((s (vacuum-state 2)))
     (expect-argument-error (state gaussian-probability) (gaussian-probability '(0 0) '(0 0)))
     (expect-argument-error (pattern gaussian-probability) (gaussian-probability s '(0)))
@@ -440,7 +440,13 @@ level +SAMPLING-FAMILY-ALPHA+."
     (expect-argument-error (photons gaussian-distribution) (gaussian-distribution s))
     (expect-argument-error (count gaussian-samples) (gaussian-samples s -1))
     (expect-argument-error (uniform gaussian-samples) (gaussian-samples s 1 :uniform (lambda () 1)))
-    (expect-argument-error (random-state gaussian-samples) (gaussian-samples s 1 :random-state 5))))
+    (expect-argument-error (random-state gaussian-samples) (gaussian-samples s 1 :random-state 5))
+    (expect-argument-error (uniform gaussian-samples) (gaussian-samples s 1 :uniform 5))
+    (expect-argument-error (uniform gaussian-samples) (gaussian-samples s 1 :uniform (lambda () :half)))
+    (let ((*hafnian-limit* -1))
+      (expect-argument-error (*hafnian-limit* gaussian-probability) (gaussian-probability s '(1 0)))
+      (expect-argument-error (*hafnian-limit* gaussian-probability)
+                             (gaussian-probability s '(1 0) :detection :threshold)))))
 
 (defun attenuator (transmission modes)
   "The network that keeps the amplitude TRANSMISSION of each of MODES modes."
@@ -448,7 +454,7 @@ level +SAMPLING-FAMILY-ALPHA+."
     (dotimes (i modes matrix)
       (setf (aref matrix i i) (complex transmission 0d0)))))
 
-(deftest gaussian-strict-float-traps (:suite gaussian :claim "With underflow, overflow, invalid and divide-by-zero trapped, two squeezed modes, one displaced, through attenuators of amplitude 1e-100, 1e-160 and 1e-200 give photon-count and click probabilities, distributions, samples and quadratures, all of next to no light; modes squeezed by r = 3 and displaced by 5 give probabilities and samples; and photon counts far in the tail of slight squeezing give probabilities below 1e-30")
+(deftest gaussian-strict-float-traps (:suite gaussian :claim "With underflow, overflow, invalid and divide-by-zero trapped, two squeezed modes, one displaced, through attenuators of amplitude 1e-100, 1e-160 and 1e-200 give photon-count and click probabilities, distributions, samples and quadratures, all of next to no light; modes squeezed by r = 3 and displaced by 5 give probabilities and samples; photon counts far in the tail of slight squeezing give probabilities below 1e-30; and coherent light of amplitude 40 gives 0 for no photons, whose probability e^-1600 is below the double-float range")
   (with-strict-float-traps
     (dolist (amplitude '(1d-100 1d-160 1d-200))
       (let ((state (apply-network (displace (squeezed-vacuum '(1.5d0 0.7d0)) 0 #C(2d0 1d0)) (attenuator amplitude 2)))
@@ -478,7 +484,8 @@ level +SAMPLING-FAMILY-ALPHA+."
     (let ((slight (squeezed-vacuum '(0.01d0 0.01d0))))
       (expect (<= 0d0 (gaussian-probability slight '(12 12)) 1d-30) "far tail")
       (expect (<= 0d0 (gaussian-probability (apply-network slight (attenuator 0.5d0 2)) '(6 6)) 1d-30)
-              "far tail, mixed"))))
+              "far tail, mixed"))
+    (expect-equal 0d0 (gaussian-probability (displace (vacuum-state 1) 0 40) '(0)) :description "e^-1600")))
 
 (deftest gaussian-hostile-arguments (:suite gaussian :claim "Every operator of the Gaussian layer, given each hostile argument, returns or signals a PHOTONIC-ERROR, never another error")
   (let ((s (squeezed-vacuum '(0.3 0))))

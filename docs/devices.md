@@ -517,9 +517,11 @@ devices say they support, and simulated devices held to their photon
 limits; errors
 of the lower layers signalled again under the device's operator; hostile
 arguments; strict float traps; and a check that every export is tested.
-Under sb-cover every branch of `src/devices.lisp` is taken, and each of
-the deliberate breaks of the layer in `tests/tools/deliberate-breaks.lisp`
-is caught.
+Under sb-cover 74 of the 76 branches of `src/devices.lisp` are taken. The
+two left are the type check of a sample record's input slot, which since
+0.3.0 takes a Gaussian state as well as a list, failing; `make-sample-record`
+checks the input first, so nothing reaches it. Each of the deliberate
+breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
 ## Sources
 

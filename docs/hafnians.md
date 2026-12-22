@@ -92,7 +92,12 @@ that CLISP and ABCL don't trap underflow; a test runs both methods with
 underflow trapped, on entries of 10⁻¹⁰⁰ and a pair of 10⁻²⁰⁰ among ones. The
 scaling also makes the last digit differ between Lisps: CI showed CCL and
 Clasp giving 6.999999999999999 for the hafnian 7 below, so the tests compare
-known values within 10⁻¹².
+known values within 10⁻¹². Under sb-cover 47 of the 54 branches of
+`src/hafnians.lisp` are taken: the ones left are cases of the inline flush
+whose parts come in combinations the tests don't produce, and an odd size
+without loops in the `:signs` sum, which `hafnian` answers with 0 before it
+gets there. Each of the 5 deliberate breaks of the layer in
+`tests/tools/deliberate-breaks.lisp` is caught.
 
 The tests measure each method's error against the exact enumeration, relative
 to a bound on the terms it adds up. Over 1500 random matrices of 0 to 11

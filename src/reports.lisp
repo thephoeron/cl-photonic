@@ -569,13 +569,15 @@ the state back."
         :pair-matrix (plain-matrix (gaussian-pair-matrix state))))
 
 (defun plain-complex-p (object)
-  "True when OBJECT is a complex number as plain data: a list of two reals."
-  (and (consp object) (proper-list-p object) (= (length object) 2) (every #'realp object)))
+  "True when OBJECT, part of a report and so a proper list if a list, is a
+complex number as plain data: a list of two reals."
+  (and (consp object) (= (length object) 2) (every #'realp object)))
 
 (defun plain-rows-p (object modes)
-  "True when OBJECT is a MODES x MODES complex matrix as plain data."
-  (and (proper-list-p object) (= (length object) modes)
-       (every (lambda (row) (and (proper-list-p row) (= (length row) modes)
+  "True when OBJECT, part of a report and so a proper list if a list, is a
+MODES x MODES complex matrix as plain data."
+  (and (listp object) (= (length object) modes)
+       (every (lambda (row) (and (listp row) (= (length row) modes)
                                  (every #'plain-complex-p row)))
               object)))
 
@@ -587,7 +589,7 @@ that the moments describe a state."
                      (evenp (length (rest report))) (rest report)))
          (modes (getf plist :modes)))
     (unless (and plist (typep modes '(integer 1))
-                 (proper-list-p (getf plist :mean)) (= (length (getf plist :mean)) modes)
+                 (listp (getf plist :mean)) (= (length (getf plist :mean)) modes)
                  (every #'plain-complex-p (getf plist :mean))
                  (plain-rows-p (getf plist :number-matrix) modes)
                  (plain-rows-p (getf plist :pair-matrix) modes))

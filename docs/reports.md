@@ -449,7 +449,7 @@ are refused; `read-report` refusing `#.`, stray symbols, unfinished and
 non-report text; every argument error; hostile arguments; strict float
 traps; and a check that every export is tested and every import used.
 Under sb-cover every branch of `src/reports.lisp` is taken, and each of
-the 45 deliberate breaks of the layer in
+the 47 deliberate breaks of the layer in
 `tests/tools/deliberate-breaks.lisp` is caught.
 
 ## Sources

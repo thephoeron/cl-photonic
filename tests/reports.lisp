@@ -299,7 +299,17 @@ NIL when their patterns differ."
     (expect-argument-error (number-matrix import-gaussian-state)
                            (import-gaussian-state (list :gaussian-state :modes 1 :mean '((0 0))
                                                         :number-matrix '(((0 0))) :pair-matrix '(((1 0))))))
-    (expect-argument-error (state export-gaussian-state) (export-gaussian-state '(0 1)))))
+    (expect-argument-error (state export-gaussian-state) (export-gaussian-state '(0 1)))
+    ;; Malformed complex numbers and rows, one fault each.
+    (dolist (bad (list (list :gaussian-state :modes 1 :mean '((0 0 0)) :number-matrix '(((0 0))) :pair-matrix '(((0 0))))
+                       (list :gaussian-state :modes 1 :mean '((0 :x)) :number-matrix '(((0 0))) :pair-matrix '(((0 0))))
+                       (list :gaussian-state :modes 1 :mean '((0 0)) :number-matrix '(((0 0) (0 0))) :pair-matrix '(((0 0))))
+                       (list :gaussian-state :modes 1 :mean '((0 0)) :number-matrix '(((0 0))) :pair-matrix '((0 0)))
+                       (list :gaussian-state :modes 1 :mean '(0) :number-matrix '(((0 0))) :pair-matrix '(((0 0))))
+                       (list :gaussian-state :modes 1 :mean 0 :number-matrix '(((0 0))) :pair-matrix '(((0 0))))
+                       (list :gaussian-state :modes 1 :mean '((0 0)) :number-matrix 0 :pair-matrix '(((0 0))))
+                       (list :gaussian-state :modes 1 :mean '((0 0)) :number-matrix '(0) :pair-matrix '(((0 0))))))
+      (expect-argument-error (report import-gaussian-state) (import-gaussian-state bad)))))
 
 (deftest reports-fidelity-and-phase-settings (:suite reports :trials 150 :evidence (:max-failure-rate 1/50)
                                                :claim "FIDELITY-REPORT gives the hardware layer's amplitude fidelity with both matrices' moduli; EXPORT-PHASE-SETTING keeps a processor's description, drives and element phases, and IMPORT-PHASE-SETTING reads the drives back for a processor of the same modes, layout and convention, from a written and read report")
