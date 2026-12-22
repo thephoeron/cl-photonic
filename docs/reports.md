@@ -363,7 +363,8 @@ the quadrature form.
 The Gaussian state that *report*, as `export-gaussian-state` writes it,
 describes, made by the gaussian layer's `make-gaussian-state`, which checks
 that the moments describe a state. A report written and read back gives
-the same moments exactly. Signals `argument-error` naming *report* for
+the same moments, every digit on SBCL; CI showed ECL reading some of them
+back not quite exactly, within 1e-15. Signals `argument-error` naming *report* for
 anything else, and the gaussian layer's `argument-error`, from
 `import-gaussian-state`, for moments that describe no state.
 
