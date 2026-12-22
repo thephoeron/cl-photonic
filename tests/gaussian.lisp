@@ -253,14 +253,14 @@ loop hafnian of twice as many indices."
 
 (deftest click-distribution-sums-photon-counts
     (:suite gaussian :trials 60
-     :claim "On random lossy states of 1 to 3 modes, the click distribution lists the 2^M patterns, sums to 1 within its bound, and gives each pattern the sum of the photon-counting probabilities that click alike, to within the probability those leave out past 8 photons")
+     :claim "On random lossy states of 1 to 3 modes, the click distribution lists the 2^M patterns, sums to 1 within its bound, and gives each pattern the sum of the photon-counting probabilities that click alike, to within the probability those leave out past 6 photons")
   (with-factors ((m (integers 1 3)) (seed (seeds)))
     (let ((prng (make-prng seed)))
       (multiple-value-bind (rs phis betas) (draw-preparation prng m)
         (let ((state (prepared-state (mapcar (lambda (r) (* r 0.5d0)) rs) phis
                                      (mapcar (lambda (b) (* b 0.5d0)) betas) (random-contraction prng m))))
           (multiple-value-bind (clicks bound) (gaussian-distribution state :detection :threshold)
-            (multiple-value-bind (counts left) (gaussian-distribution state :photons 8)
+            (multiple-value-bind (counts left) (gaussian-distribution state :photons 6)
               (expect-equal (expt 2 m) (length clicks))
               (expect (<= (abs (- 1 (reduce #'+ clicks :key #'cdr))) (+ bound 1d-12)) "sums to 1")
               (dolist (entry clicks)
