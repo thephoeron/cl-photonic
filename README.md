@@ -62,8 +62,8 @@ layer:
 Until 1.0.0, Semantic Versioning lets any release change anything
 (rule 4 of [SemVer 2.0.0](https://semver.org/)). cl-photonic promises
 more for the 17 symbols below, as they are described here: a change that
-breaks one of them gets a new minor version, 0.*y*.0, and a line in the release notes
-that names the symbol. The first 15 are what
+breaks one of them gets a new minor version, 0.*y*.0, and a line in the
+release notes that names the symbol. The first 15 are what
 [open-blackfire](https://github.com/thephoeron/open-blackfire)'s photonic
 back end calls; the last two are for the author of a device. Each is
 exported from `cl-photonic` and from the package named.
@@ -89,8 +89,8 @@ exported from `cl-photonic` and from the package named.
 | `unsupported-operation` | `conditions` | The error an operation signals on a device that has no method for it |
 
 Every other export is **provisional**: it is documented and tested, but a
-minor version may change it, and so are the arguments and return values
-that the table leaves out. That includes `device-operations`,
+minor version may change it. The same goes for the arguments and return
+values that the table leaves out. Provisional exports include `device-operations`,
 `device-universal-p`, `device-photon-limit` and `device-time-limit`, new in
 0.2.0, and the conformance suite, until open-blackfire's back end calls
 them. The `stable` suite in `tests/stable.lisp` makes each call in the
@@ -113,8 +113,8 @@ table and checks what it promises.
 | `cl-photonic/conformance` | the conformance suite, in its own system and not re-exported |
 
 Each of the eight layers uses only `common-lisp` and
-`cl-photonic/conditions`. A layer that builds on another imports just the symbols it needs from it (the
-meshes layer imports seven from the matrices layer, the permanents layer
+`cl-photonic/conditions`. A layer that builds on another imports just the
+symbols it needs from it (the meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the photons layer imports seven from the matrices layer
 and two from the permanents layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
