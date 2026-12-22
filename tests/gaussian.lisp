@@ -32,6 +32,13 @@
 the squeezing (r <= 0.8) and displacement (|beta| <= 0.8) the tests draw,
 the probability past it is below 1e-20.")
 
+(defun flushed-amplitude (z)
+  "Z, or 0 when both its parts are below 1e-100.  The references multiply
+up to three amplitudes and square the products, so smaller ones would
+underflow on Lisps that trap it (CLISP, ABCL); what they drop is far below
+every tolerance."
+  (if (and (< (abs (realpart z)) 1d-100) (< (abs (imagpart z)) 1d-100)) #C(0d0 0d0) z))
+
 (defun mode-amplitudes (squeezing phase displacement)
   "The amplitudes psi_0 ... psi_*FOCK-CUT* of D(beta) S(xi) |0>, normalised,
 from the recurrence c sqrt(n+1) psi_(n+1) = (c beta - s conj beta) psi_n +
@@ -45,10 +52,11 @@ s sqrt n psi_(n-1), c = cosh r, s = e^(i phi) sinh r, which follows from
     (setf (aref psi 0) #C(1d0 0d0))
     (loop for n from 0 below *fock-cut*
           do (setf (aref psi (1+ n))
-                   (/ (+ (* shift (aref psi n)) (if (plusp n) (* s (sqrt (coerce n 'double-float)) (aref psi (1- n))) 0))
-                      (* c (sqrt (coerce (1+ n) 'double-float))))))
+                   (flushed-amplitude
+                    (/ (+ (* shift (aref psi n)) (if (plusp n) (* s (sqrt (coerce n 'double-float)) (aref psi (1- n))) 0))
+                       (* c (sqrt (coerce (1+ n) 'double-float)))))))
     (let ((norm (sqrt (loop for z across psi sum (expt (abs z) 2)))))
-      (map 'vector (lambda (z) (/ z norm)) psi))))
+      (map 'vector (lambda (z) (flushed-amplitude (/ z norm))) psi))))
 
 (defun input-amplitude (amplitudes input)
   "The amplitude of the Fock state INPUT in the product of the modes'
@@ -433,6 +441,44 @@ level +SAMPLING-FAMILY-ALPHA+."
     (expect-argument-error (count gaussian-samples) (gaussian-samples s -1))
     (expect-argument-error (uniform gaussian-samples) (gaussian-samples s 1 :uniform (lambda () 1)))
     (expect-argument-error (random-state gaussian-samples) (gaussian-samples s 1 :random-state 5))))
+
+(defun attenuator (transmission modes)
+  "The network that keeps the amplitude TRANSMISSION of each of MODES modes."
+  (let ((matrix (identity-matrix modes)))
+    (dotimes (i modes matrix)
+      (setf (aref matrix i i) (complex transmission 0d0)))))
+
+(deftest gaussian-strict-float-traps (:suite gaussian :claim "With underflow, overflow, invalid and divide-by-zero trapped, two squeezed modes, one displaced, through attenuators of amplitude 1e-100, 1e-160 and 1e-200 give photon-count and click probabilities, distributions, samples and quadratures, all of next to no light; modes squeezed by r = 3 and displaced by 5 give probabilities and samples; and photon counts far in the tail of slight squeezing give probabilities below 1e-30")
+  (with-strict-float-traps
+    (dolist (amplitude '(1d-100 1d-160 1d-200))
+      (let ((state (apply-network (displace (squeezed-vacuum '(1.5d0 0.7d0)) 0 #C(2d0 1d0)) (attenuator amplitude 2)))
+            (name (format nil "amplitude ~A" amplitude)))
+        (expect (close-number-p 1d0 (gaussian-probability state '(0 0)) 1d-12) name)
+        (expect (<= 0d0 (gaussian-probability state '(1 0)) 1d-150) name)
+        (expect (<= 0d0 (gaussian-probability state '(2 1)) 1d-150) name)
+        (expect (<= 0d0 (gaussian-probability state '(1 1) :detection :threshold) 1d-12) name)
+        (expect (close-number-p 1d0 (cdr (first (gaussian-distribution state :detection :threshold))) 1d-12) name)
+        (expect (close-number-p 1d0 (cdr (first (gaussian-distribution state :photons 3))) 1d-12) name)
+        (expect-equal '((0 0) (0 0) (0 0)) (gaussian-samples state 3 :uniform (uniform-from 1)) :description name)
+        (expect-equal '((0 0) (0 0) (0 0)) (gaussian-samples state 3 :detection :threshold :uniform (uniform-from 1))
+                      :description name)
+        (let ((sigma (quadrature-covariance state)))
+          (expect (dotimes (i 4 t)
+                    (dotimes (j 4)
+                      (unless (close-number-p (if (= i j) 1d0 0d0) (aref sigma i j) 1d-12) (return-from nil nil))))
+                  (format nil "~A: the vacuum's covariance" name)))
+        (expect (gaussian-state-p (gaussian-from-quadratures (quadrature-means state) (quadrature-covariance state)))
+                name)))
+    (let ((big (displace (squeezed-vacuum '(3d0 3d0)) 0 #C(5d0 0d0))))
+      (expect (every (lambda (p) (<= 0d0 p 1d0))
+                     (list (gaussian-probability big '(0 0)) (gaussian-probability big '(3 0))
+                           (gaussian-probability big '(1 1) :detection :threshold)))
+              "strong squeezing")
+      (expect-equal 2 (length (gaussian-samples big 2 :detection :threshold :uniform (uniform-from 1)))))
+    (let ((slight (squeezed-vacuum '(0.01d0 0.01d0))))
+      (expect (<= 0d0 (gaussian-probability slight '(12 12)) 1d-30) "far tail")
+      (expect (<= 0d0 (gaussian-probability (apply-network slight (attenuator 0.5d0 2)) '(6 6)) 1d-30)
+              "far tail, mixed"))))
 
 (deftest gaussian-hostile-arguments (:suite gaussian :claim "Every operator of the Gaussian layer, given each hostile argument, returns or signals a PHOTONIC-ERROR, never another error")
   (let ((s (squeezed-vacuum '(0.3 0))))

@@ -352,6 +352,37 @@ list of patterns, drawn as described above. Uniform numbers come from
 *uniform*, a function of no arguments returning reals in [0, 1), when given,
 and otherwise from *random-state*.
 
+## Limits and underflow
+
+The photon limits are those above: `*hafnian-limit*` photons from a pure
+state and half as many from a mixed one, and as many clicks for threshold
+detectors.
+
+CLISP and ABCL trap floating-point underflow where SBCL flushes to zero. So
+that very weak light doesn't stop the layer there, every part of a moment, a
+network's entry or a parameter whose magnitude is below 10⁻¹²⁰ is taken as
+zero, products are flushed as they are formed, and an exponential of a
+number below −500 is taken as zero, so probabilities below about 10⁻²¹⁷ come
+out as 0. A test runs the layer with underflow trapped on SBCL, on light
+through attenuators of amplitude 10⁻¹⁰⁰, 10⁻¹⁶⁰ and 10⁻²⁰⁰, on modes squeezed
+by *r* = 3 and displaced by 5, and on photon counts far in the tail of slight
+squeezing. CI on ABCL found the tests' own Fock-basis references underflowing
+before this was added; their amplitudes are now flushed below 10⁻¹⁰⁰.
+
+## How the layer is tested
+
+The cl-falsify suite `gaussian` has 17 tests: known values, closed forms
+and the beam-splitter zero; photon-count probabilities of pure states against
+the Fock-basis sum with no truncation, by the pure and the mixed formula;
+lossy states and threshold detectors within the bounds of the cut Fock sums;
+thermal light against its finite sums; click tables against sums of
+photon-count probabilities; the operations against their effect on the
+moments; the physicality check; quadratures, known and round trips; samples
+of both detector types against the exact tables by Pearson's χ² test, and
+their replay from the same uniform numbers; photon limits; argument errors;
+hostile arguments; strict float traps; and a check that every export is
+tested.
+
 ## Sources
 
 - C. S. Hamilton et al. (2017) and R. Kruse et al. (2019), as above: the

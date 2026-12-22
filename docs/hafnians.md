@@ -88,7 +88,11 @@ Both methods first scale the matrix, the pairs by 1/*s* and the loops by
 1/√*s*, with *s* the largest |*a*ᵢⱼ| or |*a*ᵢᵢ|², and multiply the result by
 *s*^(*M*/2): every term has *M*/2 such factors. Parts below 10⁻¹²⁰ are set to
 zero before they are multiplied, as in the [sampling layer](sampling.md), so
-that CLISP and ABCL don't trap underflow.
+that CLISP and ABCL don't trap underflow; a test runs both methods with
+underflow trapped, on entries of 10⁻¹⁰⁰ and a pair of 10⁻²⁰⁰ among ones. The
+scaling also makes the last digit differ between Lisps: CI showed CCL and
+Clasp giving 6.999999999999999 for the hafnian 7 below, so the tests compare
+known values within 10⁻¹².
 
 The tests measure each method's error against the exact enumeration, relative
 to a bound on the terms it adds up. Over 1500 random matrices of 0 to 11

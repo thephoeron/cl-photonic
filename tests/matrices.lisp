@@ -98,6 +98,19 @@ to its packages, so they are compared by name."
                             ,(when operator '(list (photonic-condition-operator c))))))
                  :description ,(format nil "~S signals ARGUMENT-ERROR about ~S" form name)))
 
+(defmacro with-strict-float-traps (&body body)
+  "Run BODY with floating-point underflow and overflow signalled, as
+CLISP and ABCL signal underflow by default.  On SBCL, whose default
+leaves underflow quiet, the traps are set for BODY and restored after it;
+elsewhere BODY runs as the implementation has its traps."
+  #+sbcl `(let ((modes (sb-int:get-floating-point-modes)))
+            (unwind-protect
+                 (progn (sb-int:set-floating-point-modes
+                         :traps '(:underflow :overflow :invalid :divide-by-zero))
+                        ,@body)
+              (apply #'sb-int:set-floating-point-modes modes)))
+  #-sbcl `(progn ,@body))
+
 ;;; ------------------------------------------------------------------
 ;;; F2.1  The complex matrix core: known answers
 

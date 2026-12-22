@@ -41,9 +41,12 @@
 ;;;; Sampling, mode by mode, from the exact marginal probabilities: one
 ;;;; uniform number a mode, no cutoff.
 ;;;;
-;;;; Underflow.  CLISP and ABCL trap floating-point underflow, so EXP of a
-;;;; large negative number is taken as zero, and the hafnians layer flushes
-;;;; its own products.
+;;;; Underflow.  CLISP and ABCL trap floating-point underflow.  Every part
+;;;; of a moment, a matrix entry or a parameter below 1e-120 in magnitude is
+;;;; taken as zero (FLUSH), and products are flushed as they are formed, so
+;;;; no product of two kept parts leaves the normal range; EXP of a number
+;;;; below -500 is taken as zero; and the hafnians layer flushes its own
+;;;; products.
 
 (in-package #:cl-photonic/gaussian)
 
@@ -64,8 +67,8 @@ circular list."
 ARGUMENT-ERROR from OPERATOR otherwise."
   (unless (numberp value)
     (argument-fail operator name value "a number"))
-  (handler-case (complex (coerce (realpart value) 'double-float)
-                         (coerce (imagpart value) 'double-float))
+  (handler-case (flush (complex (coerce (realpart value) 'double-float)
+                                (coerce (imagpart value) 'double-float)))
     (error () (argument-fail operator name value "a number of double-float range"))))
 
 (defun to-real (operator name value &optional (low nil))
@@ -73,7 +76,7 @@ ARGUMENT-ERROR from OPERATOR otherwise."
 double-float; ARGUMENT-ERROR from OPERATOR otherwise."
   (unless (and (realp value) (or (null low) (>= value low)))
     (argument-fail operator name value (if low (format nil "a real of at least ~A" low) "a real")))
-  (handler-case (coerce value 'double-float)
+  (handler-case (flush-real (coerce value 'double-float))
     (error () (argument-fail operator name value "a real of double-float range"))))
 
 (defun check-mode (operator state mode)
@@ -81,10 +84,30 @@ double-float; ARGUMENT-ERROR from OPERATOR otherwise."
   (unless (typep mode `(integer 0 (,(gaussian-modes state))))
     (argument-fail operator 'mode mode (format nil "a mode number below ~D" (gaussian-modes state)))))
 
+(defconstant +negligible+ 1d-120
+  "The magnitude below which a part of a number is taken as zero.")
+
+(declaim (inline flush-real flush mul))
+(defun flush-real (x)
+  "The double-float X, or 0 when its magnitude is below +NEGLIGIBLE+."
+  (if (< (abs x) +negligible+) 0d0 x))
+
+(defun flush (z)
+  "The number Z as a complex double-float, each part whose magnitude is
+below +NEGLIGIBLE+ set to 0."
+  (complex (flush-real (coerce (realpart z) 'double-float))
+           (flush-real (coerce (imagpart z) 'double-float))))
+
+(defun mul (a b)
+  "The product of the numbers A and B, flushed, from their flushed parts:
+no product of two parts can leave the normal range."
+  (flush (* (flush a) (flush b))))
+
 (defun safe-exp (x)
-  "EXP of the double-float X, or 0 below -700, where some Lisps trap the
-underflow."
-  (if (< x -700d0) 0d0 (exp x)))
+  "EXP of the double-float X, or 0 below -500.  Some Lisps trap the
+underflow of EXP itself, and below -500 products with the result, of
+factors down to 1e-16 or so, would underflow there too."
+  (if (< x -500d0) 0d0 (exp x)))
 
 ;;; ------------------------------------------------------------------
 ;;; Matrices, as plain arrays of complex double-floats
@@ -107,8 +130,8 @@ underflow."
       (dotimes (j columns)
         (let ((sum #C(0d0 0d0)))
           (dotimes (k inner)
-            (setf sum (+ sum (* (aref a i k) (aref b k j)))))
-          (setf (aref c i j) sum))))))
+            (setf sum (+ sum (mul (aref a i k) (aref b k j)))))
+          (setf (aref c i j) (flush sum)))))))
 
 (defun transform (matrix f)
   "A fresh array: the transpose of MATRIX with F applied to each entry."
@@ -139,7 +162,7 @@ array H, and the logarithm of det H; NIL when a pivot is not positive."
          (l (zeros n n))
          (log-det 0d0))
     (dotimes (j n (values l log-det))
-      (let ((d (realpart (aref h j j))))
+      (let ((d (flush-real (realpart (aref h j j)))))
         (dotimes (k j)
           (decf d (expt (abs (aref l j k)) 2)))
         (unless (plusp d)
@@ -148,10 +171,10 @@ array H, and the logarithm of det H; NIL when a pivot is not positive."
           (setf (aref l j j) (complex root 0d0))
           (incf log-det (* 2 (log root)))
           (loop for i from (1+ j) below n
-                do (let ((sum (aref h i j)))
+                do (let ((sum (flush (aref h i j))))
                      (dotimes (k j)
-                       (setf sum (- sum (* (aref l i k) (conjugate (aref l j k))))))
-                     (setf (aref l i j) (/ sum root)))))))))
+                       (setf sum (- sum (mul (aref l i k) (conjugate (aref l j k))))))
+                     (setf (aref l i j) (flush (/ sum root))))))))))
 
 (defun cholesky-inverse (l)
   "The inverse of L L+, for the lower-triangular L of CHOLESKY."
@@ -163,13 +186,13 @@ array H, and the logarithm of det H; NIL when a pivot is not positive."
       (dotimes (i n)
         (let ((sum (if (= i column) #C(1d0 0d0) #C(0d0 0d0))))
           (dotimes (k i)
-            (setf sum (- sum (* (aref l i k) (aref y k)))))
-          (setf (aref y i) (/ sum (aref l i i)))))
+            (setf sum (- sum (mul (aref l i k) (aref y k)))))
+          (setf (aref y i) (flush (/ sum (aref l i i))))))
       (loop for i from (1- n) downto 0
             do (let ((sum (aref y i)))
                  (loop for k from (1+ i) below n
-                       do (setf sum (- sum (* (conjugate (aref l k i)) (aref inverse k column)))))
-                 (setf (aref inverse i column) (/ sum (aref l i i))))))))
+                       do (setf sum (- sum (mul (conjugate (aref l k i)) (aref inverse k column)))))
+                 (setf (aref inverse i column) (flush (/ sum (aref l i i)))))))))
 
 (defun positive-semidefinite-p (h tolerance)
   "True when the Hermitian array H is positive semidefinite within
@@ -177,6 +200,8 @@ TOLERANCE: a pivoted Cholesky factorisation leaves no diagonal entry below
 -TOLERANCE and no residual entry above 2 TOLERANCE."
   (let* ((n (array-dimension h 0))
          (r (copy h)))
+    (dotimes (i (array-total-size r))
+      (setf (row-major-aref r i) (flush (row-major-aref r i))))
     (loop repeat n
           do (let ((p 0))
                (dotimes (i n)
@@ -187,10 +212,10 @@ TOLERANCE: a pivoted Cholesky factorisation leaves no diagonal entry below
                    (loop-finish))
                  (let ((column (make-array n)))
                    (dotimes (i n)
-                     (setf (aref column i) (/ (aref r i p) (sqrt d))))
+                     (setf (aref column i) (flush (/ (aref r i p) (sqrt d)))))
                    (dotimes (i n)
                      (dotimes (j n)
-                       (setf (aref r i j) (- (aref r i j) (* (aref column i) (conjugate (aref column j)))))))))))
+                       (setf (aref r i j) (flush (- (aref r i j) (mul (aref column i) (conjugate (aref column j))))))))))))
     (dotimes (i n t)
       (when (< (realpart (aref r i i)) (- tolerance))
         (return nil))
@@ -266,7 +291,13 @@ plus their largest entry."
   (* *unitarity-tolerance* (+ 1 (max (largest-entry n) (largest-entry k)))))
 
 (defun make-state (mean n k)
-  "A Gaussian state from fresh, checked parts."
+  "A Gaussian state from fresh, checked parts, each part of each moment
+flushed."
+  (dotimes (i (length mean))
+    (setf (aref mean i) (flush (aref mean i))))
+  (dolist (matrix (list n k))
+    (dotimes (i (array-total-size matrix))
+      (setf (row-major-aref matrix i) (flush (row-major-aref matrix i)))))
   (make-instance 'gaussian-state :modes (length mean) :mean mean :number-matrix n :pair-matrix k))
 
 (defun make-gaussian-state (modes &key mean number-matrix pair-matrix)
@@ -346,20 +377,20 @@ narrows by it."
          (n2 (zeros m m))
          (k2 (zeros m m)))
     (setf (aref c mode) (complex (cosh r) 0d0)
-          (aref s mode) (* (sinh r) (cis phi)))
+          (aref s mode) (flush (* (sinh r) (cis phi))))
     (dotimes (i m)
       (dotimes (j m)
         (let ((ci (aref c i)) (cj (aref c j)) (si (aref s i)) (sj (aref s j))
               (delta (if (= i j) 1 0)))
-          (setf (aref n2 i j) (+ (* ci cj (aref n i j))
-                                 (* (conjugate si) sj (+ delta (aref n j i)))
-                                 (* ci sj (conjugate (aref k i j)))
-                                 (* (conjugate si) cj (aref k i j)))
-                (aref k2 i j) (+ (* ci cj (aref k i j))
-                                 (* si sj (conjugate (aref k i j)))
-                                 (* ci sj (+ delta (aref n j i)))
-                                 (* si cj (aref n i j)))))))
-    (make-state (map 'simple-vector (lambda (a ci si) (+ (* ci a) (* si (conjugate a)))) alpha c s) n2 k2)))
+          (setf (aref n2 i j) (+ (mul (mul ci cj) (aref n i j))
+                                 (mul (mul (conjugate si) sj) (+ delta (aref n j i)))
+                                 (mul (mul ci sj) (conjugate (aref k i j)))
+                                 (mul (mul (conjugate si) cj) (aref k i j)))
+                (aref k2 i j) (+ (mul (mul ci cj) (aref k i j))
+                                 (mul (mul si sj) (conjugate (aref k i j)))
+                                 (mul (mul ci sj) (+ delta (aref n j i)))
+                                 (mul (mul si cj) (aref n i j)))))))
+    (make-state (map 'simple-vector (lambda (a ci si) (+ (mul ci a) (mul si (conjugate a)))) alpha c s) n2 k2)))
 
 (defun displace (state mode amount)
   "A new Gaussian state: STATE with the mean of its mode MODE moved by
@@ -408,7 +439,7 @@ leaves the modes."
           (mean (make-array m :initial-element #C(0d0 0d0))))
       (dotimes (o m)
         (dotimes (i m)
-          (setf (aref mean o) (+ (aref mean o) (* (aref transmission o i) (aref alpha i))))))
+          (setf (aref mean o) (+ (aref mean o) (mul (aref transmission o i) (aref alpha i))))))
       (make-state mean
                   (product (product (conjugated transmission) (%number-matrix state)) (transpose transmission))
                   (product (product transmission (%pair-matrix state)) (transpose transmission))))))
@@ -572,9 +603,9 @@ header and docs/gaussian.md)."
         (dotimes (j (* 2 m))
           (let ((sum #C(0d0 0d0)))
             (dotimes (i (* 2 m))
-              (setf sum (+ sum (* (conjugate (aref d i)) (aref inverse i j)))))
-            (setf (aref loops j) sum
-                  quadratic (+ quadratic (* sum (aref d j))))))
+              (setf sum (+ sum (mul (conjugate (aref d i)) (aref inverse i j)))))
+            (setf (aref loops j) (flush sum)
+                  quadratic (+ quadratic (mul sum (aref d j))))))
         ;; A = X (Q - I) Q^-1: row i of A is row (i + M) mod 2M of (Q - I) Q^-1.
         (let ((hq (product h inverse)))
           (dotimes (i (* 2 m))
@@ -632,9 +663,9 @@ as many for a mixed one."
                      for c from 0
                      do (setf (aref an r c) (if (= r c) (aref loops i) (aref a i j)))))
       (let* ((lhaf (loop-hafnian an :limit size))
-             (weight (if pure
-                         (expt (abs lhaf) 2)
-                         (max 0d0 (realpart lhaf)))))
+             (weight (cond ((< (abs lhaf) +negligible+) 0d0)
+                           (pure (expt (abs lhaf) 2))
+                           (t (max 0d0 (realpart lhaf))))))
         (if (zerop weight)
             0d0
             (max 0d0 (* (safe-exp (+ (counting-log-prefactor counting) (log weight)))
