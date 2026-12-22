@@ -5,10 +5,12 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: version 0.1.1: the first release, 0.1.0, and its
-[roadmap](ROADMAP.md).** Every layer below is documented page by page in
-[docs/](docs/README.md), tested with cl-falsify, and covered branch by
-branch on SBCL. What it does, layer by layer:
+**Status: version 0.2.0: a [stable surface](#stable-surface) for
+open-blackfire, devices that say what they support, and a
+[conformance suite](docs/conformance.md) for them.** Every layer below is
+documented page by page in [docs/](docs/README.md), tested with
+cl-falsify, and covered branch by branch on SBCL. What it does, layer by
+layer:
 
 - **Matrices**: complex matrices, Householder QR, unitarity checks
   and Haar-random unitaries.
@@ -34,15 +36,19 @@ branch on SBCL. What it does, layer by layer:
 - **Devices**: a protocol of generic functions that every vendor
   architecture's devices implement, a simulated device on any processor
   of the hardware layer, and sample records that keep each run's pattern,
-  detector model, phases, calibration, timestamp and input.
+  detector model, phases, calibration, timestamp and input. A device says
+  which operations it supports, whether it can be programmed to any
+  unitary, and its photon and time limits.
 - **Reports**: the Hong-Ou-Mandel dip on any cell, multi-photon
   interference across a unitary programmed on a processor,
   continuous-time quantum walks, and every result, sample list and phase
   setting as a plain s-expression that can be written, read back without
   evaluation and compared.
+- **Conformance**: a separate system, `cl-photonic/conformance`, that runs
+  any device through cl-falsify tests of what the protocol promises.
 
 - [docs/](docs/README.md): the API documentation, one page per layer.
-- [ROADMAP.md](ROADMAP.md): the plan from 0.2 on, how each new result will
+- [ROADMAP.md](ROADMAP.md): the plan from 0.3 on, how each new result will
   be derived and checked by brute force, vendor support, and the decisions
   behind it.
 - [notes/](notes/): how the library was planned and built: the approved
@@ -50,6 +56,45 @@ branch on SBCL. What it does, layer by layer:
   art, the [build plan](notes/BUILD-PLAN.md) with its design decisions,
   and the [build history](notes/build-history.md), which says which
   milestone built each layer.
+
+## Stable surface
+
+Until 1.0.0, Semantic Versioning lets any release change anything
+(rule 4 of [SemVer 2.0.0](https://semver.org/)). cl-photonic promises
+more for the 17 symbols below, as they are described here: a change that
+breaks one of them gets a new minor version, 0.*y*.0, and a line in the
+release notes that names the symbol. The first 15 are what
+[open-blackfire](https://github.com/thephoeron/open-blackfire)'s photonic
+back end calls; the last two are for the author of a device. Each is
+exported from `cl-photonic` and from the package named.
+
+| Symbol | Package `cl-photonic/`… | What is stable |
+|--------|---------|----------------|
+| `make-complex-matrix` *rows* *columns* | `matrices` | A fresh two-dimensional array of complex double-float zeros, which the caller may change |
+| `identity-matrix` *n* | `matrices` | A fresh identity matrix, which the caller may change |
+| `matrix*` *matrix* `&rest` *more* | `matrices` | The product from left to right, fresh |
+| `make-fock-state` *modes* *occupied* | `photons` | A list of photon counts, one photon for each mode number in *occupied* |
+| `make-processor` *modes* | `hardware` | A lossless processor without errors, of 2 to 64 modes |
+| `make-simulated-device` *processor* `&key` *detection* | `devices` | A simulated device with `:number-resolving` or `:threshold` detectors |
+| `device` | `devices` | The class of every device, to subclass; it takes `:name` |
+| `device-name` *device* | `devices` | A string |
+| `device-modes` *device* | `devices` | The number of modes |
+| `device-detection` *device* | `devices` | `:number-resolving` or `:threshold` |
+| `program-device` *device* *unitary* | `devices` | Programs the device; returns its drives and its distance from *unitary*, 0 for a perfect match |
+| `inject` *device* *input* | `devices` | Sets the Fock state the device takes; returns *input* |
+| `detect` *device* *count* `&key` *random-state* *uniform* | `devices` | A list of *count* sample records; a simulated device draws the same ones for the same *uniform* sequence |
+| `exact-distribution` *device* | `devices` | A list of (pattern . probability) for every pattern the device can report, probability 0 included |
+| `sample-record-pattern` *record* | `devices` | A list of the count or click in each mode |
+| `make-sample-record` `&key` *pattern* *detection* *device* *phases* *calibration* *timestamp* *input* *simulated-p* | `devices` | A sample record, for `detect` to return |
+| `unsupported-operation` | `conditions` | The error an operation signals on a device that has no method for it |
+
+Every other export is **provisional**: it is documented and tested, but a
+minor version may change it. The same goes for the arguments and return
+values that the table leaves out. Provisional exports include `device-operations`,
+`device-universal-p`, `device-photon-limit` and `device-time-limit`, new in
+0.2.0, and the conformance suite, until open-blackfire's back end calls
+them. The `stable` suite in `tests/stable.lisp` makes each call in the
+table and checks what it promises.
 
 ## Packages
 
@@ -65,16 +110,18 @@ branch on SBCL. What it does, layer by layer:
 | `cl-photonic/hardware` | processor models and QuiX presets |
 | `cl-photonic/devices` | the device protocol and sample records |
 | `cl-photonic/reports` | experiments and plain-data reports |
+| `cl-photonic/conformance` | the conformance suite, in its own system and not re-exported |
 
-Each layer uses only `common-lisp` and `cl-photonic/conditions`. A layer
-that builds on another imports just the symbols it needs from it (the
-meshes layer imports seven from the matrices layer, the permanents layer
+Each of the eight layers uses only `common-lisp` and
+`cl-photonic/conditions`. A layer that builds on another imports just the
+symbols it needs from it (the meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the photons layer imports seven from the matrices layer
 and two from the permanents layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
 photons layer, and the hardware layer imports three from the matrices
 layer and eleven from the meshes layer, and the devices layer imports two
-from the meshes layer, five from the photons layer, two from the sampling
+from the meshes layer, one from the permanents layer, six from the photons
+layer, two from the sampling
 layer and ten from the hardware layer, and the reports layer imports
 five from the matrices layer, four from the photons layer, nine from the
 hardware layer and nine from the devices layer), so each layer is usable
@@ -134,12 +181,15 @@ what was read and what was not.
 
 ## Loading
 
-cl-photonic has no dependencies. With the repository where ASDF finds it
-(for example in `~/quicklisp/local-projects/`):
+The system `cl-photonic` has no dependencies. With the repository where
+ASDF finds it (for example in `~/quicklisp/local-projects/`):
 
 ```lisp
 (asdf:load-system "cl-photonic")
 ```
+
+The conformance suite, `cl-photonic/conformance`, also needs
+[cl-falsify][], as the tests do.
 
 ## Running the Tests
 
@@ -174,7 +224,9 @@ Five tools in `tests/tools/` run on SBCL from the repository root:
   each one whose result differs from what the page shows.
 - `sbcl --non-interactive --no-userinit --load tests/tools/exports.lisp`
   checks that every exported symbol is named on its layer's page in
-  `docs/`, and that `cl-photonic` re-exports exactly the layers' symbols.
+  `docs/`, that `cl-photonic` re-exports exactly the layers' symbols, and
+  that the table of the [stable surface](#stable-surface) names the symbols
+  the `stable` suite tests.
 
 [cl-falsify]: https://github.com/thephoeron/cl-falsify
 
@@ -184,17 +236,17 @@ CI runs the test suite on GitHub Actions for every push and pull request
 that changes Lisp code, a system definition or the CI itself, on Ubuntu
 24.04 (x86-64), with each Lisp installed from its most recent binary
 release. Only SBCL has to pass for a run to pass; every implementation's
-result is shown. Results as of the CI run of 2026-12-18:
+result is shown. Results as of the CI run of 2026-12-22:
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 164 tests, 7673 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 164 tests, 7673 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 164 tests, 7673 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 164 tests, 7673 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 164 tests, 7673 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 164 tests, 7673 trials |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 164 tests, 7673 trials |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 177 tests, 7835 trials |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 177 tests, 7835 trials |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 177 tests, 7835 trials |
+| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 177 tests, 7835 trials |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 177 tests, 7835 trials |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 177 tests, 7835 trials |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 177 tests, 7835 trials |
 
 ## About this library
 

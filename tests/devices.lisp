@@ -311,6 +311,101 @@ from PRNG."
              (expect-argument-error (device) (funcall call :not-a-device)))
     (expect-argument-error (device device-name) (device-name 42))))
 
+;;; ------------------------------------------------------------------
+;;; What a device says it supports
+
+(defclass partial-device (device) ()
+  (:documentation "A device that implements three operations of the protocol."))
+
+(defmethod device-modes ((device partial-device))
+  "Four modes."
+  4)
+
+(defmethod inject ((device partial-device) input &key gram)
+  "Accept any INPUT."
+  (declare (ignore gram))
+  input)
+
+(defmethod detect ((device partial-device) count &key random-state uniform)
+  "No records, whatever COUNT is."
+  (declare (ignore count random-state uniform))
+  '())
+
+(defclass logged-device (partial-device) ()
+  (:documentation "A PARTIAL-DEVICE with auxiliary methods, which don't make
+an operation supported."))
+
+(defmethod set-phases :before ((device logged-device) drives)
+  "Do nothing before the primary method."
+  (declare (ignore drives)))
+
+(defmethod exact-distribution :around ((device logged-device))
+  "Do nothing around the primary method."
+  (call-next-method))
+
+(defclass declared-device (partial-device) ()
+  (:documentation "A device that answers each query itself."))
+
+(defmethod device-operations ((device declared-device))
+  "One operation fewer than the inherited answer."
+  (remove 'detect (call-next-method)))
+
+(defmethod device-time-limit ((device declared-device))
+  "Half a second."
+  1/2)
+
+(deftest devices-operations-known (:suite devices :claim "DEVICE-OPERATIONS lists every operation of the protocol for a simulated device, none for a device that implements none, exactly those with a primary method of a class below DEVICE otherwise, inherited ones included and auxiliary methods not, always in the protocol's order and as a fresh list; a class can answer for itself")
+  (flet ((operations (class) (device-operations (make-instance class :name "Test"))))
+    (let ((device (make-simulated-device (make-processor 2))))
+      (expect-equal '(device-modes device-detection device-simulated-p device-phases device-calibration set-phases
+                      program-device inject detect characterise-device exact-distribution)
+                    (device-operations device))
+      (expect (not (eq (device-operations device) (device-operations device))) "a fresh list each time"))
+    (expect-equal '() (operations 'stub-device))
+    (expect-equal '(device-modes inject detect) (operations 'partial-device))
+    (expect-equal '(device-modes inject detect) (operations 'logged-device))
+    (expect-equal '(device-modes inject) (operations 'declared-device))
+    (expect-argument-error (device device-operations) (device-operations 42))))
+
+(deftest devices-limits-known (:suite devices :claim "A device that declares nothing is not universal and has no photon or time limit; a simulated device is universal, has the photon limits of the layers below, read when asked, and no time limit; each query on something that is not a device signals ARGUMENT-ERROR")
+  (let ((stub (make-instance 'stub-device :name "Stub"))
+        (device (make-simulated-device (make-processor 2)))
+        (gram (uniform-gram-matrix 2 1/2)))
+    (expect-equal '(nil nil nil nil)
+                  (list (device-universal-p stub) (device-photon-limit stub) (device-photon-limit stub :gram gram)
+                        (device-time-limit stub)))
+    (expect-equal '(t 25 8 nil)
+                  (list (device-universal-p device) (device-photon-limit device) (device-photon-limit device :gram gram)
+                        (device-time-limit device)))
+    (let ((*photon-limit* 3))
+      (expect-equal '(3 3) (list (device-photon-limit device) (device-photon-limit device :gram gram))))
+    (let ((*distinguishability-limit* 5))
+      (expect-equal '(25 5) (list (device-photon-limit device) (device-photon-limit device :gram gram))))
+    (expect-equal 1/2 (device-time-limit (make-instance 'declared-device :name "Declared")))
+    (expect-argument-error (device device-universal-p) (device-universal-p :not-a-device))
+    (expect-argument-error (device device-photon-limit) (device-photon-limit :not-a-device :gram gram))
+    (expect-argument-error (device device-time-limit) (device-time-limit :not-a-device))))
+
+(deftest devices-photon-limit-holds (:suite devices :trials 150 :evidence (:max-failure-rate 1/50)
+                                      :claim "With *PHOTON-LIMIT* and *DISTINGUISHABILITY-LIMIT* set to 1 to 3, a simulated device of 2 or 3 modes takes a random input of as many photons as its limit, bunched or not, in INJECT, DETECT and EXACT-DISTRIBUTION; of one photon more, EXACT-DISTRIBUTION or an operation before it signals PHOTON-LIMIT-EXCEEDED")
+  (with-factors ((modes (integers 2 3)) (photon-limit (integers 1 3)) (distinguishability-limit (integers 1 3))
+                 (partial (booleans)) (seed (seeds)))
+    (let* ((*photon-limit* photon-limit)
+           (*distinguishability-limit* distinguishability-limit)
+           (prng (make-prng seed))
+           (device (make-simulated-device (make-processor modes))))
+      (flet ((outcome (photons)
+               (let ((gram (and partial (uniform-gram-matrix photons 1/2))))
+                 (handler-case (handler-bind ((method-substituted #'muffle-warning))
+                                 (inject device (random-fock-state prng modes photons) :gram gram)
+                                 (detect device 1 :uniform (uniform-from seed))
+                                 (exact-distribution device)
+                                 :taken)
+                   (photon-limit-exceeded () :refused)))))
+        (let ((limit (device-photon-limit device :gram (and partial (uniform-gram-matrix 1 1)))))
+          (expect-equal :taken (outcome limit) :description (format nil "~D photons" limit))
+          (expect-equal :refused (outcome (1+ limit)) :description (format nil "~D photons" (1+ limit))))))))
+
 (deftest devices-errors-name-the-device-operator (:suite devices :claim "An error or substitution a lower layer signals inside a device operation is signalled again as that operation's, with the same details: a wrong input, a non-unitary target, too many photons for the table method, and Clifford-Clifford giving way to the table for a bunched input")
   (let* ((processor (make-processor 2))
          (device (make-simulated-device processor)))
@@ -397,6 +492,10 @@ from PRNG."
           (lambda () (characterise-device device :photons 10 :random-state x))
           (lambda () (characterise-device device :uniform x))
           (lambda () (exact-distribution x))
+          (lambda () (device-operations x))
+          (lambda () (device-universal-p x))
+          (lambda () (device-photon-limit x))
+          (lambda () (device-time-limit x))
           (lambda () (make-sample-record :pattern x))
           (lambda () (make-sample-record :detection x))
           (lambda () (make-sample-record :device x))
@@ -435,9 +534,10 @@ from PRNG."
               "characterised")
       (expect (realp (nth-value 1 (program-device device (identity-matrix 3) :iterations 2))) "programmed"))))
 
-(deftest every-devices-export-is-covered (:suite devices :claim "Every symbol the devices package exports is one this suite tests, and the layer imports only the meshes, photons, sampling and hardware symbols it needs")
+(deftest every-devices-export-is-covered (:suite devices :claim "Every symbol the devices package exports is one this suite tests, and the layer imports only the meshes, permanents, photons, sampling and hardware symbols it needs")
   (let ((named '(device device-name device-modes device-detection device-simulated-p device-phases
                  device-calibration set-phases program-device inject detect characterise-device exact-distribution
+                 device-operations device-universal-p device-photon-limit device-time-limit
                  simulated-device simulated-device-processor make-simulated-device make-quix-device sample-record
                  make-sample-record sample-record-p sample-record-pattern sample-record-detection sample-record-device
                  sample-record-phases sample-record-calibration sample-record-timestamp sample-record-input
@@ -467,7 +567,9 @@ from PRNG."
                          collect (symbol-name s))
                  #'string<)))
     (expect-equal (list "MESH-P" "MESH-UNITARY") (imported-from '#:cl-photonic/meshes))
-    (expect-equal (list "DETECT-DISTRIBUTION" "DETECT-PATTERN" "DETECTION-TYPES" "FOCK-STATE-P" "LOSSY-OUTPUT-DISTRIBUTION")
+    (expect-equal (list "*PHOTON-LIMIT*") (imported-from '#:cl-photonic/permanents))
+    (expect-equal (list "*DISTINGUISHABILITY-LIMIT*" "DETECT-DISTRIBUTION" "DETECT-PATTERN" "DETECTION-TYPES" "FOCK-STATE-P"
+                        "LOSSY-OUTPUT-DISTRIBUTION")
                   (imported-from '#:cl-photonic/photons))
     (expect-equal (list "LOSSY-BOSON-SAMPLES" "SAMPLE-DISTRIBUTION") (imported-from '#:cl-photonic/sampling))
     (expect-equal (list "CHARACTERISE" "MESH-DRIVES" "PROCESSOR-ELEMENT-COUNT" "PROCESSOR-MODES" "PROCESSOR-NAME"

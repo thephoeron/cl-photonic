@@ -256,12 +256,15 @@ programming under imperfections and simulated characterisation.")
   (:import-from #:cl-photonic/meshes
                 #:mesh-p
                 #:mesh-unitary)
+  (:import-from #:cl-photonic/permanents
+                #:*photon-limit*)
   (:import-from #:cl-photonic/photons
                 #:fock-state-p
                 #:detection-types
                 #:detect-pattern
                 #:detect-distribution
-                #:lossy-output-distribution)
+                #:lossy-output-distribution
+                #:*distinguishability-limit*)
   (:import-from #:cl-photonic/sampling
                 #:lossy-boson-samples
                 #:sample-distribution)
@@ -289,6 +292,10 @@ programming under imperfections and simulated characterisation.")
            #:detect
            #:characterise-device
            #:exact-distribution
+           #:device-operations
+           #:device-universal-p
+           #:device-photon-limit
+           #:device-time-limit
            #:simulated-device
            #:simulated-device-processor
            #:make-simulated-device

@@ -1,23 +1,27 @@
 # cl-photonic roadmap
 
-This page plans cl-photonic from version 0.2 onward. It covers what the
-library will compute next, how each new result will be checked, and which
-vendors' processors it can model. The decisions it records are Colin's,
-made on 2026-12-19. Everything here that depends on a vendor publishing
-something, or on a vendor's permission, is listed under
-[Desiderata](#desiderata) as a hope, not as a commitment.
+This page plans cl-photonic from version 0.3 onward, and records what 0.2
+settled. It covers what the library will compute next, how each new result
+will be checked, and which vendors' processors it can model. The decisions
+it records are Colin's, made on 2026-12-19 and 2026-12-22. Everything here
+that depends on a vendor publishing something, or on a vendor's
+permission, is listed under [Desiderata](#desiderata) as a hope, not as a
+commitment.
 
 ## Where cl-photonic stands
 
-Version 0.1.0, released on 2026-12-18, simulates linear optics exactly and
-models QuiX Quantum's published processors. It drives no real hardware.
+Version 0.2.0 simulates linear optics exactly, models QuiX Quantum's
+published processors, and has a stable device protocol with a conformance
+suite. It drives no real hardware.
 
 - **Hardware:** presets for QuiX's 20-mode processor and for the published
   envelope of Alquor 2.0 (8, 20 and 32 modes). No other vendor.
-- **Devices:** one protocol of generic functions and one implementation of
-  it, the simulated device.
+- **Devices:** one protocol of generic functions, through which a device
+  also says what it supports, and one implementation of it, the simulated
+  device.
 - **open-blackfire:** decision D4 puts the adapter on open-blackfire's side,
-  so cl-photonic depends on neither open-blackfire nor protocol-phi.
+  so cl-photonic depends on neither open-blackfire nor protocol-phi. The
+  adapter is open-blackfire's photonic back end, since its version 0.1.0.
 
 ## How every new result is checked
 
@@ -83,16 +87,19 @@ then the next vendor, whose largest device needs that speed. Each release
 starts with a draft pull request and a plan for Colin's approval, and Colin
 merges and tags.
 
-1. **0.2.0, a stable protocol for open-blackfire.** Name the stable surface
-   in the README, trimmed to what the adapter calls (D5), so a change to it
-   is a breaking change by SemVer. Export a protocol conformance suite:
-   cl-falsify tests that any `device` subclass can be run through, so the
-   simulated device and anything that implements the protocol later are
-   checked the same way. Give the protocol a way to say what a device
-   supports (modes, detection, whether it can program a full unitary, its
-   photon and time limits) instead of only signalling
-   `unsupported-operation` after the fact. Gate: the adapter in
-   open-blackfire runs against it.
+1. **0.2.0, a stable protocol for open-blackfire (built).** The README names
+   the [stable surface](README.md#stable-surface): the 15 symbols the
+   adapter calls and two that a device's author needs (D5). SemVer promises
+   nothing below 1.0.0, so the README makes the promise itself: a change
+   that breaks a stable symbol gets a new minor version and a line in the
+   release notes. A separate system, `cl-photonic/conformance`, runs any
+   `device` subclass through the same cl-falsify tests, so the simulated
+   device and anything that implements the protocol later are
+   [checked the same way](docs/conformance.md). A device says which
+   operations it supports, whether it can be programmed to any unitary, and
+   its photon and time limits, instead of only signalling
+   `unsupported-operation` after the fact. Gate, met: open-blackfire
+   0.1.3's photonic back end passes its own tests against it.
 2. **0.3.0, squeezed and Gaussian states (D9).** A new layer of Gaussian
    states: covariance matrices and means, squeezing, displacement, and
    thermal noise and loss as Gaussian channels, through the existing
@@ -281,11 +288,11 @@ lparallel nor bordeaux-threads enters the core.
 ## Decisions
 
 Numbering continues from the build plan's D1 to D4. Colin made all seven on
-2026-12-19.
+2026-12-19, and settled D5's list on 2026-12-22.
 
 | Decision | Options | Decided |
 | --- | --- | --- |
-| **D5, the stable surface** | The full list the adapter might use, or only what the adapter calls | Trim it to what the adapter calls once it exists, and add the conformance suite either way |
+| **D5, the stable surface** | The full list the adapter might use, or only what the adapter calls | Trim it to what the adapter calls once it exists, and add the conformance suite either way. The adapter calls 15 symbols; `make-sample-record` and `unsupported-operation` join them for device authors |
 | **D6, the next vendor** | Quandela, ORCA, Aegiq or TuringQ | Quandela, the only one with published figures per processor and public access |
 | **D7, threads** | An optional system on bordeaux-threads; per-Lisp code behind reader conditionals; or stay single-threaded | An optional system following Structured Parallel Programming's patterns, built on lparallel |
 | **D8, drivers' dependencies** | Each driver in its own ASDF system, or everything in the core | One system per driver; the core stays dependency-free, as D2 decided |
@@ -295,8 +302,9 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
 
 ## Not verified
 
-- **open-blackfire's real needs:** the stable surface is to be trimmed to
-  the adapter's calls once the adapter exists (D5).
+- **A real device's time limit:** no simulated device declares one, so
+  `device-time-limit` and the conformance test of it have met only test
+  devices.
 - **Quandela's circuit format:** read in Perceval's source only. Whether the
   cloud accepts anything but protocol-buffer circuits is unknown.
 - **Quandela's Canopus:** none of the pages read lists it.

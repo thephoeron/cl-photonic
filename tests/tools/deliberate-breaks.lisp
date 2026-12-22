@@ -42,7 +42,7 @@ only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
     (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "sampling" "hardware" "devices" "reports"
-                    "cl-photonic" "tests/statistics" "tests/permanents" "tests/photons" "tests/sampling"
+                    "cl-photonic" "conformance/conformance" "tests/statistics" "tests/permanents" "tests/photons" "tests/sampling"
                     "tests/hardware" "tests/devices" "tests/reports"))
       (load (source name)))))
 
@@ -722,6 +722,40 @@ with OLD replaced by NEW."
     ("the hardware layer imports a fourth matrices symbol"
      ((import 'cl-photonic/matrices:identity-matrix '#:cl-photonic/hardware))
      (cl-photonic/tests::every-hardware-export-is-covered))
+    ("DEVICE-OPERATIONS counts auxiliary methods"
+     ((:edit "devices" "(eq (find '() (compute-applicable-methods function (cons device (make-list others)))
+                   :key #'method-qualifiers)" "(eq (first (compute-applicable-methods function (cons device (make-list others))))"))
+     (cl-photonic/tests::devices-operations-known))
+    ("DEVICE-OPERATIONS lists every operation"
+     ((:edit "devices" "when (%implemented-p operation arity device)" "when (integerp arity)"))
+     (cl-photonic/tests::devices-operations-known))
+    ("a device that declares nothing is universal"
+     ((:edit "devices" "(:method ((device device)) nil))
+
+(defgeneric device-photon-limit" "(:method ((device device)) t))
+
+(defgeneric device-photon-limit"))
+     (cl-photonic/tests::devices-limits-known))
+    ("the photon limit ignores the Gram matrix"
+     ((:edit "devices" "(if gram
+      (min" "(if nil
+      (min"))
+     (cl-photonic/tests::devices-limits-known cl-photonic/tests::devices-photon-limit-holds))
+    ("the photon limit with a Gram matrix ignores *PHOTON-LIMIT*"
+     ((:edit "devices" "(min *photon-limit* *distinguishability-limit*)" "*distinguishability-limit*"))
+     (cl-photonic/tests::devices-limits-known cl-photonic/tests::devices-photon-limit-holds))
+    ("the conformance suite believes any distance"
+     ((:edit "conformance/conformance" "(<= distance *tolerance*)" "(<= 0 distance)"))
+     (cl-photonic/tests::broken-devices-are-caught))
+    ("the conformance suite lets photons stray"
+     ((:edit "conformance/conformance" "(<= stray (+ (* modes (expt *tolerance* 2)) 1d-12))" "(<= stray 1)"))
+     (cl-photonic/tests::broken-devices-are-caught))
+    ("the conformance suite's false-alarm rate is a half"
+     ((:edit "conformance/conformance" "(defparameter *false-alarm-rate* 1d-6" "(defparameter *false-alarm-rate* 1/2"))
+     (cl-photonic/tests::simulated-devices-conform))
+    ("the conformance suite calls every probability consistent"
+     ((:edit "conformance/conformance" "(and (or (>= upper 1)" "(or t (or (>= upper 1)"))
+     (cl-photonic/tests::broken-devices-are-caught))
     ("a device error is signalled as the lower layer's"
      ((:edit "devices" "(argument-fail ,op (argument-error-name c) (argument-error-value c)" "(argument-fail (photonic-condition-operator c) (argument-error-name c) (argument-error-value c)"))
      (cl-photonic/tests::devices-errors-name-the-device-operator))
