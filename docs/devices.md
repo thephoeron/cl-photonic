@@ -13,9 +13,11 @@ output: every record keeps the full occupation of every mode
 as the detectors report it, and probability tables are computed from the
 records. It is pure Common Lisp. It uses `common-lisp` and
 `cl-photonic/conditions`, and imports two symbols from
-[`cl-photonic/meshes`](meshes.md) (`mesh-p`, `mesh-unitary`), five from
+[`cl-photonic/meshes`](meshes.md) (`mesh-p`, `mesh-unitary`), one from
+[`cl-photonic/permanents`](permanents.md) (`*photon-limit*`), six from
 [`cl-photonic/photons`](photons.md) (`fock-state-p`, `detection-types`,
-`detect-pattern`, `detect-distribution`, `lossy-output-distribution`), two
+`detect-pattern`, `detect-distribution`, `lossy-output-distribution`,
+`*distinguishability-limit*`), two
 from [`cl-photonic/sampling`](sampling.md) (`lossy-boson-samples`,
 `sample-distribution`) and ten from [`cl-photonic/hardware`](hardware.md)
 (`processor-p`, `processor-name`, `processor-modes`,
@@ -234,6 +236,82 @@ the new reference.
  :DETECTOR-NOISE 0)
 ```
 
+## What a device supports
+
+A device can be asked what it supports before it is used, instead of being
+tried until it signals `unsupported-operation`. These four queries answer
+on every device. They were added in 0.2.0.
+
+### `device-operations` *device*
+
+The protocol operations the device supports, as a fresh list of their
+names in the protocol's order. `device-name` and the four queries of this
+section always work, so they aren't listed. A class needs to do nothing
+for this: an operation is listed when the device's class, or a superclass
+below `device`, has a primary method for it. A class whose methods
+specialise an argument after the device, or signal `unsupported-operation`
+themselves, defines its own method.
+
+```lisp
+(defclass fixed-chip (device) ())
+
+(defmethod device-modes ((device fixed-chip)) 12)
+
+(defmethod inject ((device fixed-chip) input &key gram) (declare (ignore gram)) input)
+
+(device-operations (make-instance 'fixed-chip :name "Fixed chip"))
+(DEVICE-MODES INJECT)
+
+(device-operations *device*)
+(DEVICE-MODES DEVICE-DETECTION DEVICE-SIMULATED-P DEVICE-PHASES
+ DEVICE-CALIBRATION SET-PHASES PROGRAM-DEVICE INJECT DETECT CHARACTERISE-DEVICE
+ EXACT-DISTRIBUTION)
+```
+
+### `device-universal-p` *device*
+
+True when the device's design lets `program-device` realise any unitary on
+its modes, up to phases that photon counting can't see and the device's
+own imperfections. False, the default, also when a device doesn't say.
+True for a simulated device, since both of the hardware layer's layouts,
+Clements and Reck, realise any unitary; how close it comes with coupler
+errors is `program-device`'s second value.
+
+```lisp
+(device-universal-p *device*)
+T
+```
+
+### `device-photon-limit` *device* `&key` *gram*
+
+The number of photons up to which the device takes every input, whatever
+modes they are in, for every operation it supports, or `nil`, the default,
+when it declares no limit. *gram* is as for `inject`. Past the limit an
+operation may still work, and otherwise signals `photon-limit-exceeded`. A
+simulated device's limits are `*photon-limit*` and, with *gram*,
+`*distinguishability-limit*` if that is smaller; past the second it can
+still `detect` partly distinguishable photons in separate modes, but not
+give their exact distribution.
+
+```lisp
+(device-photon-limit *device*)
+25
+
+(device-photon-limit *device* :gram (uniform-gram-matrix 2 1/2))
+8
+```
+
+### `device-time-limit` *device*
+
+The longest one call of `detect` may run on the device, in seconds, or
+`nil`, the default, when it declares no limit. A simulated device declares
+none.
+
+```lisp
+(device-time-limit *device*)
+NIL
+```
+
 ## The simulated device
 
 ### class `simulated-device`
@@ -348,7 +426,7 @@ it does not flush the products inside a Gram-weighted permanent.
 
 ## How the layer is tested
 
-The cl-falsify suite `devices` has 15 tests: a lossless device programmed
+The cl-falsify suite `devices` has 18 tests: a lossless device programmed
 to a Haar-random unitary's mesh against the photons layer's distribution
 of that unitary, with both detector models; a lossy device with coupler
 errors, crosstalk and partial distinguishability against the photons
@@ -356,7 +434,9 @@ layer's lossy distribution; `detect` against the sampling layer's samples
 from the same deviates; Pearson's test of 3000 records against the exact
 distribution for five inputs; records, threshold records and
 `make-sample-record`; programming, characterisation and the QuiX device;
-every operation on a device that implements none of the protocol; errors
+every operation on a device that implements none of the protocol; what
+devices say they support, and simulated devices held to their photon
+limits; errors
 of the lower layers signalled again under the device's operator; hostile
 arguments; strict float traps; and a check that every export is tested.
 Under sb-cover every branch of `src/devices.lisp` is taken, and each of

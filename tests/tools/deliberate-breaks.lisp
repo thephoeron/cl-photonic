@@ -722,6 +722,28 @@ with OLD replaced by NEW."
     ("the hardware layer imports a fourth matrices symbol"
      ((import 'cl-photonic/matrices:identity-matrix '#:cl-photonic/hardware))
      (cl-photonic/tests::every-hardware-export-is-covered))
+    ("DEVICE-OPERATIONS counts auxiliary methods"
+     ((:edit "devices" "(eq (find '() (compute-applicable-methods function (cons device (make-list others)))
+                   :key #'method-qualifiers)" "(eq (first (compute-applicable-methods function (cons device (make-list others))))"))
+     (cl-photonic/tests::devices-operations-known))
+    ("DEVICE-OPERATIONS lists every operation"
+     ((:edit "devices" "when (%implemented-p operation arity device)" "when (integerp arity)"))
+     (cl-photonic/tests::devices-operations-known))
+    ("a device that declares nothing is universal"
+     ((:edit "devices" "(:method ((device device)) nil))
+
+(defgeneric device-photon-limit" "(:method ((device device)) t))
+
+(defgeneric device-photon-limit"))
+     (cl-photonic/tests::devices-limits-known))
+    ("the photon limit ignores the Gram matrix"
+     ((:edit "devices" "(if gram
+      (min" "(if nil
+      (min"))
+     (cl-photonic/tests::devices-limits-known cl-photonic/tests::devices-photon-limit-holds))
+    ("the photon limit with a Gram matrix ignores *PHOTON-LIMIT*"
+     ((:edit "devices" "(min *photon-limit* *distinguishability-limit*)" "*distinguishability-limit*"))
+     (cl-photonic/tests::devices-limits-known cl-photonic/tests::devices-photon-limit-holds))
     ("a device error is signalled as the lower layer's"
      ((:edit "devices" "(argument-fail ,op (argument-error-name c) (argument-error-value c)" "(argument-fail (photonic-condition-operator c) (argument-error-name c) (argument-error-value c)"))
      (cl-photonic/tests::devices-errors-name-the-device-operator))

@@ -74,7 +74,8 @@ and two from the permanents layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
 photons layer, and the hardware layer imports three from the matrices
 layer and eleven from the meshes layer, and the devices layer imports two
-from the meshes layer, five from the photons layer, two from the sampling
+from the meshes layer, one from the permanents layer, six from the photons
+layer, two from the sampling
 layer and ten from the hardware layer, and the reports layer imports
 five from the matrices layer, four from the photons layer, nine from the
 hardware layer and nine from the devices layer), so each layer is usable

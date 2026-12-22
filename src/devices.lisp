@@ -22,6 +22,10 @@
 ;;;;       timestamp, the input and whether the device was simulated; and
 ;;;;       the probability table computed from records.
 ;;;;
+;;;; Since 0.2.0 (ROADMAP.md) a device also says which operations it
+;;;; supports, whether it can be programmed to any unitary, and its photon and
+;;;; time limits, so that a caller can ask first.
+;;;;
 ;;;; A record of threshold detection shows only click or no click in each
 ;;;; mode, so a count above one is lost: bunched occupations appear in the
 ;;;; records only with number-resolving detection.
@@ -162,6 +166,68 @@ calibration reference it now records.")
 for its injected input, when the device can compute it.")
   (:method ((device t)) (not-a-device 'exact-distribution device))
   (:method ((device device)) (unsupported 'exact-distribution device)))
+
+;;; ------------------------------------------------------------------
+;;; Asking a device what it supports (ROADMAP.md, 0.2.0)
+
+(defparameter *protocol-operations*
+  '((device-modes . 1) (device-detection . 1) (device-simulated-p . 1) (device-phases . 1)
+    (device-calibration . 1) (set-phases . 2) (program-device . 2) (inject . 2) (detect . 2)
+    (characterise-device . 1) (exact-distribution . 1))
+  "The protocol's operations that a device may leave out, each with its
+number of required arguments, in the order the protocol defines them.")
+
+(defun %implemented-p (operation arity device)
+  "True when calling OPERATION, which takes ARITY required arguments, on
+DEVICE would run a primary method other than the class DEVICE's own, the
+one that signals UNSUPPORTED-OPERATION.  Every argument after DEVICE is
+taken to be NIL, so a method that specialises one of them isn't seen."
+  (let ((function (fdefinition operation))
+        (others (1- arity)))
+    (not (eq (find '() (compute-applicable-methods function (cons device (make-list others)))
+                   :key #'method-qualifiers)
+             (find-method function '() (cons (find-class 'device)
+                                             (make-list others :initial-element (find-class t))))))))
+
+(defgeneric device-operations (device)
+  (:documentation "The protocol operations DEVICE supports, as a fresh list
+of their names in the protocol's order; the others signal
+UNSUPPORTED-OPERATION.  DEVICE-NAME and the four queries DEVICE-OPERATIONS,
+DEVICE-UNIVERSAL-P, DEVICE-PHOTON-LIMIT and DEVICE-TIME-LIMIT answer on
+every device, so they aren't listed.
+
+By default an operation is listed when DEVICE's class, or a superclass
+below DEVICE, has a primary method for it.  A class whose methods
+specialise an argument after the device, or signal UNSUPPORTED-OPERATION
+themselves, needs its own method here.")
+  (:method ((device t)) (not-a-device 'device-operations device))
+  (:method ((device device))
+    (loop for (operation . arity) in *protocol-operations*
+          when (%implemented-p operation arity device)
+            collect operation)))
+
+(defgeneric device-universal-p (device)
+  (:documentation "True when DEVICE's design lets PROGRAM-DEVICE realise any
+unitary on its modes, up to phases that photon counting can't see and the
+device's own imperfections.  False, the default, also when a device doesn't
+say.")
+  (:method ((device t)) (not-a-device 'device-universal-p device))
+  (:method ((device device)) nil))
+
+(defgeneric device-photon-limit (device &key gram)
+  (:documentation "The number of photons up to which DEVICE takes every
+input, whatever modes they are in, for every operation it supports: a
+non-negative integer, or NIL, the default, when it declares none.  GRAM is
+as for INJECT: NIL for indistinguishable photons.  Past the limit an
+operation may still work, and otherwise signals PHOTON-LIMIT-EXCEEDED.")
+  (:method ((device t) &key gram) (declare (ignore gram)) (not-a-device 'device-photon-limit device))
+  (:method ((device device) &key gram) (declare (ignore gram)) nil))
+
+(defgeneric device-time-limit (device)
+  (:documentation "The longest one call of DETECT may run on DEVICE, in
+seconds: a positive real, or NIL, the default, when it declares none.")
+  (:method ((device t)) (not-a-device 'device-time-limit device))
+  (:method ((device device)) nil))
 
 ;;; ------------------------------------------------------------------
 ;;; F8.2  The simulated device
@@ -329,6 +395,19 @@ n counting the device's characterisations from 1."
     (as-operator ('exact-distribution)
       (detect-distribution (lossy-output-distribution (device-matrix device) input :gram (%gram device))
                            (%detection device)))))
+
+(defmethod device-universal-p ((device simulated-device))
+  "True: both of the hardware layer's layouts, Clements and Reck, realise
+any unitary."
+  t)
+
+(defmethod device-photon-limit ((device simulated-device) &key gram)
+  "*PHOTON-LIMIT* for indistinguishable photons.  With GRAM, no more than
+*DISTINGUISHABILITY-LIMIT*, which bounds EXACT-DISTRIBUTION and any input
+with two photons in one mode."
+  (if gram
+      (min *photon-limit* *distinguishability-limit*)
+      *photon-limit*))
 
 ;;; ------------------------------------------------------------------
 ;;; F8.3  Sample records
