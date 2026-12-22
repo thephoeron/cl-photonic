@@ -7,9 +7,10 @@ hardware back end for open-blackfire.
 
 **Status: version 0.2.0: a [stable surface](#stable-surface) for
 open-blackfire, devices that say what they support, and a
-[conformance suite](docs/conformance.md) for them.** Every layer below is documented page by page in
-[docs/](docs/README.md), tested with cl-falsify, and covered branch by
-branch on SBCL. What it does, layer by layer:
+[conformance suite](docs/conformance.md) for them.** Every layer below is
+documented page by page in [docs/](docs/README.md), tested with
+cl-falsify, and covered branch by branch on SBCL. What it does, layer by
+layer:
 
 - **Matrices**: complex matrices, Householder QR, unitarity checks
   and Haar-random unitaries.
@@ -59,9 +60,9 @@ branch on SBCL. What it does, layer by layer:
 ## Stable surface
 
 Until 1.0.0, Semantic Versioning lets any release change anything
-(rule 4 of [SemVer 2.0.0](https://semver.org/)). cl-photonic promises more for
-the 17 symbols below, as they are described here: a change that breaks one
-of them gets a new minor version, 0.*y*.0, and a line in the release notes
+(rule 4 of [SemVer 2.0.0](https://semver.org/)). cl-photonic promises
+more for the 17 symbols below, as they are described here: a change that
+breaks one of them gets a new minor version, 0.*y*.0, and a line in the release notes
 that names the symbol. The first 15 are what
 [open-blackfire](https://github.com/thephoeron/open-blackfire)'s photonic
 back end calls; the last two are for the author of a device. Each is
@@ -112,8 +113,7 @@ table and checks what it promises.
 | `cl-photonic/conformance` | the conformance suite, in its own system and not re-exported |
 
 Each of the eight layers uses only `common-lisp` and
-`cl-photonic/conditions`. A layer
-that builds on another imports just the symbols it needs from it (the
+`cl-photonic/conditions`. A layer that builds on another imports just the symbols it needs from it (the
 meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the photons layer imports seven from the matrices layer
 and two from the permanents layer, the sampling layer imports three
@@ -181,8 +181,8 @@ what was read and what was not.
 
 ## Loading
 
-The system `cl-photonic` has no dependencies. With the repository where ASDF finds it
-(for example in `~/quicklisp/local-projects/`):
+The system `cl-photonic` has no dependencies. With the repository where
+ASDF finds it (for example in `~/quicklisp/local-projects/`):
 
 ```lisp
 (asdf:load-system "cl-photonic")

@@ -1,12 +1,12 @@
 # cl-photonic roadmap
 
 This page plans cl-photonic from version 0.3 onward, and records what 0.2
-settled. It covers what the
-library will compute next, how each new result will be checked, and which
-vendors' processors it can model. The decisions it records are Colin's,
-made on 2026-12-19 and 2026-12-22. Everything here that depends on a vendor publishing
-something, or on a vendor's permission, is listed under
-[Desiderata](#desiderata) as a hope, not as a commitment.
+settled. It covers what the library will compute next, how each new result
+will be checked, and which vendors' processors it can model. The decisions
+it records are Colin's, made on 2026-12-19 and 2026-12-22. Everything here
+that depends on a vendor publishing something, or on a vendor's
+permission, is listed under [Desiderata](#desiderata) as a hope, not as a
+commitment.
 
 ## Where cl-photonic stands
 
