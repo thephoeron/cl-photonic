@@ -27,7 +27,9 @@ from [`cl-photonic/sampling`](sampling.md) (`lossy-boson-samples`,
 
 No live device is implemented: a live device needs a vendor's control
 software, which is outside this library. The protocol is written so that
-one can be added as a subclass of `device` without changing the layer.
+one can be added as a subclass of `device` without changing the layer, and
+the [conformance suite](conformance.md) checks such a device against what
+the protocol promises.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them. The examples use the hardware page's

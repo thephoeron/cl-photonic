@@ -12,12 +12,14 @@
 ;;;; or (readers, predicates, type names) in the section of the
 ;;;; constructor or class it belongs to.  Which of the two each symbol has
 ;;;; is counted.  The top-level
-;;;; package cl-photonic must export exactly the layers' symbols.  Prints
-;;;; each symbol that is missing and exits 1 if any is.
+;;;; package cl-photonic must export exactly the layers' symbols, and the
+;;;; table of the stable surface in README.md must name exactly the symbols
+;;;; that the suite in tests/stable.lisp tests.  Prints each symbol that is
+;;;; missing and exits 1 if any is.
 
 (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))
 (push (uiop:getcwd) asdf:*central-registry*)
-(asdf:load-system "cl-photonic")
+(ql:quickload "cl-photonic/tests" :silent t)
 
 (defpackage #:cl-photonic/exports (:use #:cl))
 (in-package #:cl-photonic/exports)
@@ -48,6 +50,20 @@ backquotes."
     (do-external-symbols (s package) (push s symbols))
     (sort symbols #'string< :key #'symbol-name)))
 
+(defun stable-names ()
+  "The names in the first column of README.md's table of the stable surface."
+  (loop with inside = nil
+        for line in (page-lines (merge-pathnames "README.md" (uiop:getcwd)))
+        when (uiop:string-prefix-p "## " line)
+          do (setf inside (search "stable surface" line))
+        when (and inside (uiop:string-prefix-p "| `" line))
+          collect (subseq line 3 (position #\` line :start 3))))
+
+(defun tested-stable-names ()
+  "The names of the symbols that tests/stable.lisp pins."
+  (loop for (nil . symbols) in cl-photonic/tests::+stable-symbols+
+        append (mapcar (lambda (s) (string-downcase (symbol-name s))) symbols)))
+
 (let ((missing 0) (all '()))
   (dolist (layer *layers*)
     (let* ((package (find-package (format nil "CL-PHOTONIC/~:@(~A~)" layer)))
@@ -66,5 +82,9 @@ backquotes."
     (format t "~&cl-photonic: ~D exported~@[; not from a layer: ~{~(~A~)~^, ~}~]~@[; not re-exported: ~{~(~A~)~^, ~}~].~%"
             (length top) extra absent)
     (incf missing (+ (length extra) (length absent))))
+  (let ((difference (set-exclusive-or (stable-names) (tested-stable-names) :test #'string=)))
+    (format t "~&stable surface: ~D in README.md~@[; named or tested, but not both: ~{~A~^, ~}~].~%"
+            (length (stable-names)) difference)
+    (incf missing (length difference)))
   (format t "~&~:[~D problem~:P~;Every exported symbol is documented~].~%" (zerop missing) missing)
   (uiop:quit (if (zerop missing) 0 1)))

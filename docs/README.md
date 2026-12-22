@@ -2,7 +2,9 @@
 
 cl-photonic has one package per layer, a package for its conditions, and
 the top-level package `cl-photonic`, which exports every symbol the others
-export. Each layer uses only `common-lisp` and `cl-photonic/conditions`. A
+export. The conformance suite is a system and a package of its own. The
+[README](../README.md#stable-surface) lists the symbols that are stable.
+Each layer uses only `common-lisp` and `cl-photonic/conditions`. A
 layer that builds on another imports just the symbols it needs from it (the
 meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the photons layer imports seven from the matrices layer
