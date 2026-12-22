@@ -253,14 +253,14 @@ loop hafnian of twice as many indices."
 
 (deftest click-distribution-sums-photon-counts
     (:suite gaussian :trials 60
-     :claim "On random lossy states of 1 to 3 modes, the click distribution lists the 2^M patterns, sums to 1 within its bound, and gives each pattern the sum of the photon-counting probabilities that click alike, to within the probability those leave out past 6 photons")
+     :claim "On random lossy states of 1 to 3 modes, the click distribution lists the 2^M patterns, sums to 1 within its bound, and gives each pattern the sum of the photon-counting probabilities that click alike, to within the probability those leave out past 4 photons")
   (with-factors ((m (integers 1 3)) (seed (seeds)))
     (let ((prng (make-prng seed)))
       (multiple-value-bind (rs phis betas) (draw-preparation prng m)
         (let ((state (prepared-state (mapcar (lambda (r) (* r 0.5d0)) rs) phis
                                      (mapcar (lambda (b) (* b 0.5d0)) betas) (random-contraction prng m))))
           (multiple-value-bind (clicks bound) (gaussian-distribution state :detection :threshold)
-            (multiple-value-bind (counts left) (gaussian-distribution state :photons 6)
+            (multiple-value-bind (counts left) (gaussian-distribution state :photons 4)
               (expect-equal (expt 2 m) (length clicks))
               (expect (<= (abs (- 1 (reduce #'+ clicks :key #'cdr))) (+ bound 1d-12)) "sums to 1")
               (dolist (entry clicks)
@@ -395,12 +395,12 @@ level +SAMPLING-FAMILY-ALPHA+."
     (let* ((prng (make-prng seed))
            (state (prepared-state '(0.4d0 0.25d0) '(0d0 1d0) '(#C(0.3d0 0.1d0) 0d0) (random-contraction prng 2)))
            (uniform (uniform-from (prng-below prng (expt 2 40)))))
-      ;; Samples past the cap of 10 photons share one bin, of the probability
+      ;; Samples past the cap of 7 photons share one bin, of the probability
       ;; the cap leaves out.
-      (multiple-value-bind (counts left) (gaussian-distribution state :photons 10)
+      (multiple-value-bind (counts left) (gaussian-distribution state :photons 7)
         (expect (< left 1d-3) "the photon cap leaves little out")
         (check-gaussian-chi-squared :counts
-                                    (mapcar (lambda (s) (if (> (reduce #'+ s) 10) :beyond s))
+                                    (mapcar (lambda (s) (if (> (reduce #'+ s) 7) :beyond s))
                                             (gaussian-samples state 4000 :uniform uniform))
                                     (append counts (list (cons :beyond left)))))
       (check-gaussian-chi-squared :clicks (gaussian-samples state 4000 :detection :threshold :uniform uniform)

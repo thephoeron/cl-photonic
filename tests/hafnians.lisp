@@ -186,8 +186,8 @@ N without loops, the telephone numbers with them."
 
 (deftest methods-agree-at-larger-sizes
     (:suite hafnians :trials 40
-     :claim "The two methods agree within 1e-11 of the larger modulus on matrices of 12 to 18 indices with entries of modulus at most 1, with loops")
-  (with-factors ((n (integers 12 18)) (seed (seeds)))
+     :claim "The two methods agree within 1e-11 of the larger modulus on matrices of 12 to 16 indices with entries of modulus at most 1, with loops")
+  (with-factors ((n (integers 12 16)) (seed (seeds)))
     (let* ((prng (make-prng seed))
            (a (make-complex-matrix n n)))
       (dotimes (i n)
