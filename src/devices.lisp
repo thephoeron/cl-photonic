@@ -136,8 +136,9 @@ mesh; returns the drives and how far the device is from TARGET.")
 
 (defgeneric inject (device input &key gram)
   (:documentation "Set the light DEVICE takes: the Fock state INPUT, with
-the photons' internal states given by GRAM as for the photons layer.
-Returns INPUT.")
+the photons' internal states given by GRAM as for the photons layer, or,
+on a device whose DEVICE-INPUT-TYPES include :GAUSSIAN, the Gaussian
+state INPUT of the gaussian layer, with no GRAM.  Returns INPUT.")
   (:method ((device t) input &key gram)
     (declare (ignore input gram)) (not-a-device 'inject device))
   (:method ((device device) input &key gram)
@@ -163,7 +164,9 @@ calibration reference it now records.")
 
 (defgeneric exact-distribution (device)
   (:documentation "The exact distribution of what DEVICE's detectors report
-for its injected input, when the device can compute it.")
+for its injected input, when the device can compute it.  For a Gaussian
+input a device may return as the second value the sum of bounds on the
+rounding errors of the table's probabilities.")
   (:method ((device t)) (not-a-device 'exact-distribution device))
   (:method ((device device)) (unsupported 'exact-distribution device)))
 
@@ -192,9 +195,9 @@ taken to be NIL, so a method that specialises one of them isn't seen."
 (defgeneric device-operations (device)
   (:documentation "The protocol operations DEVICE supports, as a fresh list
 of their names in the protocol's order; the others signal
-UNSUPPORTED-OPERATION.  DEVICE-NAME and the four queries DEVICE-OPERATIONS,
-DEVICE-UNIVERSAL-P, DEVICE-PHOTON-LIMIT and DEVICE-TIME-LIMIT answer on
-every device, so they aren't listed.
+UNSUPPORTED-OPERATION.  DEVICE-NAME and the five queries DEVICE-OPERATIONS,
+DEVICE-UNIVERSAL-P, DEVICE-PHOTON-LIMIT, DEVICE-TIME-LIMIT and
+DEVICE-INPUT-TYPES answer on every device, so they aren't listed.
 
 By default an operation is listed when DEVICE's class, or a superclass
 below DEVICE, has a primary method for it.  A class whose methods
@@ -228,6 +231,13 @@ operation may still work, and otherwise signals PHOTON-LIMIT-EXCEEDED.")
 seconds: a positive real, or NIL, the default, when it declares none.")
   (:method ((device t)) (not-a-device 'device-time-limit device))
   (:method ((device device)) nil))
+
+(defgeneric device-input-types (device)
+  (:documentation "The kinds of light INJECT takes on DEVICE, as a fresh list
+of keywords: :FOCK for Fock states, the default and the only kind before
+0.3.0, and :GAUSSIAN for Gaussian states of the gaussian layer.")
+  (:method ((device t)) (not-a-device 'device-input-types device))
+  (:method ((device device)) (list :fock)))
 
 ;;; ------------------------------------------------------------------
 ;;; F8.2  The simulated device
@@ -340,14 +350,26 @@ programming distance to TARGET (to the mesh's unitary for a mesh)."
       (values (set-phases device drives) distance))))
 
 (defmethod inject ((device simulated-device) input &key gram)
+  "Inject a Fock state, with or without GRAM, or a Gaussian state of the
+device's modes, without GRAM."
   (let ((modes (device-modes device)))
-    (unless (and (fock-state-p input) (= (length input) modes))
-      (argument-fail 'inject 'input input (format nil "a Fock state of ~D modes" modes)))
-    ;; No samples, but every check of the input and GRAM the sampler makes.
-    (handler-bind ((method-substituted #'muffle-warning))
-      (as-operator ('inject) (lossy-boson-samples (device-matrix device) input 0 :gram gram)))
-    (setf (%input device) (copy-list input) (%gram device) gram)
+    (cond ((and (gaussian-state-p input) (= (gaussian-modes input) modes))
+           (when gram
+             (argument-fail 'inject 'gram gram "NIL: a Gaussian input takes no Gram matrix"))
+           (setf (%input device) input (%gram device) nil))
+          ((and (fock-state-p input) (= (length input) modes))
+           ;; No samples, but every check of the input and GRAM the sampler makes.
+           (handler-bind ((method-substituted #'muffle-warning))
+             (as-operator ('inject) (lossy-boson-samples (device-matrix device) input 0 :gram gram)))
+           (setf (%input device) (copy-list input) (%gram device) gram))
+          (t (argument-fail 'inject 'input input
+                            (format nil "a Fock state or a Gaussian state of ~D modes" modes))))
     input))
+
+(defun record-input (input)
+  "INPUT as a sample record keeps it: a fresh copy of a Fock state, a
+Gaussian state as it is, since nothing changes one."
+  (if (gaussian-state-p input) input (copy-list input)))
 
 (defun injected-input (operator device)
   "DEVICE's injected input, or an ARGUMENT-ERROR from OPERATOR."
@@ -358,9 +380,13 @@ programming distance to TARGET (to the mesh's unitary for a mesh)."
   (let ((input (injected-input 'detect device)))
     (let* ((detection (%detection device))
            (patterns (as-operator ('detect)
-                       (lossy-boson-samples (device-matrix device) input count :gram (%gram device)
-                                                                              :random-state random-state
-                                                                              :uniform uniform)))
+                       (if (gaussian-state-p input)
+                           (gaussian-samples (apply-network input (device-matrix device)) count
+                                             :detection detection :random-state random-state
+                                             :uniform uniform)
+                           (lossy-boson-samples (device-matrix device) input count :gram (%gram device)
+                                                                                  :random-state random-state
+                                                                                  :uniform uniform))))
            (time (timestamp 'detect device))
            (phases (%phases device)))
       (mapcar (lambda (pattern)
@@ -370,7 +396,7 @@ programming distance to TARGET (to the mesh's unitary for a mesh)."
                                      :phases (copy-seq phases)
                                      :calibration (copy-list (%calibration device))
                                      :timestamp time
-                                     :input (copy-list input)
+                                     :input (record-input input)
                                      :simulated-p t))
               patterns))))
 
@@ -391,10 +417,33 @@ n counting the device's characterisations from 1."
     (values moduli (copy-list (%calibration device)))))
 
 (defmethod exact-distribution ((device simulated-device))
+  "For a Fock state, every pattern the detectors can report.  For a
+Gaussian state on threshold detectors, every click pattern, and as the
+second value the sum of the bounds on their rounding errors.  A Gaussian
+state on number-resolving detectors has no end of patterns, so the device
+signals UNSUPPORTED-OPERATION, whose description points to the gaussian
+layer's GAUSSIAN-DISTRIBUTION with a photon cap."
   (let ((input (injected-input 'exact-distribution device)))
-    (as-operator ('exact-distribution)
-      (detect-distribution (lossy-output-distribution (device-matrix device) input :gram (%gram device))
-                           (%detection device)))))
+    (cond ((not (gaussian-state-p input))
+           (as-operator ('exact-distribution)
+             (detect-distribution (lossy-output-distribution (device-matrix device) input
+                                                             :gram (%gram device))
+                                  (%detection device))))
+          ((eq (%detection device) :threshold)
+           (as-operator ('exact-distribution)
+             (gaussian-distribution (apply-network input (device-matrix device)) :detection :threshold)))
+          (t (error 'unsupported-operation
+                    :operator 'exact-distribution :device (device-name device)
+                    :operation (concatenate 'string
+                                            "EXACT-DISTRIBUTION of a Gaussian input on number-resolving "
+                                            "detectors, whose patterns never end; for the table up to a "
+                                            "photon cap, with the probability left out, call "
+                                            "GAUSSIAN-DISTRIBUTION with :PHOTONS on the state after "
+                                            "the device's transfer matrix (APPLY-NETWORK)"))))))
+
+(defmethod device-input-types ((device simulated-device))
+  "Fock states and Gaussian states."
+  (list :fock :gaussian))
 
 (defmethod device-universal-p ((device simulated-device))
   "True: both of the hardware layer's layouts, Clements and Reck, realise
@@ -421,7 +470,7 @@ how.  See MAKE-SAMPLE-RECORD."
   (phases #() :type simple-vector :read-only t)
   (calibration '() :type list :read-only t)
   (timestamp 0 :type integer :read-only t)
-  (input '() :type list :read-only t)
+  (input '() :type (or list gaussian-state) :read-only t)
   (simulated-p t :read-only t))
 
 (setf (documentation 'sample-record-pattern 'function) "What the detectors reported in each mode: counts for number-resolving detection, 1 or 0 for threshold detection."
@@ -430,7 +479,7 @@ how.  See MAKE-SAMPLE-RECORD."
       (documentation 'sample-record-phases 'function) "The device's phase setting, a vector of its drives."
       (documentation 'sample-record-calibration 'function) "The calibration reference in effect, a property list."
       (documentation 'sample-record-timestamp 'function) "When the record was made, a universal time."
-      (documentation 'sample-record-input 'function) "The Fock state injected."
+      (documentation 'sample-record-input 'function) "The input injected: a Fock state, or a Gaussian state."
       (documentation 'sample-record-simulated-p 'function) "True when a simulated device made the record, false for a live one.")
 
 (setf (documentation 'sample-record-p 'function) "True when the argument is a sample record.")
@@ -441,8 +490,8 @@ how.  See MAKE-SAMPLE-RECORD."
 PATTERN, a list of non-negative integers (each 0 or 1 for :THRESHOLD
 detection); DETECTION; DEVICE, a string; PHASES, a sequence of reals,
 kept as a vector of double-floats; CALIBRATION, a property list;
-TIMESTAMP, a universal time; INPUT, a Fock state of as many modes as
-PATTERN; and SIMULATED-P, true or false."
+TIMESTAMP, a universal time; INPUT, a Fock state or a Gaussian state of
+as many modes as PATTERN; and SIMULATED-P, true or false."
   (unless (fock-state-p pattern)
     (argument-fail 'make-sample-record 'pattern pattern "a list of non-negative integers"))
   (unless (member detection (detection-types))
@@ -457,12 +506,15 @@ PATTERN; and SIMULATED-P, true or false."
     (argument-fail 'make-sample-record 'calibration calibration "a property list"))
   (unless (typep timestamp '(integer 0))
     (argument-fail 'make-sample-record 'timestamp timestamp "a universal time"))
-  (unless (and (fock-state-p input) (= (length input) (length pattern)))
-    (argument-fail 'make-sample-record 'input input "a Fock state of as many modes as PATTERN"))
+  (unless (if (gaussian-state-p input)
+              (= (gaussian-modes input) (length pattern))
+              (and (fock-state-p input) (= (length input) (length pattern))))
+    (argument-fail 'make-sample-record 'input input
+                   "a Fock state or a Gaussian state of as many modes as PATTERN"))
   (%make-sample-record :pattern (copy-list pattern) :detection detection :device device
                        :phases (map 'simple-vector (lambda (d) (coerce d 'double-float)) phases)
                        :calibration (copy-list calibration) :timestamp timestamp
-                       :input (copy-list input) :simulated-p (and simulated-p t)))
+                       :input (record-input input) :simulated-p (and simulated-p t)))
 
 (defun records-distribution (records)
   "The probability table of RECORDS, a non-empty list of sample records of

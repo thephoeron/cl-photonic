@@ -12,6 +12,16 @@
 
 (defpackage #:cl-photonic/conformance
   (:use #:cl #:cl-falsify #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state-p
+                #:gaussian-modes
+                #:gaussian-mean
+                #:gaussian-number-matrix
+                #:gaussian-pair-matrix
+                #:vacuum-state
+                #:squeeze
+                #:displace
+                #:apply-network)
   (:import-from #:cl-photonic/matrices
                 #:make-complex-matrix
                 #:identity-matrix
@@ -41,6 +51,7 @@
                 #:device-universal-p
                 #:device-photon-limit
                 #:device-time-limit
+                #:device-input-types
                 #:sample-record-p
                 #:sample-record-pattern
                 #:sample-record-detection

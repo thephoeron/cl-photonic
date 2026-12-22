@@ -84,3 +84,23 @@ counts the time per call, since the clock may tick in milliseconds."
                    (seconds (lambda () (boson-samples u input 1)) 1)
                    (seconds (lambda () (boson-samples u input 1 :gram gram)) 1))
            (finish-output)))
+
+;;; The timing table of docs/hafnians.md (ROADMAP.md, 0.3.0): the wall-clock
+;;; time of one LOOP-HAFNIAN of an M x M random symmetric complex matrix with
+;;; entries in the unit square, by both methods, for 8 to 28 indices, one
+;;; batch each.  :SIGNS stops at 24 indices, past which it takes minutes.
+
+(format t "~2&*HAFNIAN-LIMIT* ~D~2%" *hafnian-limit*)
+(format t "| Indices | Pairs (s) | Signs (s) |~%|---------|-----------|-----------|~%")
+(loop for m in '(8 12 16 20 22 24 26 28)
+      do (let* ((state (sb-ext:seed-random-state m))
+                (a (make-complex-matrix m m))
+                (*hafnian-limit* 62))
+           (dotimes (i m)
+             (loop for j from i below m
+                   do (let ((z (complex (- (random 2d0 state) 1) (- (random 2d0 state) 1))))
+                        (setf (aref a i j) z (aref a j i) z))))
+           (format t "| ~D | ~,5F | ~:[–~;~:*~,5F~] |~%" m
+                   (seconds (lambda () (loop-hafnian a :method :pairs)) 1)
+                   (and (<= m 24) (seconds (lambda () (loop-hafnian a :method :signs)) 1)))
+           (finish-output)))

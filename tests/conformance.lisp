@@ -35,11 +35,14 @@ passed to CHECK-DEVICE."
 ;;; ------------------------------------------------------------------
 ;;; Devices that conform
 
-(deftest simulated-devices-conform (:suite conformance :claim "Simulated devices pass the conformance suite with both layouts, conventions and detector models, with loss and with one to three photons, and with coupler errors at a tolerance that allows for them; only the time limit, which they don't declare, is skipped")
+(deftest simulated-devices-conform (:suite conformance :claim "Simulated devices pass the conformance suite with both layouts, conventions and detector models, with loss and with one to three photons, and with coupler errors at a tolerance that allows for them, Gaussian input included; only the time limit, which they don't declare, is skipped, and with number-resolving detectors the fit of Gaussian samples, which has no table to compare with")
   (flet ((conforms (description processor detection &rest keys)
            (apply #'expect-conformance description
                   (lambda () (make-simulated-device processor :detection detection))
-                  '("DETECTION-KEEPS-TO-THE-TIME-LIMIT") :trials 5 :runs 500 :seed 1 keys)))
+                  (if (eq detection :threshold)
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT")
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION"))
+                  :trials 5 :runs 500 :seed 1 keys)))
     (conforms "three modes" (make-processor 3) :number-resolving :photons 3)
     (conforms "clicks, Reck, phase shifters first"
               (make-processor 3 :layout :reck :convention :ps-then-tbs) :threshold)
@@ -49,7 +52,8 @@ passed to CHECK-DEVICE."
               :photons 1 :tolerance 0.05d0)))
 
 (deftest the-quix-device-conforms (:suite conformance :claim "The simulated device on QuiX's 20-mode preset passes the conformance suite")
-  (expect-conformance "QuiX" #'make-quix-device '("DETECTION-KEEPS-TO-THE-TIME-LIMIT")
+  (expect-conformance "QuiX" #'make-quix-device
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
                       :trials 1 :runs 200 :photons 1 :seed 1))
 
 (defclass fixed-chip (device)
@@ -103,11 +107,13 @@ phases to set, two photons at most and a time limit."))
   (expect-conformance "a fixed chip" (lambda () (make-instance 'fixed-chip :name "Fixed chip"))
                       '("PHASES-ARE-KEPT" "PROGRAMMING-REACHES-THE-TARGET" "PROGRAMMED-PHOTONS-GO-WHERE-SENT"
                         "DISTRIBUTION-IS-ONE" "SAMPLES-FIT-THE-DISTRIBUTION" "SIMULATED-SAMPLES-REPLAY"
-                        "CHARACTERISATION-IS-RECORDED")
+                        "CHARACTERISATION-IS-RECORDED" "GAUSSIAN-RECORDS-ARE-COMPLETE"
+                        "GAUSSIAN-DISTRIBUTION-IS-ONE" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
                       :trials 5 :runs 10 :seed 1)
   (expect-conformance "a bare device" (lambda () (make-instance 'stub-device :name "Stub"))
                       (set-difference (mapcar #'symbol-name *conformance-tests*)
-                                      '("QUERIES-ANSWER" "OPERATIONS-ARE-AS-DECLARED" "DESCRIPTION-IS-STEADY")
+                                      '("QUERIES-ANSWER" "OPERATIONS-ARE-AS-DECLARED" "DESCRIPTION-IS-STEADY"
+                                        "INPUT-TYPES-ANSWER")
                                       :test #'string=)
                       :trials 1 :seed 1))
 
@@ -123,9 +129,10 @@ phases to set, two photons at most and a time limit."))
             :documentation "The records it returned last."))
   (:documentation "A simulated device with one fault."))
 
-(defun make-broken-device (fault)
-  "A simulated device of two modes with FAULT."
-  (change-class (make-simulated-device (make-processor 2)) 'broken-device :fault fault))
+(defun make-broken-device (fault &optional (detection :number-resolving))
+  "A simulated device of two modes with FAULT and detectors of the type
+DETECTION."
+  (change-class (make-simulated-device (make-processor 2) :detection detection) 'broken-device :fault fault))
 
 (defun faulty-p (device fault)
   "True when FAULT is the fault of DEVICE."
@@ -164,6 +171,10 @@ phases to set, two photons at most and a time limit."))
     (:time-limit 0)
     (:slow 1/100)
     (t (call-next-method))))
+
+(defmethod device-input-types ((device broken-device))
+  "One kind twice, with the fault :INPUT-TYPES."
+  (if (faulty-p device :input-types) (list :fock :fock) (call-next-method)))
 
 (defmethod device-modes ((device broken-device))
   "One more every time, with the fault :MODES."
@@ -205,7 +216,8 @@ with three faults."
 
 (defmethod detect ((device broken-device) count &key (random-state *random-state*) uniform)
   "Records missing, misnamed, with photons too many or too few, drawn anew
-each time, late or refused, with eight faults."
+each time, late or refused, or with another Gaussian input, with nine
+faults."
   (flet ((altered (function)
            (mapcar function (call-next-method))))
     (case (broken-device-fault device)
@@ -218,13 +230,25 @@ each time, late or refused, with eight faults."
       (:loses-photons (altered (lambda (record) (altered-record record :pattern (list 0 0)))))
       (:unseeded (call-next-method device count :random-state random-state :uniform nil))
       (:any-count (if (integerp count) (call-next-method device (abs count) :uniform uniform) '()))
+      (:gaussian-input (altered (lambda (record)
+                                  (if (gaussian-state-p (sample-record-input record))
+                                      (make-sample-record :pattern (sample-record-pattern record)
+                                                          :detection (sample-record-detection record)
+                                                          :device (sample-record-device record)
+                                                          :timestamp (sample-record-timestamp record)
+                                                          :input (vacuum-state 2))
+                                      record))))
       (t (setf (broken-device-records device) (call-next-method))))))
 
 (defmethod exact-distribution ((device broken-device))
-  "Half the probabilities, with the fault :HALVED."
-  (if (faulty-p device :halved)
-      (mapcar (lambda (entry) (cons (car entry) (/ (cdr entry) 2))) (call-next-method))
-      (call-next-method)))
+  "Half the probabilities, with the fault :HALVED; a table of nothing but no
+light for a Gaussian input on number-resolving detectors, with the fault
+:GAUSSIAN-TABLE."
+  (cond ((faulty-p device :halved)
+         (mapcar (lambda (entry) (cons (car entry) (/ (cdr entry) 2))) (call-next-method)))
+        ((faulty-p device :gaussian-table)
+         (list (cons (list 0 0) 1)))
+        (t (call-next-method))))
 
 (defparameter *faults*
   '((:name "QUERIES-ANSWER")
@@ -251,15 +275,24 @@ each time, late or refused, with eight faults."
     (:unseeded "SIMULATED-SAMPLES-REPLAY")
     (:slow "DETECTION-KEEPS-TO-THE-TIME-LIMIT")
     (:calibration "CHARACTERISATION-IS-RECORDED")
-    (:any-count "BAD-ARGUMENTS-ARE-REFUSED"))
+    (:any-count "BAD-ARGUMENTS-ARE-REFUSED")
+    (:input-types "INPUT-TYPES-ANSWER")
+    (:gaussian-input "GAUSSIAN-RECORDS-ARE-COMPLETE")
+    (:gaussian-table "GAUSSIAN-DISTRIBUTION-IS-ONE")
+    (:loses-photons "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION" :threshold))
   "Each fault of a BROKEN-DEVICE, with the name of the conformance test that
-must catch it.")
+must catch it and, when it isn't number-resolving, its detector model.")
 
 (deftest broken-devices-are-caught (:suite conformance :claim "A device with any one of the faults in *FAULTS* fails the conformance test aimed at it; the same device without a fault passes; and every test of the suite is shown able to fail")
-  (expect-conformance "without a fault" (lambda () (make-broken-device nil)) '("DETECTION-KEEPS-TO-THE-TIME-LIMIT")
+  (expect-conformance "without a fault" (lambda () (make-broken-device nil))
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
                       :trials 4 :runs 100 :seed 1)
-  (loop for (fault name) in *faults*
-        do (let ((report (cl-photonic/conformance:check-device (let ((fault fault)) (lambda () (make-broken-device fault)))
+  (expect-conformance "without a fault, clicks" (lambda () (make-broken-device nil :threshold))
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT") :trials 4 :runs 100 :seed 1)
+  (loop for (fault name detection) in *faults*
+        do (let ((report (cl-photonic/conformance:check-device (let ((fault fault)
+                                                                     (detection (or detection :number-resolving)))
+                                                                 (lambda () (make-broken-device fault detection)))
                                                                :stream nil :trials 4 :runs 100 :seed 1)))
              (expect (member name (mapcar #'symbol-name (outcomes report '(:failed :errored :exited))) :test #'string=)
                      (format nil "~S is caught by ~A" fault name))))

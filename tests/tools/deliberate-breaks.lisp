@@ -33,17 +33,20 @@ NAME.lisp of the system."
 
 (defun restore ()
   "Load the real source again, over whatever a break changed.  The
-DEFVARs of *UNITARITY-TOLERANCE*, *CELL-CONVENTION*, *PHOTON-LIMIT* and
-*DISTINGUISHABILITY-LIMIT* set them
+DEFVARs of *UNITARITY-TOLERANCE*, *CELL-CONVENTION*, *PHOTON-LIMIT*,
+*DISTINGUISHABILITY-LIMIT*, *HAFNIAN-LIMIT* and *PURITY-TOLERANCE* set them
 only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/matrices:*unitarity-tolerance*)
+  (makunbound 'cl-photonic/hafnians:*hafnian-limit*)
+  (makunbound 'cl-photonic/gaussian::*purity-tolerance*)
   (makunbound 'cl-photonic/meshes:*cell-convention*)
   (makunbound 'cl-photonic/permanents:*photon-limit*)
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "photons" "sampling" "hardware" "devices" "reports"
-                    "cl-photonic" "conformance/conformance" "tests/statistics" "tests/permanents" "tests/photons" "tests/sampling"
-                    "tests/hardware" "tests/devices" "tests/reports"))
+    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
+                    "sampling" "hardware" "devices" "reports" "cl-photonic" "conformance/conformance"
+                    "tests/statistics" "tests/permanents" "tests/hafnians" "tests/photons" "tests/sampling"
+                    "tests/gaussian" "tests/hardware" "tests/devices" "tests/reports"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -1003,6 +1006,96 @@ with OLD replaced by NEW."
     ("the reports layer imports another hardware symbol"
      ((import 'cl-photonic/hardware:make-processor '#:cl-photonic/reports))
      (cl-photonic/tests::every-reports-export-is-covered))
+    ;; 0.3.0: hafnians
+    ("a removal's factor leaves out its loops"
+     ((:edit "hafnians" "(add-shifted-product factor (aref g p) (aref g q) n)" ""))
+     (cl-photonic/tests::methods-agree-with-the-enumeration))
+    ("the loop update forgets the path through q"
+     ((:edit "hafnians" "(add-shifted-product (aref g j) (aref g q) (aref pairs p j) n)" ""))
+     (cl-photonic/tests::methods-agree-with-the-enumeration))
+    (":SIGNS divides by twice too much"
+     ((:edit "hafnians" "(/ total (scale-float 1d0 (1- size)))" "(/ total (scale-float 1d0 size))"))
+     (cl-photonic/tests::hafnian-known cl-photonic/tests::methods-agree-with-the-enumeration))
+    ("the scale's power is off by a half"
+     ((:edit "hafnians" "(expt scale (/ size 2d0))" "(expt scale (/ (1+ size) 2d0))"))
+     (cl-photonic/tests::hafnian-known))
+    ("the hafnian limit lets one more index through"
+     ((:edit "hafnians" "(when (> size limit)" "(when (> size (1+ limit))"))
+     (cl-photonic/tests::hafnian-limit))
+    ;; 0.3.0: Gaussian states
+    ("the squeeze uses s for its conjugate in N"
+     ((:edit "gaussian" "(mul (mul (conjugate si) sj) (+ delta (aref n j i)))" "(mul (mul si sj) (+ delta (aref n j i)))"))
+     (cl-photonic/tests::gaussian-operations cl-photonic/tests::pure-probabilities-match-the-fock-basis))
+    ("the network forgets to conjugate in N"
+     ((:edit "gaussian" "(product (product (conjugated transmission) (%number-matrix state))" "(product (product transmission (%number-matrix state))"))
+     (cl-photonic/tests::gaussian-operations cl-photonic/tests::lossy-probabilities-lie-in-the-fock-bounds))
+    ("every inclusion-exclusion term is added"
+     ((:edit "gaussian" "(if (evenp (logcount z)) (incf total q) (decf total q))" "(incf total q)"))
+     (cl-photonic/tests::click-probabilities-lie-in-the-fock-bounds cl-photonic/tests::click-distribution-sums-photon-counts))
+    ("every state counts as pure"
+     ((:edit "gaussian" ":pure (<= cross (* *purity-tolerance* (max 1d0 (largest-entry a))))" ":pure t"))
+     (cl-photonic/tests::lossy-probabilities-lie-in-the-fock-bounds cl-photonic/tests::thermal-probabilities-match-the-fock-basis))
+    ("count sampling aims at half the probability"
+     ((:edit "gaussian" "(let ((target (* (funcall uniform) previous))" "(let ((target (* (funcall uniform) previous 1/2))"))
+     (cl-photonic/tests::gaussian-samples-fit))
+    ("click sampling makes a mode dark half as often"
+     ((:edit "gaussian" "(if (< (* (funcall uniform) previous) dark-here)" "(if (< (* (funcall uniform) previous) (* 1/2 dark-here))"))
+     (cl-photonic/tests::gaussian-samples-fit))
+    ("nothing is flushed in the Gaussian layer"
+     ((:edit "gaussian" "(if (< (abs x) +negligible+) 0d0 x)" "x"))
+     (cl-photonic/tests::gaussian-strict-float-traps))
+    ("the covariance takes N once"
+     ((:edit "gaussian" "(+ delta (* 2 (realpart nij)) (* 2 (realpart kij)))" "(+ delta (realpart nij) (* 2 (realpart kij)))"))
+     (cl-photonic/tests::quadratures-known cl-photonic/tests::quadratures-round-trip))
+    ("the physicality check passes every state"
+     ((:edit "gaussian" "(unless (positive-semidefinite-p (moment-matrix n k) tolerance)" "(unless t"))
+     (cl-photonic/tests::gaussian-states-checked))
+    ;; 0.3.0: Gaussian input on devices, reports and the conformance suite
+    ("every device declares Gaussian input"
+     ((:edit "devices" "(:method ((device device)) (list :fock)))" "(:method ((device device)) (list :fock :gaussian)))"))
+     (cl-photonic/tests::devices-gaussian-input-known))
+    ("a Gaussian input takes a Gram matrix"
+     ((:edit "devices" "(when gram
+             (argument-fail 'inject 'gram gram" "(when nil
+             (argument-fail 'inject 'gram gram"))
+     (cl-photonic/tests::devices-gaussian-input-known))
+    ("DETECT leaves out the transfer matrix for Gaussian light"
+     ((:edit "devices" "(gaussian-samples (apply-network input (device-matrix device)) count" "(gaussian-samples input count"))
+     (cl-photonic/tests::devices-gaussian-detect-matches-gaussian))
+    ("number-resolving detectors give a click table for Gaussian light"
+     ((:edit "devices" "((eq (%detection device) :threshold)
+           (as-operator ('exact-distribution)" "(t
+           (as-operator ('exact-distribution)"))
+     (cl-photonic/tests::devices-gaussian-exact-distribution))
+    ("a Gaussian state is exported with K for N"
+     ((:edit "reports" ":number-matrix (plain-matrix (gaussian-number-matrix state))" ":number-matrix (plain-matrix (gaussian-pair-matrix state))"))
+     (cl-photonic/tests::reports-gaussian-states))
+    ("a Gaussian state report is imported unchecked"
+     ((:edit "reports" "(unless (and plist (typep modes '(integer 1))" "(unless (or t plist (typep modes '(integer 1))"))
+     (cl-photonic/tests::reports-gaussian-states cl-photonic/tests::reports-gaussian-import-errors))
+    ("the conformance suite takes any kinds of input, repeated"
+     ((:edit "conformance/conformance" "(expect-equal (length types) (length (remove-duplicates types)) :description \"each once\")" ""))
+     (cl-photonic/tests::broken-devices-are-caught))
+    ("the conformance suite takes any input back in a Gaussian record"
+     ((:edit "conformance/conformance" "(expect (%same-gaussian-p state (sample-record-input record)) \"the injected state\")" ""))
+     (cl-photonic/tests::broken-devices-are-caught))
+    ("the conformance suite accepts a table of Gaussian light on number-resolving detectors"
+     ((:edit "conformance/conformance" "(expect-signals unsupported-operation (exact-distribution device)" "(progn (ignore-errors (exact-distribution device))"))
+     (cl-photonic/tests::broken-devices-are-caught))
+    ("the conformance suite fits Gaussian samples to nothing"
+     ((:edit "conformance/conformance" "(expect (%consistent-p count probability alpha logs)
+                           (format nil \"~S: ~D of ~D runs, probability ~A\" pattern count *runs* probability))
+                   (remhash pattern counts)))
+        (expect-equal 0 (hash-table-count counts) :description \"no pattern outside the distribution\")))))
+
+;;; ------------------------------------------------------------------
+;;; Characterisation" "(progn count probability alpha logs)
+                   (remhash pattern counts)))
+        (clrhash counts)))))
+
+;;; ------------------------------------------------------------------
+;;; Characterisation"))
+     (cl-photonic/tests::broken-devices-are-caught))
 ))
 
 (defun undo-package-breaks ()

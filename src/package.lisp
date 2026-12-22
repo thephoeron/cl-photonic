@@ -127,6 +127,19 @@ permutation programming.")
 Gray-code ordering, and the photon count past which the library refuses or
 samples.")
 
+(defpackage #:cl-photonic/hafnians
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p)
+  (:export #:hafnian
+           #:loop-hafnian
+           #:hafnian-methods
+           #:*hafnian-limit*))
+(setf (documentation (find-package '#:cl-photonic/hafnians) t)
+      "Exact hafnians and loop hafnians, by a sum over sign vectors and by
+Bjorklund's removal of pairs, and the size past which the library refuses
+them.")
+
 (defpackage #:cl-photonic/photons
   (:use #:cl #:cl-photonic/conditions)
   (:import-from #:cl-photonic/matrices
@@ -168,6 +181,46 @@ samples.")
       "Photons through a linear-optical network: Fock-state inputs,
 number-resolving and threshold detection, loss, partial distinguishability,
 ancillas, heralding and postselection.")
+
+(defpackage #:cl-photonic/gaussian
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:*unitarity-tolerance*)
+  (:import-from #:cl-photonic/hafnians
+                #:loop-hafnian
+                #:*hafnian-limit*)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:detection-types
+                #:output-patterns)
+  (:export #:gaussian-state
+           #:gaussian-state-p
+           #:make-gaussian-state
+           #:gaussian-modes
+           #:gaussian-mean
+           #:gaussian-number-matrix
+           #:gaussian-pair-matrix
+           #:vacuum-state
+           #:thermal-state
+           #:squeezed-vacuum
+           #:squeeze
+           #:displace
+           #:apply-network
+           #:gaussian-marginal
+           #:mean-photon-number
+           #:gaussian-pure-p
+           #:quadrature-means
+           #:quadrature-covariance
+           #:gaussian-from-quadratures
+           #:gaussian-probability
+           #:gaussian-distribution
+           #:gaussian-samples))
+(setf (documentation (find-package '#:cl-photonic/gaussian) t)
+      "Gaussian states (squeezed, displaced and thermal light) through
+lossless and lossy networks, read by photon counters and threshold
+detectors: exact probabilities, distributions and samples, and the states'
+quadrature moments.")
 
 (defpackage #:cl-photonic/sampling
   (:use #:cl #:cl-photonic/conditions)
@@ -268,6 +321,13 @@ programming under imperfections and simulated characterisation.")
   (:import-from #:cl-photonic/sampling
                 #:lossy-boson-samples
                 #:sample-distribution)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state
+                #:gaussian-state-p
+                #:gaussian-modes
+                #:apply-network
+                #:gaussian-distribution
+                #:gaussian-samples)
   (:import-from #:cl-photonic/hardware
                 #:processor-p
                 #:processor-name
@@ -296,6 +356,7 @@ programming under imperfections and simulated characterisation.")
            #:device-universal-p
            #:device-photon-limit
            #:device-time-limit
+           #:device-input-types
            #:simulated-device
            #:simulated-device-processor
            #:make-simulated-device
@@ -349,6 +410,13 @@ architecture implements, its simulated QuiX device, and raw sample records.")
                 #:sample-record-timestamp
                 #:sample-record-input
                 #:sample-record-simulated-p)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state-p
+                #:gaussian-modes
+                #:gaussian-mean
+                #:gaussian-number-matrix
+                #:gaussian-pair-matrix
+                #:make-gaussian-state)
   (:export #:hom-dip
            #:interference-experiment
            #:line-graph
@@ -361,6 +429,8 @@ architecture implements, its simulated QuiX device, and raw sample records.")
            #:fidelity-report
            #:export-phase-setting
            #:import-phase-setting
+           #:export-gaussian-state
+           #:import-gaussian-state
            #:write-report
            #:read-report))
 (setf (documentation (find-package '#:cl-photonic/reports) t)
@@ -375,7 +445,9 @@ fidelity reports and exported phase settings.")
         #:cl-photonic/matrices
         #:cl-photonic/meshes
         #:cl-photonic/permanents
+        #:cl-photonic/hafnians
         #:cl-photonic/photons
+        #:cl-photonic/gaussian
         #:cl-photonic/sampling
         #:cl-photonic/hardware
         #:cl-photonic/devices

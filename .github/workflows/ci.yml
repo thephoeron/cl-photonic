@@ -33,7 +33,7 @@ jobs:
     name: ${{ matrix.lisp }}
     runs-on: ubuntu-24.04
     continue-on-error: ${{ matrix.lisp != 'sbcl' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -68,7 +68,8 @@ jobs:
           mv cl-falsify ~/quicklisp/local-projects/
 
       - name: Run the tests
-        timeout-minutes: 20
+        # Clasp took past 20 minutes once 0.3.0 added the Gaussian tests.
+        timeout-minutes: 40
         run: |
           run-lisp .github/ci/run-tests.lisp 2>&1 | tee test.log
           grep -qx 'CL-PHOTONIC-TESTS-PASSED' test.log

@@ -25,7 +25,9 @@ alone or with the layers it builds on.
 | [Matrices](matrices.md) | `cl-photonic/matrices` |
 | [Meshes](meshes.md) | `cl-photonic/meshes` |
 | [Permanents](permanents.md) | `cl-photonic/permanents` |
+| [Hafnians](hafnians.md) | `cl-photonic/hafnians` |
 | [Photons](photons.md) | `cl-photonic/photons` |
+| [Gaussian states](gaussian.md) | `cl-photonic/gaussian` |
 | [Sampling](sampling.md) | `cl-photonic/sampling` |
 | [Hardware](hardware.md) | `cl-photonic/hardware` |
 | [Devices](devices.md) | `cl-photonic/devices` |

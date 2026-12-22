@@ -455,6 +455,84 @@ an operation supported."))
     (expect-argument-error (clock detect) (detect late 1))
     (expect-argument-error (clock characterise-device) (characterise-device late))))
 
+;;; ------------------------------------------------------------------
+;;; Gaussian input (ROADMAP.md, 0.3.0)
+
+(defun random-gaussian-input (prng modes)
+  "A Gaussian state of MODES modes from PRNG: each mode squeezed and
+displaced as DRAW-PREPARATION draws them, both scaled down by 3/8 to at
+most 0.3, then sent through a Haar-random unitary.  At DRAW-PREPARATION's
+full strength a sample of four modes can need more photons than a mixed
+state allows (CI on CMUCL drew 14 against a limit of 13)."
+  (multiple-value-bind (rs phis betas) (draw-preparation prng modes)
+    (prepared-state (mapcar (lambda (r) (* 3/8 r)) rs) phis (mapcar (lambda (b) (* 3/8 b)) betas) (random-unitary modes :uniform (lambda () (prng-float prng))))))
+
+(deftest devices-gaussian-input-known (:suite devices :claim "DEVICE-INPUT-TYPES is (:FOCK) for a device that declares nothing and (:FOCK :GAUSSIAN) for a simulated device, a fresh list each time, and signals ARGUMENT-ERROR on something that is not a device; a simulated device takes a Gaussian state of its modes, returns it, keeps it in its records and gives it back after a Fock state; with a Gram matrix, or of other modes, it signals ARGUMENT-ERROR and keeps the input it had")
+  (let ((stub (make-instance 'stub-device :name "Stub"))
+        (device (make-simulated-device (make-processor 2) :clock (counting-clock 3900000000)))
+        (state (squeezed-vacuum '(0.3d0 0.1d0))))
+    (expect-equal '(:fock) (device-input-types stub))
+    (expect-equal '(:fock :gaussian) (device-input-types device))
+    (expect (not (eq (device-input-types device) (device-input-types device))) "a fresh list")
+    (expect-argument-error (device device-input-types) (device-input-types :not-a-device))
+    (expect (eq state (inject device state)) "INJECT returns the state")
+    (let ((record (first (detect device 1 :uniform (uniform-from 1)))))
+      (expect (eq state (sample-record-input record)) "the record keeps the state"))
+    (expect-argument-error (gram inject) (inject device state :gram (identity-matrix 2)))
+    (expect-argument-error (input inject) (inject device (vacuum-state 3)))
+    (expect (eq state (sample-record-input (first (detect device 1)))) "the input is kept after the errors")
+    (inject device '(1 0))
+    (expect-equal '(1 0) (sample-record-input (first (detect device 1))))
+    (inject device state)
+    (expect (eq state (sample-record-input (first (detect device 1)))) "a Gaussian state after a Fock state")))
+
+(deftest devices-gaussian-detect-matches-gaussian (:suite devices :trials 150 :evidence (:max-failure-rate 1/50)
+                                                   :claim "From the same uniform deviates, DETECT's patterns for a Gaussian input are the gaussian layer's samples of the state through the device's transfer matrix, for random lossy processors of 2 to 4 modes, both detector models and 0 to 20 runs")
+  (with-factors ((modes (integers 2 4)) (count (integers 0 20)) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (processor (random-processor prng modes :errors 0.05))
+           (drives (loop repeat (processor-element-count processor) collect (* 5 (prng-float prng))))
+           (state (random-gaussian-input prng modes))
+           (detection (if (zerop (prng-below prng 2)) :number-resolving :threshold))
+           (device (make-simulated-device processor :detection detection :phases drives)))
+      (inject device state)
+      (let ((records (detect device count :uniform (uniform-from seed))))
+        (expect-equal count (length records))
+        (expect-equal (gaussian-samples (apply-network state (transfer-matrix processor drives)) count
+                                        :detection detection :uniform (uniform-from seed))
+                      (mapcar #'sample-record-pattern records))
+        (expect (every (lambda (r) (and (eq state (sample-record-input r))
+                                        (eq detection (sample-record-detection r))))
+                       records)
+                "each record keeps the state and the detector model")))))
+
+(deftest devices-gaussian-exact-distribution (:suite devices :trials 150 :evidence (:max-failure-rate 1/50)
+                                              :claim "For a Gaussian input, EXACT-DISTRIBUTION on threshold detectors is the gaussian layer's table of the state through the device's transfer matrix, with its rounding bound as the second value, for random lossy processors of 2 to 4 modes; on number-resolving detectors it signals UNSUPPORTED-OPERATION from EXACT-DISTRIBUTION, naming the device, whose description points to GAUSSIAN-DISTRIBUTION and :PHOTONS")
+  (with-factors ((modes (integers 2 4)) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (processor (random-processor prng modes :errors 0.05))
+           (drives (loop repeat (processor-element-count processor) collect (* 5 (prng-float prng))))
+           (state (random-gaussian-input prng modes))
+           (threshold (make-simulated-device processor :detection :threshold :phases drives))
+           (counting (make-simulated-device processor :phases drives :name "Counting")))
+      (inject threshold state)
+      (inject counting state)
+      (multiple-value-bind (table bound) (exact-distribution threshold)
+        (multiple-value-bind (expected expected-bound)
+            (gaussian-distribution (apply-network state (transfer-matrix processor drives)) :detection :threshold)
+          (expect-equal expected table)
+          (expect-equal expected-bound bound)))
+      (let ((condition (handler-case (progn (exact-distribution counting) nil)
+                         (unsupported-operation (c) c))))
+        (expect condition "UNSUPPORTED-OPERATION is signalled")
+        (when condition
+          (expect-equal 'exact-distribution (photonic-condition-operator condition))
+          (expect-equal "Counting" (unsupported-operation-device condition))
+          (let ((description (unsupported-operation-operation condition)))
+            (expect (and (stringp description) (search "GAUSSIAN-DISTRIBUTION" description)
+                         (search ":PHOTONS" description))
+                    "the description points to GAUSSIAN-DISTRIBUTION with :PHOTONS")))))))
+
 (defun devices-hostile-calls (x)
   "Calls of every device operator with X in each argument in turn."
   (let ((device (make-simulated-device (make-processor 2)))
@@ -481,6 +559,7 @@ an operation supported."))
           (lambda () (inject x '(1 0)))
           (lambda () (inject device x))
           (lambda () (inject device '(1 1) :gram x))
+          (lambda () (inject device (vacuum-state 2) :gram x))
           (lambda () (detect x 1))
           (lambda () (detect ready x))
           (lambda () (detect ready 1 :random-state x))
@@ -496,6 +575,7 @@ an operation supported."))
           (lambda () (device-universal-p x))
           (lambda () (device-photon-limit x))
           (lambda () (device-time-limit x))
+          (lambda () (device-input-types x))
           (lambda () (make-sample-record :pattern x))
           (lambda () (make-sample-record :detection x))
           (lambda () (make-sample-record :device x))
@@ -534,10 +614,10 @@ an operation supported."))
               "characterised")
       (expect (realp (nth-value 1 (program-device device (identity-matrix 3) :iterations 2))) "programmed"))))
 
-(deftest every-devices-export-is-covered (:suite devices :claim "Every symbol the devices package exports is one this suite tests, and the layer imports only the meshes, permanents, photons, sampling and hardware symbols it needs")
+(deftest every-devices-export-is-covered (:suite devices :claim "Every symbol the devices package exports is one this suite tests, and the layer imports only the meshes, permanents, photons, sampling, gaussian and hardware symbols it needs")
   (let ((named '(device device-name device-modes device-detection device-simulated-p device-phases
                  device-calibration set-phases program-device inject detect characterise-device exact-distribution
-                 device-operations device-universal-p device-photon-limit device-time-limit
+                 device-operations device-universal-p device-photon-limit device-time-limit device-input-types
                  simulated-device simulated-device-processor make-simulated-device make-quix-device sample-record
                  make-sample-record sample-record-p sample-record-pattern sample-record-detection sample-record-device
                  sample-record-phases sample-record-calibration sample-record-timestamp sample-record-input
@@ -572,6 +652,9 @@ an operation supported."))
                         "LOSSY-OUTPUT-DISTRIBUTION")
                   (imported-from '#:cl-photonic/photons))
     (expect-equal (list "LOSSY-BOSON-SAMPLES" "SAMPLE-DISTRIBUTION") (imported-from '#:cl-photonic/sampling))
+    (expect-equal (list "APPLY-NETWORK" "GAUSSIAN-DISTRIBUTION" "GAUSSIAN-MODES" "GAUSSIAN-SAMPLES" "GAUSSIAN-STATE"
+                        "GAUSSIAN-STATE-P")
+                  (imported-from '#:cl-photonic/gaussian))
     (expect-equal (list "CHARACTERISE" "MESH-DRIVES" "PROCESSOR-ELEMENT-COUNT" "PROCESSOR-MODES" "PROCESSOR-NAME"
                         "PROCESSOR-P" "PROGRAM-UNITARY" "PROGRAMMING-DISTANCE" "QUIX-20-MODE-PROCESSOR" "TRANSFER-MATRIX")
                   (imported-from '#:cl-photonic/hardware))))

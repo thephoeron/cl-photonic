@@ -507,19 +507,6 @@ TOLERANCE that DISTRIBUTION lacks."
   (let ((*unitarity-tolerance* 0.5d0))
     (expect (unitaryp (loss-dilation (cm '(1.1d0))) :tolerance 0.5d0) "within a looser tolerance a slight gain passes")))
 
-(defmacro with-strict-float-traps (&body body)
-  "Run BODY with floating-point underflow and overflow signalled, as
-CLISP and ABCL signal underflow by default.  On SBCL, whose default
-leaves underflow quiet, the traps are set for BODY and restored after it;
-elsewhere BODY runs as the implementation has its traps."
-  #+sbcl `(let ((modes (sb-int:get-floating-point-modes)))
-            (unwind-protect
-                 (progn (sb-int:set-floating-point-modes
-                         :traps '(:underflow :overflow :invalid :divide-by-zero))
-                        ,@body)
-              (apply #'sb-int:set-floating-point-modes modes)))
-  #-sbcl `(progn ,@body))
-
 (deftest loss-dilation-tiny-pivot (:suite photons :claim "The eigenvalue method sets a pivot negligible beside its diagonal entries to zero rather than rotating it: for an off-diagonal entry of 1e-170 beside 0.25 and 0.5, in a matrix that still needs a rotation elsewhere, nothing overflows, and LOSS-DILATION stays exact when T+ T has an entry of 1e-152 beside entries near 1")
   ;; Rotating the pivot 1e-170 of H = [[0.25, 1e-170, 0], [1e-170, 0.5,
   ;; 0.1], [0, 0.1, 0.6]] would need theta ~ 1e169, whose square overflows;
