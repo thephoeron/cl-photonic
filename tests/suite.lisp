@@ -21,6 +21,7 @@
 (defsuite meshes :parent all :documentation "The meshes layer (M3): cell conventions, mesh structure and layouts, rebuilding unitaries, the Clements and Reck decompositions, permutations and hostile arguments.")
 (defsuite permanents :parent all :documentation "The permanents layer (M4): Ryser's and Glynn's formulas against the naive permanent, their symmetries, the photon limit and hostile arguments.")
 (defsuite hafnians :parent all :documentation "The hafnians layer (0.3.0): both methods against an exact enumeration of matchings, against the permanent, their symmetries, the size limit and hostile arguments.")
+(defsuite gaussian :parent all :documentation "The Gaussian layer (0.3.0): photon-counting and click probabilities against the Fock basis, the operations, quadratures, sampling, limits and hostile arguments.")
 (defsuite photons :parent all :documentation "The photons layer (M5): Fock states and patterns, amplitudes and probabilities against a Fock-space model, detection, loss by dilation and the uniform shortcut, partial distinguishability, ancillas, heralding, postselection, limits and hostile arguments.")
 (defsuite sampling :parent all :documentation "The sampling layer (M6): Clifford-Clifford sampling, partially distinguishable and lossy sampling by label sampling and dilation, the table method, chi-squared tests against the exact distributions, limits and hostile arguments.")
 (defsuite hardware :parent all :documentation "The hardware layer (M7): processor descriptions, one cell's known answers, loss, unitarity without loss, realising the meshes layer's meshes, programming under coupler errors, the QuiX and Alquor presets, characterisation with and without noise, amplitude fidelity, reconstruction, limits and hostile arguments.")
@@ -66,10 +67,12 @@ that symbols print without a package prefix and no report breaks a line."
 
 (defparameter +layer-packages+
   (mapcar #'find-package '(#:cl-photonic/matrices #:cl-photonic/meshes #:cl-photonic/permanents
-                           #:cl-photonic/hafnians #:cl-photonic/photons #:cl-photonic/sampling
-                           #:cl-photonic/hardware #:cl-photonic/devices #:cl-photonic/reports))
+                           #:cl-photonic/hafnians #:cl-photonic/photons #:cl-photonic/gaussian
+                           #:cl-photonic/sampling #:cl-photonic/hardware #:cl-photonic/devices
+                           #:cl-photonic/reports))
   "The layer packages: the eight of notes/BUILD-PLAN.md in its order, with
-the hafnians layer of 0.3.0 (ROADMAP.md) after the permanents layer.")
+the two layers of 0.3.0 (ROADMAP.md), hafnians after permanents and
+Gaussian states after photons.")
 
 (defparameter +top-package+ (find-package '#:cl-photonic))
 

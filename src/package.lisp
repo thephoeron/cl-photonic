@@ -182,6 +182,46 @@ them.")
 number-resolving and threshold detection, loss, partial distinguishability,
 ancillas, heralding and postselection.")
 
+(defpackage #:cl-photonic/gaussian
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:*unitarity-tolerance*)
+  (:import-from #:cl-photonic/hafnians
+                #:loop-hafnian
+                #:*hafnian-limit*)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:detection-types
+                #:output-patterns)
+  (:export #:gaussian-state
+           #:gaussian-state-p
+           #:make-gaussian-state
+           #:gaussian-modes
+           #:gaussian-mean
+           #:gaussian-number-matrix
+           #:gaussian-pair-matrix
+           #:vacuum-state
+           #:thermal-state
+           #:squeezed-vacuum
+           #:squeeze
+           #:displace
+           #:apply-network
+           #:gaussian-marginal
+           #:mean-photon-number
+           #:gaussian-pure-p
+           #:quadrature-means
+           #:quadrature-covariance
+           #:gaussian-from-quadratures
+           #:gaussian-probability
+           #:gaussian-distribution
+           #:gaussian-samples))
+(setf (documentation (find-package '#:cl-photonic/gaussian) t)
+      "Gaussian states (squeezed, displaced and thermal light) through
+lossless and lossy networks, read by photon counters and threshold
+detectors: exact probabilities, distributions and samples, and the states'
+quadrature moments.")
+
 (defpackage #:cl-photonic/sampling
   (:use #:cl #:cl-photonic/conditions)
   (:import-from #:cl-photonic/matrices
@@ -390,6 +430,7 @@ fidelity reports and exported phase settings.")
         #:cl-photonic/permanents
         #:cl-photonic/hafnians
         #:cl-photonic/photons
+        #:cl-photonic/gaussian
         #:cl-photonic/sampling
         #:cl-photonic/hardware
         #:cl-photonic/devices
