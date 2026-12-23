@@ -701,30 +701,36 @@ set beforehand."
 
 (defun dark-table (state)
   "A function of a bit mask of modes returning q of that set, computed when it
-is first asked for and kept.  For one thread: each task makes its own."
+is first asked for and kept.  For one thread."
   (let ((cache (make-hash-table)))
     (lambda (mask)
       (or (gethash mask cache)
           (setf (gethash mask cache) (dark-probability state (modes-of-mask mask)))))))
 
-(defun click-probability (dark clicks silent)
-  "P(the modes of the bit mask CLICKS click and those of SILENT are dark),
-by inclusion and exclusion over the subsets of CLICKS, from DARK, the
-function of DARK-TABLE.  The second value bounds its rounding error."
-  (let* ((modes (modes-of-mask clicks))
-         (count (length modes))
-         (total 0d0)
-         (size 0d0))
-    (dotimes (z (ash 1 count))
+(defun map-dark-sets (function clicks silent)
+  "Call FUNCTION with the bit mask of the modes of SILENT and of each subset of
+CLICKS, and the size of that subset: the terms of CLICK-PROBABILITY, in order."
+  (let ((modes (modes-of-mask clicks)))
+    (dotimes (z (ash 1 (length modes)))
       (let ((mask silent))
         (loop for i in modes
               for bit from 0
               when (logbitp bit z) do (setf mask (logior mask (ash 1 i))))
-        (let ((q (funcall dark mask)))
-          (incf size q)
-          (if (evenp (logcount z)) (incf total q) (decf total q)))))
+        (funcall function mask (logcount z))))))
+
+(defun click-probability (dark clicks silent)
+  "P(the modes of the bit mask CLICKS click and those of SILENT are dark),
+by inclusion and exclusion over the subsets of CLICKS, from DARK, a function
+from the mask of a set of modes to its q.  The second value bounds its rounding
+error."
+  (let ((total 0d0) (size 0d0))
+    (map-dark-sets (lambda (mask clicking)
+                     (let ((q (funcall dark mask)))
+                       (incf size q)
+                       (if (evenp clicking) (incf total q) (decf total q))))
+                   clicks silent)
     (values (max 0d0 total)
-            (* size 2.2d-16 (+ 10 count (* 10 (integer-length (logior clicks silent))))))))
+            (* size 2.2d-16 (+ 10 (logcount clicks) (* 10 (integer-length (logior clicks silent))))))))
 
 ;;; ------------------------------------------------------------------
 ;;; Probabilities, distributions and samples
@@ -842,16 +848,64 @@ of the marginal of the first k + 1 modes for each mode k."
                      (setf previous p)
                      (return))))))))
 
-(defun click-sample (dark modes uniform)
-  "One sample of clicks, mode by mode, from DARK, the function of
-DARK-TABLE, for MODES modes."
-  (let ((clicks 0) (silent 0) (previous 1d0))
-    (dotimes (k modes (loop for i below modes collect (if (logbitp i clicks) 1 0)))
-      (check-clicks 'gaussian-samples (logcount clicks))
-      (let ((dark-here (click-probability dark clicks (logior silent (ash 1 k)))))
-        (if (< (* (funcall uniform) previous) dark-here)
-            (setf silent (logior silent (ash 1 k)) previous dark-here)
-            (setf clicks (logior clicks (ash 1 k)) previous (max 0d0 (- previous dark-here))))))))
+(defun drawn-numbers (count modes source)
+  "MODES uniform numbers for each of COUNT samples, sample after sample in one
+vector, from SOURCE, the function of SAMPLE-SOURCES."
+  (let ((numbers (make-array (* count modes))))
+    (dotimes (i count numbers)
+      (let ((uniform (funcall source i)))
+        (dotimes (k modes)
+          (setf (aref numbers (+ (* i modes) k)) (funcall uniform)))))))
+
+(defun dark-here-table (state table mode seen)
+  "For each bit mask of clicks in the vector SEEN, among the modes below MODE of
+which the others were dark, the probability of that and of MODE dark too, as a
+hash table.  TABLE, a hash table from masks to their q, gets those it lacks, as
+tasks."
+  (flet ((silent (clicks) (logior (logandc2 (1- (ash 1 mode)) clicks) (ash 1 mode))))
+    (let* ((result (make-hash-table))
+           (distinct (loop for clicks across seen
+                           unless (gethash clicks result)
+                             do (setf (gethash clicks result) t)
+                             and collect clicks))
+           (missing '()))
+      (dolist (clicks distinct)
+        (map-dark-sets (lambda (mask clicking)
+                         (declare (ignore clicking))
+                         (unless (gethash mask table)
+                           (setf (gethash mask table) t)
+                           (push mask missing)))
+                       clicks (silent clicks)))
+      (let ((missing (coerce missing 'simple-vector)))
+        (map nil (lambda (mask q) (setf (gethash mask table) q))
+             missing
+             (map-tasks (lambda (j) (dark-probability state (modes-of-mask (svref missing j))))
+                        (length missing) (* +mode-work+ (1+ mode)))))
+      (dolist (clicks distinct result)
+        (setf (gethash clicks result)
+              (values (click-probability (lambda (mask) (gethash mask table)) clicks (silent clicks))))))))
+
+(defun click-samples (state count source)
+  "COUNT samples of clicks from STATE, with the numbers of SOURCE, the function
+of SAMPLE-SOURCES.  The samples go through the modes together, so that they
+share every probability that a set of modes is dark, and those a mode still
+needs can be computed at the same time."
+  (let* ((modes (gaussian-modes state))
+         (numbers (drawn-numbers count modes source))
+         (clicks (make-array count :initial-element 0)) ; a bit mask for each sample
+         (previous (make-array count :initial-element 1d0))
+         (table (make-hash-table)))
+    (dotimes (k modes)
+      (map nil (lambda (c) (check-clicks 'gaussian-samples (logcount c))) clicks)
+      (let ((dark-here (dark-here-table state table k clicks)))
+        (dotimes (i count)
+          (let ((dark (gethash (aref clicks i) dark-here)) (before (aref previous i)))
+            (if (< (* (aref numbers (+ (* i modes) k)) before) dark)
+                (setf (aref previous i) dark)
+                (setf (aref clicks i) (logior (aref clicks i) (ash 1 k))
+                      (aref previous i) (max 0d0 (- before dark))))))))
+    (loop for c across clicks
+          collect (loop for i below modes collect (if (logbitp i c) 1 0)))))
 
 (defun gaussian-samples (state count &key (detection :number-resolving) (random-state *random-state*) uniform)
   "COUNT samples, as a fresh list of patterns, of what detectors of the type
@@ -869,10 +923,7 @@ signals PHOTON-LIMIT-EXCEEDED rather than being cut short."
   (multiple-value-bind (source any-order) (sample-sources 'gaussian-samples random-state uniform)
     (let ((m (gaussian-modes state)))
       (if (eq detection :threshold)
-          (block-tasks (lambda (low high)
-                         (let ((dark (dark-table state)))
-                           (loop for i from low below high collect (click-sample dark m (funcall source i)))))
-                       count (* +mode-work+ m) :in-order (not any-order))
+          (click-samples state count source)
           (let ((countings (loop for k from 1 to m
                                  collect (counting (gaussian-marginal state (loop for i below k collect i))))))
             (list-tasks (lambda (i) (count-sample countings (funcall source i)))

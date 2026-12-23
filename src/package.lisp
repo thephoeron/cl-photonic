@@ -61,7 +61,6 @@
            #:map-tasks
            #:list-tasks
            #:mapcar-tasks
-           #:block-tasks
            #:fold-tasks))
 (setf (documentation (find-package '#:cl-photonic/tasks) t)
       "Numbered tasks: how the layers say which parts of a loop may be computed
@@ -281,8 +280,7 @@ ancillas, heralding and postselection.")
   (:import-from #:cl-photonic/tasks
                 #:map-tasks
                 #:list-tasks
-                #:mapcar-tasks
-                #:block-tasks)
+                #:mapcar-tasks)
   (:import-from #:cl-photonic/streams
                 #:sample-sources)
   (:import-from #:cl-photonic/matrices
