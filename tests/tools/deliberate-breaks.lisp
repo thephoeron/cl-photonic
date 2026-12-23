@@ -46,7 +46,7 @@ only when they are unbound, so they are made unbound first."
     (dolist (name '("package" "conditions" "streams" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
                     "sampling" "sources" "hardware" "devices" "reports" "cl-photonic" "conformance/conformance"
                     "tests/statistics" "tests/permanents" "tests/hafnians" "tests/photons" "tests/sampling" "tests/sources"
-                    "tests/gaussian" "tests/hardware" "tests/devices" "tests/reports"))
+                    "tests/gaussian" "tests/hardware" "tests/devices" "tests/quandela" "tests/reports"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -1349,6 +1349,35 @@ with OLD replaced by NEW."
     ("the conformance suite doesn't know photon sources"
      ((:edit "conformance/conformance" "'(:fock :gaussian :source)" "'(:fock :gaussian)"))
      (cl-photonic/tests::broken-devices-are-caught))
+    ;; The Quandela presets (0.5.0).
+    ("Ascella's chip loses nothing"
+     ((:edit "hardware" "(loss (if transmission (- (* 10 (log transmission 10d0))) 0d0))" "(loss (if transmission 0d0 0d0))"))
+     (cl-photonic/tests::quandela-processors-known cl-photonic/tests::quandela-sources-known))
+    ("Ascella's couplers are given their reflectivity's angle, not its error"
+     ((:edit "hardware" "(- (asin (sqrt reflectivity)) (/ +pi+ 4))" "(- (/ +pi+ 4) (asin (sqrt reflectivity)))"))
+     (cl-photonic/tests::quandela-processors-known))
+    ("Belenos has Ascella's modes"
+     ((:edit "hardware" ":name \"Quandela Belenos (Thomas et al. 2026)\" :modes 24" ":name \"Quandela Belenos (Thomas et al. 2026)\" :modes 12"))
+     (cl-photonic/tests::quandela-processors-known))
+    ("Ascella's source leaves out the light its chip's model loses"
+     ((:edit "hardware" ":pulses 6 :mean-photons ,(/ 0.084d0 0.45d0)" ":pulses 6 :mean-photons 0.084d0"))
+     (cl-photonic/tests::quandela-sources-known))
+    ("Belenos's visibility is taken for its overlap"
+     ((:edit "hardware" ":g2 0.019d0 :overlap ,(overlap-from-visibility 0.923d0 0.019d0)" ":g2 0.019d0 :overlap 0.923d0"))
+     (cl-photonic/tests::quandela-sources-known))
+    ("a replaced figure stays in the source's list"
+     ((:edit "hardware" "(remove-if (lambda (figure) (member (first figure) given)) (mapcar" "(progn given (mapcar"))
+     (cl-photonic/tests::quandela-sources-known))
+    ("the presets hand out their own figures"
+     ((:edit "hardware" "(mapcar #'copy-list (getf preset :figures))" "(getf preset :figures)"))
+     (cl-photonic/tests::quandela-sources-known))
+    ("Altair's source is quietly Belenos's"
+     ((:edit "hardware" "(preset (or (rest (assoc name *quandela-sources*))" "(preset (or (rest (assoc (if (eq name :altair) :belenos name) *quandela-sources*))"))
+     (cl-photonic/tests::quandela-sources-known))
+    ("a simulated Ascella counts photons"
+     ((:edit "devices" "(eq (second (find :detectors (processor-sources processor) :key #'first))
+                                                  :threshold)" "nil"))
+     (cl-photonic/tests::quandela-devices-known))
     ("the conformance suite takes any source in a record for the injected one"
      ((:edit "conformance/conformance" "(expect (eq source (sample-record-input record)) \"the injected source\")" ""))
      (cl-photonic/tests::broken-devices-are-caught))

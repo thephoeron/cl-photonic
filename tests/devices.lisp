@@ -589,6 +589,9 @@ state allows (CI on CMUCL drew 14 against a limit of 13)."
           (lambda () (make-simulated-device (make-processor 2) :clock x))
           (lambda () (make-quix-device :detection x))
           (lambda () (make-quix-device :clock x))
+          (lambda () (make-quandela-device x))
+          (lambda () (make-quandela-device :ascella :detection x))
+          (lambda () (make-quandela-device :ascella :clock x))
           (lambda () (device-name x))
           (lambda () (device-modes x))
           (lambda () (device-detection x))
@@ -662,7 +665,8 @@ state allows (CI on CMUCL drew 14 against a limit of 13)."
   (let ((named '(device device-name device-modes device-detection device-simulated-p device-phases
                  device-calibration set-phases program-device inject detect characterise-device exact-distribution
                  device-operations device-universal-p device-photon-limit device-time-limit device-input-types
-                 simulated-device simulated-device-processor make-simulated-device make-quix-device sample-record
+                 simulated-device simulated-device-processor make-simulated-device make-quix-device make-quandela-device
+                 sample-record
                  make-sample-record sample-record-p sample-record-pattern sample-record-detection sample-record-device
                  sample-record-phases sample-record-calibration sample-record-timestamp sample-record-input
                  sample-record-simulated-p records-distribution))
@@ -702,5 +706,6 @@ state allows (CI on CMUCL drew 14 against a limit of 13)."
                         "GAUSSIAN-STATE-P")
                   (imported-from '#:cl-photonic/gaussian))
     (expect-equal (list "CHARACTERISE" "MESH-DRIVES" "PROCESSOR-ELEMENT-COUNT" "PROCESSOR-MODES" "PROCESSOR-NAME"
-                        "PROCESSOR-P" "PROGRAM-UNITARY" "PROGRAMMING-DISTANCE" "QUIX-20-MODE-PROCESSOR" "TRANSFER-MATRIX")
+                        "PROCESSOR-P" "PROCESSOR-SOURCES" "PROGRAM-UNITARY" "PROGRAMMING-DISTANCE" "QUANDELA-PROCESSOR"
+                        "QUIX-20-MODE-PROCESSOR" "TRANSFER-MATRIX")
                   (imported-from '#:cl-photonic/hardware))))

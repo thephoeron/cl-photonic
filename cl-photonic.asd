@@ -61,6 +61,7 @@
                (:file "gaussian")
                (:file "hardware")
                (:file "devices")
+               (:file "quandela")
                (:file "streams")
                (:file "reports")
                (:file "conformance")

@@ -668,6 +668,15 @@ something else."
           (lambda () (quix-20-mode-processor :path-length x))
           (lambda () (quix-20-mode-processor :excess-loss x))
           (lambda () (alquor-processor x))
+          (lambda () (quandela-processor x))
+          (lambda () (quandela-processor :ascella :coupler-errors x))
+          (lambda () (quandela-processor :ascella :crosstalk x))
+          (lambda () (quandela-processor :ascella :phase-responses x))
+          (lambda () (quandela-source x))
+          (lambda () (quandela-source :ascella :inputs x :g2 x))
+          (lambda () (quandela-source :ascella :mean-photons x :overlap x))
+          (lambda () (quandela-source :ascella :extra-photon x))
+          (lambda () (quandela-source :ascella :fewest-photons x))
           (lambda () (alquor-processor 8 :insertion-loss x))
           (lambda () (random-coupler-errors x 0.01))
           (lambda () (random-coupler-errors 3 x)))))
@@ -717,7 +726,7 @@ something else."
       (expect (realp (amplitude-fidelity (haar 6 20) (characterise q (mesh-drives q (clements-decomposition (haar 6 20))))))
               "the preset"))))
 
-(deftest every-hardware-export-is-covered (:suite hardware :claim "Every symbol the hardware package exports is one this suite tests, and the layer imports only the matrices and meshes symbols it needs")
+(deftest every-hardware-export-is-covered (:suite hardware :claim "Every symbol the hardware package exports is one this suite tests, and the layer imports only the matrices, meshes and sources symbols it needs")
   (let ((named '(phase-response make-phase-response phase-response-p phase-response-offset phase-response-gain
                  phase-response-exponent processor make-processor processor-p processor-name processor-modes
                  processor-layout processor-convention processor-cell-modes processor-element-count
@@ -725,7 +734,7 @@ something else."
                  processor-propagation-loss processor-path-lengths processor-excess-loss processor-sources
                  element-phases transfer-matrix cell-transfer-matrix insertion-loss mesh-drives programming-distance program-unitary
                  characterise normalisations amplitude-fidelity reconstruct-transfer-matrix quix-20-mode-processor
-                 alquor-processor random-coupler-errors))
+                 alquor-processor quandela-processor quandela-source random-coupler-errors))
         (types '(phase-response processor))
         ;; DEFSTRUCT made these; ECL and CLISP keep no docstring set on them, and CMUCL
         ;; none on a structure type, so those two checks run elsewhere.
@@ -751,4 +760,7 @@ something else."
     (expect-equal (list "COMPLEX-MATRIX-P" "ENSURE-UNITARY" "MAKE-COMPLEX-MATRIX" "MAKE-PARTS" "PARTS") (imported-from '#:cl-photonic/matrices))
     (expect-equal (list "CELL-CONVENTIONS" "CLEMENTS-DECOMPOSITION" "LAYOUT-MODES" "MESH-CELL-MODE" "MESH-CELL-PHI"
                         "MESH-CELL-THETA" "MESH-CELLS" "MESH-CONVENTION" "MESH-MODES" "MESH-P" "RECK-DECOMPOSITION")
-                  (imported-from '#:cl-photonic/meshes))))
+                  (imported-from '#:cl-photonic/meshes))
+    (expect-equal (list "MAKE-PHOTON-SOURCE" "OVERLAP-FROM-VISIBILITY" "PHOTON-SOURCE-G2" "PHOTON-SOURCE-INPUTS"
+                        "PHOTON-SOURCE-MEAN-PHOTONS" "PHOTON-SOURCE-OVERLAP")
+                  (imported-from '#:cl-photonic/sources))))

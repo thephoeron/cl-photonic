@@ -410,6 +410,13 @@ behind lossless and lossy networks, and the runs that hold enough photons.")
                 #:layout-modes
                 #:clements-decomposition
                 #:reck-decomposition)
+  (:import-from #:cl-photonic/sources
+                #:make-photon-source
+                #:photon-source-inputs
+                #:photon-source-mean-photons
+                #:photon-source-g2
+                #:photon-source-overlap
+                #:overlap-from-visibility)
   (:export #:phase-response
            #:make-phase-response
            #:phase-response-p
@@ -446,10 +453,12 @@ behind lossless and lossy networks, and the runs that hold enough photons.")
            #:reconstruct-transfer-matrix
            #:quix-20-mode-processor
            #:alquor-processor
+           #:quandela-processor
+           #:quandela-source
            #:random-coupler-errors))
 (setf (documentation (find-package '#:cl-photonic/hardware) t)
       "Models of programmable photonic processors: processor
-descriptions, QuiX Quantum presets from their published figures,
+descriptions, QuiX Quantum and Quandela presets from their published figures,
 programming under imperfections and simulated characterisation.")
 
 (defpackage #:cl-photonic/devices
@@ -492,7 +501,9 @@ programming under imperfections and simulated characterisation.")
                 #:programming-distance
                 #:program-unitary
                 #:characterise
-                #:quix-20-mode-processor)
+                #:processor-sources
+                #:quix-20-mode-processor
+                #:quandela-processor)
   (:export #:device
            #:device-name
            #:device-modes
@@ -515,6 +526,7 @@ programming under imperfections and simulated characterisation.")
            #:simulated-device-processor
            #:make-simulated-device
            #:make-quix-device
+           #:make-quandela-device
            #:sample-record
            #:make-sample-record
            #:sample-record-p
@@ -529,7 +541,8 @@ programming under imperfections and simulated characterisation.")
            #:records-distribution))
 (setf (documentation (find-package '#:cl-photonic/devices) t)
       "The device protocol, as generic functions every vendor
-architecture implements, its simulated QuiX device, and raw sample records.")
+architecture implements, its simulated QuiX and Quandela devices, and raw
+sample records.")
 
 (defpackage #:cl-photonic/reports
   (:use #:cl #:cl-photonic/conditions)

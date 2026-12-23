@@ -317,6 +317,27 @@ detector model is the user's choice."
   (make-simulated-device (quix-20-mode-processor) :name "Simulated QuiX 20-mode processor"
                                                   :detection detection :clock clock))
 
+(defun make-quandela-device (name &key detection (clock #'get-universal-time))
+  "A simulated device on the hardware layer's model of the chip of one of
+Quandela's processors, NAME as for QUANDELA-PROCESSOR: :ASCELLA, :ALTAIR,
+:BELENOS or :MOSAIQ-24.  Its name is \"Simulated Quandela \" and the
+processor's.  DETECTION defaults to :THRESHOLD for Ascella, as published, and
+to :NUMBER-RESOLVING for the others; Belenos mixes both kinds, which a
+simulated device can't.
+
+Inject QUANDELA-SOURCE's photon source for the machine's light, with its loss
+and errors; a Fock state is ideal light that only the chip dims."
+  (let* ((processor (as-operator ('make-quandela-device) (quandela-processor name)))
+         (label (processor-name processor)))
+    (make-simulated-device processor
+                           :name (concatenate 'string "Simulated " (subseq label 0 (search " (" label)))
+                           :detection (or detection
+                                          (if (eq (second (find :detectors (processor-sources processor) :key #'first))
+                                                  :threshold)
+                                              :threshold
+                                              :number-resolving))
+                           :clock clock)))
+
 (defmethod device-modes ((device simulated-device))
   (processor-modes (simulated-device-processor device)))
 

@@ -15,7 +15,8 @@
 ;;;;       loss; and its transfer matrix T for a setting of the drives.
 ;;;; F7.2  Presets: QuiX's 20-mode Si3N4 processor (Taballione et al.,
 ;;;;       Quantum 7, 1071, 2023) and the Alquor 2.0 envelopes of 8, 20 and
-;;;;       32 modes (QuiX's product page), each with its sources, every
+;;;;       32 modes (QuiX's product page), and the chips and photon sources
+;;;;       of Quandela's processors (0.5.0), each with its sources, every
 ;;;;       unpublished parameter marked as an assumption.
 ;;;; F7.3  Programming under imperfections: drives whose T best matches a
 ;;;;       target unitary, from the Clements (or Reck) phases with the
@@ -1075,6 +1076,202 @@ QUIX-20-MODE-PROCESSOR."
                    (list :coupler-errors (if coupler-errors :set :none) :assumption "not published")
                    (list :crosstalk (if crosstalk :set :none) :assumption "not published")
                    (list :phase-responses (if (eq phase-responses +identity-response+) :identity :set) :assumption "not published"))))))
+
+(defparameter *quandela-machines*
+  (let ((ascella "Maring et al., Nature Photonics 18, 603-609 (2024), doi:10.1038/s41566-024-01403-4")
+        (supplement "Maring et al., arXiv:2306.00874 v1, supplement; the published supplement was not compared")
+        (scaleway "Scaleway's Quandela page, dated 2025-11-21 (read 2026-12-23)")
+        (belenos "Thomas et al., arXiv:2510.07240 v3, doi:10.1103/d6k4-4xrz; the published text was not compared")
+        (mosaiq "Quandela's MosaiQ page (read 2026-12-23)")
+        (result "; a result of the whole machine, not reproduced by the chip's model"))
+    (flet ((says (source &rest more) (apply #'concatenate 'string source more)))
+      `((:ascella
+         :name "Quandela Ascella (Maring et al. 2024)" :modes 12
+         :chip-transmission 0.45d0 :coupler-reflectivity 0.567d0
+         :figures
+         ((:modes 12 :published ,ascella)
+          (:photons 6 :published ,ascella)
+          (:couplers 132 :published ,ascella)
+          (:phase-shifters 126 :published ,ascella)
+          (:layout :clements :assumption "132 couplers are those of 66 cells, a 12-mode square mesh")
+          (:convention :ps-then-tbs :assumption
+                       "the model's 132 elements less the six phase shifters straight after an input, which change no photon count, are the published 126")
+          (:detectors :threshold :published ,(says supplement ": superconducting nanowires, 92 % efficient, which QUANDELA-SOURCE holds"))
+          (:chip-transmission 0.45d0 :published ,supplement)
+          (:coupler-reflectivity 0.567d0 :published ,(says ascella ": 56.7 % on average at the photons' wavelength"))
+          (:output-imbalance 0.75d0 :published ,(says supplement ": one output transmits 75 % of another; not modelled, the rest being only a plot"))
+          (:crosstalk :none :assumption "published only as a plot")
+          (:chip-fidelity 0.997d0 :published ,(says supplement "; not reproduced by the model"))
+          (:t-gate-fidelity 0.996d0 :published ,(says ascella ": 99.6 +- 0.1 %" result))
+          (:controlled-not-fidelity 0.938d0 :published ,(says ascella ": 93.8 +- 0.6 %" result))
+          (:toffoli-fidelity 0.86d0 :published ,(says ascella ": 86 +- 1.2 %" result))
+          (:indistinguishability-of-4 0.85d0 :published ,(says supplement ": 0.85 +- 0.02" result))
+          (:indistinguishability-of-6 0.76d0 :published ,(says supplement ": 0.76 +- 0.02" result))
+          (:two-qubit-fidelity 0.99d0 :published ,(says scaleway result))))
+        (:altair
+         :name "Quandela Altair" :modes 20
+         :figures
+         ((:modes 20 :published ,scaleway)
+          (:photons 10 :published ,scaleway)
+          (:layout :clements :assumption "not published; Ascella's")
+          (:convention :ps-then-tbs :assumption "not published; Ascella's")
+          (:chip-transmission :none :assumption "not published; the chip's model loses nothing")
+          (:coupler-errors :none :assumption "not published")
+          (:crosstalk :none :assumption "not published")
+          (:one-qubit-fidelity 0.9994d0 :published ,(says scaleway ", which Quandela's announcement credits to error mitigation and transpilation" result))
+          (:two-qubit-fidelity 0.982d0 :published ,(says scaleway ", which Quandela's announcement credits to error mitigation and transpilation" result))))
+        (:belenos
+         :name "Quandela Belenos (Thomas et al. 2026)" :modes 24
+         :figures
+         ((:modes 24 :published ,belenos)
+          (:photons 12 :published ,scaleway)
+          (:couplers 552 :published ,belenos)
+          (:phase-shifters 676 :published ,(says belenos "; the model has 552, and where the other 124 sit is not published"))
+          (:detectors "16 that count photons and 8 threshold ones" :published ,(says belenos "; a simulated device has one kind"))
+          (:layout :clements :assumption "552 couplers are those of 276 cells, a 24-mode square mesh")
+          (:convention :ps-then-tbs :assumption "not published; Ascella's")
+          (:chip-transmission :none :assumption "not published on its own; QUANDELA-SOURCE carries the whole machine's loss")
+          (:coupler-errors :none :assumption "not published")
+          (:crosstalk :none :assumption "not published")
+          (:two-qubit-fidelity 0.99d0 :published ,(says scaleway result))))
+        (:mosaiq-24
+         :name "Quandela MosaiQ-24" :modes 48
+         :figures
+         ((:modes 48 :published ,mosaiq)
+          (:photons 24 :published ,mosaiq)
+          (:layout :clements :assumption "not published; Ascella's")
+          (:convention :ps-then-tbs :assumption "not published; Ascella's")
+          (:chip-transmission :none :assumption "not published; the chip's model loses nothing")
+          (:coupler-errors :none :assumption "not published")
+          (:crosstalk :none :assumption "not published"))))))
+  "What is published of Quandela's processors, and what is assumed: for each
+name a property list of its :NAME, :MODES, the model's :CHIP-TRANSMISSION and
+:COUPLER-REFLECTIVITY where published, and its :FIGURES, a preset's sources.")
+
+(defun quandela-machine (operator name)
+  "The entry of *QUANDELA-MACHINES* for NAME; ARGUMENT-ERROR when there is
+none."
+  (or (rest (assoc name *quandela-machines*))
+      (argument-fail operator 'name name "one of :ASCELLA, :ALTAIR, :BELENOS or :MOSAIQ-24")))
+
+(defun quandela-processor (name &key (coupler-errors nil coupler-errors-p) crosstalk
+                                  (phase-responses +identity-response+))
+  "A model of the chip of one of Quandela's processors, NAME: :ASCELLA (12
+modes), :ALTAIR (20), :BELENOS (24) or :MOSAIQ-24 (48), each a square
+(Clements) mesh of :PS-THEN-TBS cells.  PROCESSOR-SOURCES lists every figure
+with where it comes from, or marks it as an assumption.
+
+Ascella's chip transmits 45 % and its couplers reflect 56.7 % on average, as
+published; the model gives every coupler that average, and COUPLER-ERRORS, as
+for MAKE-PROCESSOR, or NIL for none, replaces it.  The others' losses and
+couplers aren't published, so their models have neither: Belenos's whole loss
+is in its QUANDELA-SOURCE.  CROSSTALK and PHASE-RESPONSES are as for
+MAKE-PROCESSOR.  Published gate fidelities are results of whole machines,
+listed and not modelled."
+  (let* ((machine (quandela-machine 'quandela-processor name))
+         (modes (getf machine :modes))
+         (transmission (getf machine :chip-transmission))
+         (reflectivity (getf machine :coupler-reflectivity))
+         (error (and reflectivity (- (asin (sqrt reflectivity)) (/ +pi+ 4))))
+         (loss (if transmission (- (* 10 (log transmission 10d0))) 0d0)))
+    (make-processor
+     modes :name (getf machine :name) :layout :clements :convention :ps-then-tbs
+           :phase-responses phase-responses :crosstalk crosstalk :excess-loss loss
+           :coupler-errors (cond (coupler-errors-p coupler-errors)
+                                 (error (make-list (* modes (1- modes)) :initial-element error)))
+           :sources
+           (append
+            (remove-if (lambda (figure)
+                         (or (and coupler-errors-p (eq (first figure) :coupler-errors))
+                             (and crosstalk (eq (first figure) :crosstalk))))
+                       (getf machine :figures))
+            (and transmission
+                 (list (list :excess-loss-db loss :derived "the chip's published transmission, the same for every mode")))
+            (cond (coupler-errors-p
+                   (list (list :coupler-errors (if coupler-errors :set :none) :assumption "set by the user")))
+                  (error
+                   (list (list :coupler-errors error :derived
+                               "arcsin sqrt 0.567 - pi/4 for every coupler: the published average for each, its reflectivity taken as the share that crosses"))))
+            (and crosstalk (list (list :crosstalk :set :assumption "set by the user")))
+            (list (list :phase-responses (if (eq phase-responses +identity-response+) :identity :set) :assumption
+                        "not published"))))))
+
+(defparameter *quandela-sources*
+  (let ((supplement "Maring et al., arXiv:2306.00874 v1, supplement; the published supplement was not compared")
+        (rambach "Rambach et al., arXiv:2512.08318 v2")
+        (lopez "Lopez Carreno et al., arXiv:2605.10471 v1")
+        (tully "Tully et al., arXiv:2606.18408 v2")
+        (july "Tully et al., arXiv:2608.18153 v1"))
+    (flet ((says (source &rest more) (apply #'concatenate 'string source more)))
+      `((:ascella
+         :pulses 6 :mean-photons ,(/ 0.084d0 0.45d0) :g2 0.00732d0 :overlap 0.9438d0
+         :figures
+         ((:whole-transmission 0.084d0 :published ,(says supplement ": 8.4 +- 0.2 %, from the source to a detected photon"))
+          (:mean-photons ,(/ 0.084d0 0.45d0) :derived
+                         "the whole transmission over the chip's 45 %, which QUANDELA-PROCESSOR takes; so it holds the detectors' 92 %")
+          (:g2 0.00732d0 :published ,(says supplement ": (7.32 +- 0.07) 10^-3"))
+          (:overlap 0.9438d0 :published ,(says supplement ": corrected for g2, from a raw visibility of 0.9296"))
+          (:extra-photon :distinguishable :assumption "what the paper's own correction assumes")
+          (:inputs :every-other-mode :published ,supplement)
+          (:g2-later 0.0195d0 :published ,(says rambach "; not used"))
+          (:indistinguishability-later 0.8636d0 :published ,(says rambach "; not used"))))
+        (:belenos
+         :pulses 12 :mean-photons 0.0484d0 :g2 0.019d0 :overlap ,(overlap-from-visibility 0.923d0 0.019d0)
+         :figures
+         ((:mean-photons 0.0484d0 :published ,(says tully ": the whole transmittance, 4.84 %, chip and detectors included"))
+          (:g2 0.019d0 :published ,lopez)
+          (:visibility 0.923d0 :published ,(says lopez ": \"indistinguishability\", raw or corrected not said"))
+          (:overlap ,(overlap-from-visibility 0.923d0 0.019d0) :assumption "from the visibility, taken as raw")
+          (:extra-photon :distinguishable :assumption "not published")
+          (:inputs :every-other-mode :assumption "not published; Ascella's")
+          (:g2-later 0.011d0 :published ,(says july "; not used"))
+          (:visibility-later 0.92d0 :published ,(says july "; not used"))
+          (:mean-photons-later 0.05d0 :published ,(says july ": about 5 %; not used")))))))
+  "The published figures of the sources of Quandela's processors, for those
+that have any, as *QUANDELA-MACHINES* gives the chips'.")
+
+(defun quandela-source (name &key inputs mean-photons g2 overlap (extra-photon :distinguishable) (fewest-photons 0))
+  "The photon source of one of Quandela's processors with published source
+figures, NAME: :ASCELLA, 6 pulses for 12 modes, or :BELENOS, 12 for 24.  As
+the second value, a fresh list of its figures, each (parameter value status
+source) as in PROCESSOR-SOURCES.
+
+The mean photon number holds every loss but that of QUANDELA-PROCESSOR's
+model, detectors included, so the two together lose what the machine does.
+INPUTS (every other mode by default), MEAN-PHOTONS, G2, OVERLAP, EXTRA-PHOTON
+and FEWEST-PHOTONS are as for MAKE-PHOTON-SOURCE, and replace the preset's:
+its figures are one report each, and the machines drift.
+
+No source figures were found for :ALTAIR and :MOSAIQ-24, so for them this
+signals ARGUMENT-ERROR; give MAKE-PHOTON-SOURCE figures of your own."
+  (let* ((modes (getf (quandela-machine 'quandela-source name) :modes))
+         (preset (or (rest (assoc name *quandela-sources*))
+                     (argument-fail 'quandela-source 'name name
+                                    ":ASCELLA or :BELENOS, whose source figures are published; for the others use MAKE-PHOTON-SOURCE")))
+         (given (append (and inputs '(:inputs)) (and mean-photons '(:mean-photons)) (and g2 '(:g2)) (and overlap '(:overlap))
+                        (and (not (eq extra-photon :distinguishable)) '(:extra-photon))))
+         (source (handler-case
+                     (make-photon-source modes
+                                         (or inputs (loop for k below (getf preset :pulses) collect (* 2 k)))
+                                         :mean-photons (or mean-photons (getf preset :mean-photons))
+                                         :g2 (or g2 (getf preset :g2))
+                                         :overlap (or overlap (getf preset :overlap))
+                                         :extra-photon extra-photon :fewest-photons fewest-photons)
+                   (argument-error (c)
+                     (argument-fail 'quandela-source (argument-error-name c) (argument-error-value c)
+                                    (argument-error-expected c))))))
+    (values source
+            (append (remove-if (lambda (figure) (member (first figure) given)) (mapcar #'copy-list (getf preset :figures)))
+                    (loop for parameter in given
+                          collect (list parameter
+                                        (ecase parameter
+                                          (:inputs (photon-source-inputs source))
+                                          (:mean-photons (photon-source-mean-photons source))
+                                          (:g2 (photon-source-g2 source))
+                                          (:overlap (photon-source-overlap source))
+                                          (:extra-photon extra-photon))
+                                        :assumption "set by the user"))))))
+
 
 (defun random-coupler-errors (modes spread &key (random-state *random-state*) uniform)
   "Coupler errors for a processor of MODES modes, an integer from 2 to

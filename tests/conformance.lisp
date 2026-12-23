@@ -56,6 +56,11 @@ passed to CHECK-DEVICE."
                       '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
                       :trials 1 :runs 200 :photons 1 :seed 1))
 
+(deftest the-altair-device-conforms (:suite conformance :claim "The simulated device on Quandela's 20-mode Altair preset passes the conformance suite")
+  (expect-conformance "Altair" (lambda () (make-quandela-device :altair))
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
+                      :trials 1 :runs 200 :photons 1 :seed 1))
+
 (defclass fixed-chip (device)
   ((input :initform nil :accessor fixed-chip-input
           :documentation "The Fock state injected."))
