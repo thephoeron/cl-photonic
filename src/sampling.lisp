@@ -127,24 +127,6 @@ integer from 0 to LARGEST, and PHOTON-LIMIT-EXCEEDED when PHOTONS is past it."
   (when (> photons limit)
     (error 'photon-limit-exceeded :operator operator :photons photons :limit limit)))
 
-(defun uniform-source (operator random-state uniform)
-  "A function of no arguments returning double-floats uniform in [0, 1):
-UNIFORM, checked on each call, when given; else one drawing from
-RANDOM-STATE with CL:RANDOM."
-  (cond (uniform
-         (unless (functionp uniform)
-           (argument-fail operator 'uniform uniform
-                          "a function of no arguments returning reals in [0, 1)"))
-         (lambda ()
-           (let ((u (funcall uniform)))
-             (unless (and (realp u) (<= 0 u) (< u 1))
-               (argument-fail operator 'uniform u "a real in [0, 1)"))
-             (coerce u 'double-float))))
-        (t
-         (unless (random-state-p random-state)
-           (argument-fail operator 'random-state random-state "a random state"))
-         (lambda () (random 1d0 random-state)))))
-
 (defun sampling-methods ()
   "The methods the samplers offer, as a fresh list: :CLIFFORD-CLIFFORD,
 the default, which needs at most one photon in each input mode, and
@@ -157,6 +139,7 @@ the default, which needs at most one photon in each input mode, and
 (defconstant +negligible+ 1d-120
   "Real parts below this size are set to zero before they are multiplied.")
 
+(declaim (inline flush squared-modulus))
 (defun flush (x)
   "The double-float X, or zero when it is smaller than +NEGLIGIBLE+."
   (declare (double-float x))
@@ -199,7 +182,9 @@ uniform number underflows."
 ;;; ------------------------------------------------------------------
 ;;; F6.1  Clifford and Clifford's algorithm B
 
-(deftype parts () '(simple-array double-float (* *)))
+(deftype part-rows ()
+  "The real, or the imaginary, parts of a matrix, row by row."
+  '(simple-array double-float (* *)))
 
 (defun shuffled (items uniform)
   "A fresh vector of the elements of the vector ITEMS in a uniformly random
@@ -237,42 +222,107 @@ arrays and the number of internal states, R/M."
                       (aref im (+ (* j d) l) c) (flush xi))))))))
     (values re im d)))
 
+(defun rows-of (re im rows depth k)
+  "The parts of the block A[ROWS, 0 .. K-1], ROWS the first DEPTH rows drawn,
+column by column: entry (i, l) at l DEPTH + i of two fresh vectors, so that
+the loop over the subsets of the columns reads one line after another."
+  (declare (type part-rows re im) (type (simple-array fixnum (*)) rows)
+           (type (integer 0 61) depth) (type (integer 1 62) k))
+  (let ((block-re (make-parts (* depth k)))
+        (block-im (make-parts (* depth k))))
+    (dotimes (l k (values block-re block-im))
+      (dotimes (i depth)
+        (let ((r (aref rows i)))
+          (setf (aref block-re (+ (* l depth) i)) (aref re r l)
+                (aref block-im (+ (* l depth) i)) (aref im r l)))))))
+
+(defun minors-chunk (block-re block-im k first count minor-re minor-im)
+  "Set the first K entries of MINOR-RE and MINOR-IM to the parts of the terms
+of the K minors c_l from the subsets whose Gray-code numbers are the COUNT
+from FIRST, without the factor (-1)^K (see the header); BLOCK-RE and
+BLOCK-IM are ROWS-OF's.  The subset itself is the Gray code."
+  (declare (type parts block-re block-im minor-re minor-im) (type (integer 1 62) k)
+           (type (unsigned-byte 62) first count) (optimize speed))
+  (let* ((depth (1- k))
+         (sum-re (make-parts depth))
+         (sum-im (make-parts depth))
+         (code (gray-code first)))
+    (declare (type (integer 0 61) depth) (type parts sum-re sum-im) (type (unsigned-byte 62) code))
+    (fill minor-re 0d0 :end k)
+    (fill minor-im 0d0 :end k)
+    (flet ((add-column (l step)
+             (declare (type (integer 0 61) l) (type double-float step))
+             (let ((base (* l depth)))
+               (dotimes (i depth)
+                 (incf (aref sum-re i) (* step (aref block-re (+ base i))))
+                 (incf (aref sum-im i) (* step (aref block-im (+ base i)))))))
+           (add-term (g)
+             (declare (type (unsigned-byte 62) g))
+             (let ((pr 1d0) (pq 0d0))
+               (declare (type double-float pr pq))
+               (dotimes (i depth)
+                 (let ((a (flush (aref sum-re i))) (b (flush (aref sum-im i))))
+                   (psetf pr (flush (- (* pr a) (* pq b)))
+                          pq (flush (+ (* pr b) (* pq a))))))
+               ;; the subset has as many columns as G has set bits, modulo 2
+               (when (oddp g)
+                 (setf pr (- pr) pq (- pq)))
+               (dotimes (l k)
+                 (when (logbitp l code)
+                   (incf (aref minor-re l) pr)
+                   (incf (aref minor-im l) pq))))))
+      (declare (inline add-term))
+      (dotimes (l k)
+        (when (logbitp l code) (add-column l 1d0)))
+      (add-term first)
+      (loop for g of-type (unsigned-byte 62) from (1+ first) below (+ first count)
+            do (let ((l (lowest-bit g)))
+                 (declare (type (integer 0 61) l))
+                 (setf code (logxor code (the (unsigned-byte 62) (ash 1 l))))
+                 (add-column l (if (logbitp l code) 1d0 -1d0))
+                 (add-term g))))))
+
 (defun column-deleted-minors (re im rows k minor-re minor-im)
   "Set MINOR-RE and MINOR-IM [l], for l below K, to the parts of the
 permanent of A[ROWS, (0 .. K-1) without l], where ROWS holds the first
 K-1 rows drawn: one Gray-code pass of Ryser's formula over the subsets of
-the K columns (see the header)."
-  (declare (type parts re im) (type fixnum k))
-  (let* ((depth (1- k))
-         (sum-re (make-array depth :element-type 'double-float :initial-element 0d0))
-         (sum-im (make-array depth :element-type 'double-float :initial-element 0d0))
-         (member (make-array k :element-type 'bit :initial-element 0))
-         (size 0))
-    (fill minor-re 0d0 :end k)
-    (fill minor-im 0d0 :end k)
-    (loop for g from 1 below (ash 1 k)
-          do (let* ((j (1- (integer-length (logand g (- g)))))
-                    (adding (zerop (aref member j)))
-                    (step (if adding 1d0 -1d0)))
-               (setf (aref member j) (if adding 1 0))
-               (incf size (if adding 1 -1))
-               (dotimes (i depth)
-                 (let ((r (aref rows i)))
-                   (incf (aref sum-re i) (* step (aref re r j)))
-                   (incf (aref sum-im i) (* step (aref im r j)))))
-               (let ((pr 1d0) (pi* 0d0))
-                 (dotimes (i depth)
-                   (multiply-into pr pi* (aref sum-re i) (aref sum-im i)))
-                 (when (oddp size)
-                   (setf pr (- pr) pi* (- pi*)))
-                 (dotimes (l k)
-                   (when (= 1 (aref member l))
-                     (incf (aref minor-re l) pr)
-                     (incf (aref minor-im l) pi*))))))
-    (when (oddp k)
+the K columns (see the header), in
+chunks of +CHUNK-TERMS+ subsets."
+  (declare (type part-rows re im) (type (simple-array fixnum (*)) rows) (type (integer 1 62) k)
+           (type parts minor-re minor-im))
+  (multiple-value-bind (block-re block-im) (rows-of re im rows (1- k) k)
+    (labels ((walk (low high re im)
+               ;; the chunks' sums, added along the tree of SUM-CHUNKS
+               (if (= 1 (- high low))
+                   (minors-chunk block-re block-im k (* low +chunk-terms+) (min +chunk-terms+ (ash 1 k)) re im)
+                   (let ((middle (ash (+ low high) -1))
+                         (right-re (make-parts k))
+                         (right-im (make-parts k)))
+                     (walk low middle re im)
+                     (walk middle high right-re right-im)
+                     (dotimes (l k)
+                       (incf (aref re l) (aref right-re l))
+                       (incf (aref im l) (aref right-im l)))))))
+      (walk 0 (max 1 (floor (ash 1 k) +chunk-terms+)) minor-re minor-im)))
+  (when (oddp k)
+    (dotimes (l k)
+      (setf (aref minor-re l) (- (aref minor-re l))
+            (aref minor-im l) (- (aref minor-im l))))))
+
+(defun outcome-weights (re im k minor-re minor-im weights)
+  "Set WEIGHTS [i], for every row i of RE and IM, to the squared modulus of
+the sum over l below K of A[i, l] times minor l."
+  (declare (type part-rows re im) (type (integer 1 62) k) (type parts minor-re minor-im weights)
+           (optimize speed))
+  (dotimes (i (length weights))
+    (let ((zr 0d0) (zi 0d0))
+      (declare (type double-float zr zi))
       (dotimes (l k)
-        (setf (aref minor-re l) (- (aref minor-re l))
-              (aref minor-im l) (- (aref minor-im l)))))))
+        (let ((pr (aref re i l)) (pq (aref im i l)))
+          (multiply-into pr pq (aref minor-re l) (aref minor-im l))
+          (incf zr pr)
+          (incf zi pq)))
+      (setf (aref weights i) (squared-modulus zr zi)))))
 
 (defun clifford-clifford (re im uniform)
   "One sample of the rows of the R x N matrix A, with orthonormal columns,
@@ -282,19 +332,12 @@ given, so the caller shuffles them."
   (let* ((r (array-dimension re 0))
          (n (array-dimension re 1))
          (rows (make-array n :element-type 'fixnum :initial-element 0))
-         (minor-re (make-array n :element-type 'double-float :initial-element 0d0))
-         (minor-im (make-array n :element-type 'double-float :initial-element 0d0))
-         (weights (make-array r :element-type 'double-float :initial-element 0d0)))
+         (minor-re (make-parts n))
+         (minor-im (make-parts n))
+         (weights (make-parts r)))
     (loop for k from 1 to n
           do (column-deleted-minors re im rows k minor-re minor-im)
-             (dotimes (i r)
-               (let ((zr 0d0) (zi 0d0))
-                 (dotimes (l k)
-                   (let ((pr (aref re i l)) (pi* (aref im i l)))
-                     (multiply-into pr pi* (aref minor-re l) (aref minor-im l))
-                     (incf zr pr)
-                     (incf zi pi*)))
-                 (setf (aref weights i) (squared-modulus zr zi))))
+             (outcome-weights re im k minor-re minor-im weights)
              (setf (aref rows (1- k)) (draw-index weights uniform)))
     (coerce rows 'list)))
 
@@ -369,11 +412,12 @@ size."
   "True when INPUT has at most one photon in each mode."
   (every (lambda (n) (<= n 1)) input))
 
-(defun table-sampler (distribution uniform)
-  "A function of no arguments that draws a pattern from DISTRIBUTION."
+(defun table-sampler (distribution)
+  "A function that draws a pattern from DISTRIBUTION with the uniform source it
+is given."
   (let ((patterns (map 'vector #'car distribution))
         (weights (map 'vector (lambda (e) (coerce (cdr e) 'double-float)) distribution)))
-    (lambda () (copy-list (aref patterns (draw-index weights uniform))))))
+    (lambda (uniform) (copy-list (aref patterns (draw-index weights uniform))))))
 
 (defun clifford-clifford-sample (unitary input-modes states uniform modes)
   "One pattern of MODES modes: the photons in INPUT-MODES with the internal
@@ -399,7 +443,7 @@ for the :TABLE method."
       (argument-fail operator 'method method "one of :CLIFFORD-CLIFFORD or :TABLE"))
     (check-limit operator photons *photon-limit* '*photon-limit* 62)
     (let ((states (and gram (internal-states operator gram photons)))
-          (uniform (uniform-source operator random-state uniform)))
+          (source (sample-sources operator random-state uniform)))
       (when (and (eq method :clifford-clifford) (not (collision-free-p input)))
         (warn 'method-substituted
               :operator operator :requested :clifford-clifford :used :table
@@ -408,13 +452,13 @@ for the :TABLE method."
       (when (and gram (eq method :table))
         (check-limit operator photons *distinguishability-limit* '*distinguishability-limit* 20))
       (if (eq method :table)
-          (let ((draw (table-sampler (funcall table) uniform)))
-            (loop repeat count collect (funcall draw)))
+          (let ((draw (table-sampler (funcall table))))
+            (loop for i below count collect (funcall draw (funcall source i))))
           (let ((input-modes (coerce (loop for n in input for i from 0
                                            when (= n 1) collect i)
                                      'vector)))
-            (loop repeat count
-                  collect (clifford-clifford-sample unitary input-modes states uniform modes)))))))
+            (loop for i below count
+                  collect (clifford-clifford-sample unitary input-modes states (funcall source i) modes)))))))
 
 (defun boson-samples (unitary input count &key gram (method :clifford-clifford)
                                                 (random-state *random-state*) uniform)
@@ -436,8 +480,10 @@ That is exact, and not bound by *DISTINGUISHABILITY-LIMIT*, which applies
 only to :TABLE.
 
 Uniform numbers come from UNIFORM, a function of no arguments returning
-reals in [0, 1), when given, and otherwise from RANDOM-STATE.  Signals
-PHOTON-LIMIT-EXCEEDED past *PHOTON-LIMIT* photons."
+reals in [0, 1), when given, and otherwise from RANDOM-STATE, a random state
+or a random stream (MAKE-RANDOM-STREAM); with a stream, each sample has a
+SUBSTREAM of its own, so sample i depends on the stream and on i alone.
+Signals PHOTON-LIMIT-EXCEEDED past *PHOTON-LIMIT* photons."
   (check-square-matrix 'boson-samples 'unitary unitary)
   (ensure-unitary unitary :operator 'boson-samples)
   (samples 'boson-samples unitary input count gram method random-state uniform

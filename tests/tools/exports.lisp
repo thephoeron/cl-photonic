@@ -26,7 +26,7 @@
 
 (defparameter *layers*
   '("conditions" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian" "sampling"
-    "hardware" "devices" "reports"))
+    "hardware" "devices" "reports" "streams"))
 
 (defun page-lines (file)
   "The lines of FILE, in lower case."

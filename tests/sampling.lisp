@@ -18,11 +18,11 @@
 ;;; with a fresh seed, and holds its several checks to a family-wise
 ;;; significance level of 10^-6, split evenly between them (Bonferroni):
 ;;; a correct sampler fails each such test in at most 1 run in a million.
-;;; There are eight such tests in the suite (these five, the Haar test in
-;;; tests/matrices.lisp, the noise test in tests/hardware.lisp and the
-;;; Gaussian sampling test in tests/gaussian.lisp), so a correct library
-;;; fails a run of the suite on one of them at most about 1 time in
-;;; 125,000.  The chi-squared tests
+;;; There are ten such tests in the suite (these five, the Haar test in
+;;; tests/matrices.lisp, the noise test in tests/hardware.lisp, the Gaussian
+;;; sampling test in tests/gaussian.lisp and two in tests/streams.lisp), so
+;;; a correct library fails a run of the suite on one of them at most about
+;;; 1 time in 100,000.  The chi-squared tests
 ;;; draw 4000 samples a case (2000 in MANY-PHOTON-MARGINALS) and pool the
 ;;; patterns with expected counts below 5 (CHI-SQUARED-TEST,
 ;;; tests/statistics.lisp).
@@ -223,6 +223,85 @@ the variable LIST, as (operator requested used), and muffling it."
                        (list (intern (format nil "M~D-N~D" m n) :keyword)
                              (boson-samples u input +chi-squared-samples+ :uniform (lambda () (prng-float prng)))
                              (output-distribution u input))))))))
+
+(defun random-parts (prng rows columns)
+  "A ROWS x COLUMNS array of double-floats in [-1, 1), one in eight of them
+0 and one in eight times 1e-70 or 1e-130, below which products are set to
+zero."
+  (let ((parts (make-array (list rows columns) :element-type 'double-float)))
+    (dotimes (i (* rows columns) parts)
+      (let ((x (- (* 2 (prng-float prng)) 1)))
+        (setf (row-major-aref parts i)
+              (case (prng-below prng 16) ((0 1) 0d0) (2 (* x 1d-70)) (3 (* x 1d-130)) (t x)))))))
+
+(deftest sampler-keeps-its-bits
+    (:suite sampling :trials 150 :evidence (:max-failure-rate 1/50)
+     :claim "The typed loops of the sampler give exactly the numbers of 0.3.0's, for 1 to 9 photons in as many modes or more: the column-deleted minors, and the rows drawn from the same uniform numbers, for amplitudes of any size, those set to zero included")
+  (with-factors ((n (integers 1 9)) (spare (integers 0 6)) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (m (+ n spare))
+           (re (random-parts prng m n))
+           (im (random-parts prng m n))
+           (rows (make-array n :element-type 'fixnum)))
+      (dotimes (i n) (setf (aref rows i) (prng-below prng m)))
+      (flet ((minors (function)
+               (let ((a (make-array n :element-type 'double-float))
+                     (b (make-array n :element-type 'double-float)))
+                 (funcall function re im rows n a b)
+                 (list (coerce a 'list) (coerce b 'list)))))
+        (expect-equal (minors #'cl-photonic/tests/reference::column-deleted-minors)
+                      (minors #'cl-photonic/sampling::column-deleted-minors)
+                      :test #'equalp))
+      (let ((draw-seed (prng-below prng (expt 2 40))))
+        (expect-equal (cl-photonic/tests/reference::clifford-clifford re im (uniform-from draw-seed))
+                      (cl-photonic/sampling::clifford-clifford re im (uniform-from draw-seed)))))))
+
+(deftest minors-in-chunks
+    (:suite sampling :trials 40 :evidence (:max-failure-rate 1/10)
+     :claim "The sampler's sum over subsets can start at any subset, and gives the same bits whatever the order in which its chunks are computed, for 1 to 8 columns")
+  (with-factors ((k (integers 1 8)) (seed (seeds)))
+    (let ((prng (make-prng seed)))
+      (check-minor-chunks (random-parts prng 8 k) (random-parts prng 8 k) k (prng-below prng k) 16))))
+
+(defun check-minor-chunks (re im k l chunk)
+  "CHECK-CHUNKS on minor L of the first K columns of RE and IM, from their
+first K - 1 rows."
+  (let ((rows (make-array k :element-type 'fixnum :initial-contents (loop for i below k collect i))))
+    (multiple-value-bind (block-re block-im) (cl-photonic/sampling::rows-of re im rows (1- k) k)
+      (flet ((minor (first count)
+               (let ((a (make-array k :element-type 'double-float))
+                     (b (make-array k :element-type 'double-float)))
+                 (cl-photonic/sampling::minors-chunk block-re block-im k first count a b)
+                 (values (aref a l) (aref b l)))))
+        (check-chunks #'minor (ash 1 k) chunk)))))
+
+(deftest minors-of-several-chunks (:suite sampling :claim "At 14 columns, four chunks, each minor is its chunks' sum along the fixed tree exactly, and 0.3.0's within 1e-14")
+  (let* ((k 14)
+         (u (random-unitary k :uniform (uniform-from 14)))
+         (re (make-array (list k k) :element-type 'double-float))
+         (im (make-array (list k k) :element-type 'double-float))
+         (rows (make-array k :element-type 'fixnum :initial-contents (loop for i below k collect i))))
+    (dotimes (i (* k k))
+      (setf (row-major-aref re i) (realpart (row-major-aref u i))
+            (row-major-aref im i) (imagpart (row-major-aref u i))))
+    (check-minor-chunks re im k 5 cl-photonic/matrices::+chunk-terms+)
+    (flet ((minors (function)
+             (let ((a (make-array k :element-type 'double-float)) (b (make-array k :element-type 'double-float)))
+               (funcall function re im rows k a b)
+               (concatenate 'vector a b))))
+      (let ((new (minors #'cl-photonic/sampling::column-deleted-minors)))
+        (expect (every (lambda (x y) (< (abs (- x y)) 1d-14))
+                       new (minors #'cl-photonic/tests/reference::column-deleted-minors)))
+        (multiple-value-bind (block-re block-im) (cl-photonic/sampling::rows-of re im rows (1- k) k)
+          (dotimes (l k)
+            (multiple-value-bind (x y)
+                (cl-photonic/matrices::sum-terms
+                 (lambda (first count)
+                   (let ((a (make-array k :element-type 'double-float)) (b (make-array k :element-type 'double-float)))
+                     (cl-photonic/sampling::minors-chunk block-re block-im k first count a b)
+                     (values (aref a l) (aref b l))))
+                 (ash 1 k))
+              (expect-equal (list x y) (list (aref new l) (aref new (+ k l)))))))))))
 
 (deftest table-method-matches-exact
     (:suite sampling :trials 1
@@ -515,8 +594,8 @@ something else."
                        when (eq (symbol-package s) (find-package layer))
                          collect (symbol-name s))
                  #'string<)))
-    (expect-equal (list "*UNITARITY-TOLERANCE*" "COMPLEX-MATRIX-P" "ENSURE-UNITARY") (imported-from '#:cl-photonic/matrices))
-    (expect-equal (list "*PHOTON-LIMIT*") (imported-from '#:cl-photonic/permanents))
+    (expect-equal (list "*UNITARITY-TOLERANCE*" "+CHUNK-TERMS+" "COMPLEX-MATRIX-P" "ENSURE-UNITARY" "MAKE-PARTS" "PARTS") (imported-from '#:cl-photonic/matrices))
+    (expect-equal (list "*PHOTON-LIMIT*" "GRAY-CODE" "LOWEST-BIT") (imported-from '#:cl-photonic/permanents))
     (expect-equal (list "*DISTINGUISHABILITY-LIMIT*" "FOCK-STATE-P" "LOSS-DILATION"
                         "LOSSY-OUTPUT-DISTRIBUTION" "OUTPUT-DISTRIBUTION")
                   (imported-from '#:cl-photonic/photons))))

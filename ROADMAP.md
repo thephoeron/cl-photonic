@@ -1,16 +1,17 @@
 # cl-photonic roadmap
 
-This page plans cl-photonic from version 0.4 onward, and records what 0.2
-and 0.3 settled. It covers what the library will compute next, how each new result
+This page plans cl-photonic from version 0.5 onward, and records what 0.2,
+0.3 and 0.4 settled. It covers what the library will compute next, how each new result
 will be checked, and which vendors' processors it can model. The decisions
-it records are Colin's, made on 2026-12-19 and 2026-12-22. Everything here
+it records are Colin's, made from 2026-12-19 to 2026-12-23. Everything here
 that depends on a vendor publishing something, or on a vendor's
 permission, is listed under [Desiderata](#desiderata) as a hope, not as a
 commitment.
 
 ## Where cl-photonic stands
 
-Version 0.3.0 simulates linear optics exactly, with single photons or
+Version 0.4.0 simulates linear optics exactly, with single photons, partly
+distinguishable ones up to 13 by default, or
 Gaussian light (squeezed, displaced and thermal), models QuiX Quantum's
 published processors, and has a stable device protocol with a conformance
 suite. It drives no real hardware.
@@ -44,8 +45,10 @@ matrices of up to 8 rows. From 0.3.0 on, the brute-force checks are:
   photon or more;
 - **samples**, against the exact distribution by Pearson's χ² test, as the
   sampling layer already does;
-- **fast kernels** (0.4.0) and **parallel kernels** (0.6.0), against the
-  serial code they replace, bit for bit.
+- **fast kernels** (0.4.0), against the code they replaced, which the tests
+  keep: bit for bit where the order of the sums was kept, and within a stated
+  rounding bound where it changed; and **parallel kernels** (0.6.0), against
+  the serial run of the same chunks, bit for bit.
 
 The tests that make these comparisons use
 [cl-falsify](https://github.com/thephoeron/cl-falsify), which treats each
@@ -124,20 +127,30 @@ merges and tags.
    into fixed chunks; that moves to 0.4.0 with the rest of the serial
    work. Serafini's book, the planned reference, was not available, so the
    conventions come from the papers in the table below.
-3. **0.4.0, serial speed and determinism.** The serial half of the
-   optimization path below: measure first, remove allocation and generic
-   arithmetic from the hot loops, look for a faster method for partly
-   distinguishable photons, split each kernel into fixed chunks (the
-   hafnians included, which 0.3.0 left unsplit), add
-   counter-based random streams, and fix the CLISP and ABCL underflow.
-   Results stay reproducible bit for bit, and every faster kernel is checked
-   against the one it replaces.
+3. **0.4.0, serial speed and determinism (built).** The serial half of the
+   optimization path below. Partly distinguishable photons no longer cost a
+   sum over all *N*! permutations: inclusion and exclusion over both of
+   Tichy's permutations makes it a double sum over sign vectors, about
+   *N* 4^*N* steps, in which lost photons are only more factors
+   ([photons](docs/photons.md#how-it-is-computed)); the default limit went
+   from 8 to 13. The sampler and the programming of a processor run on typed
+   loops with the same results bit for bit. Every kernel adds its terms in
+   fixed chunks along a fixed tree. [Random streams](docs/streams.md) with
+   random access, Threefry-4x32-20 of the Random123 family, give each sample a
+   substream of its own; `:random-state` accepts one, and CL-ISAAC or any other
+   generator still fits `:uniform`. Exact scaling fixed the underflow that
+   CLISP met. Incremental transfer matrices and a Cholesky solve were left out:
+   they would change the drives' last digits, crosstalk breaks the incremental
+   form, and typed loops alone made a step about nine times faster.
 4. **0.5.0, Quandela presets and simulated devices (D6).** Ascella, Altair
    and Belenos from Scaleway's published figures, MosaiQ-24 from Quandela's,
    and a quantum-dot source model (imperfect indistinguishability and
    multi-photon emission). Every unsourced figure is marked as an
-   assumption, as the QuiX presets do. Gate: Belenos's 12 photons exceed the
-   distinguishability limit of 8, which is why this follows 0.4.0.
+   assumption, as the QuiX presets do. Gate: Belenos's 12 partly
+   distinguishable photons, so any one outcome's probability at 12 photons,
+   and samples of them. 0.4.0 gives both, in less than a tenth of a second
+   each on SBCL. A whole table is out of reach whatever the method: 12 photons
+   in 24 modes have 834,451,800 outcomes.
 5. **0.6.0, structured parallelism (D7).** An optional system,
    `cl-photonic/parallel`, built on lparallel, that runs the chunked kernels
    of 0.3.0 and 0.4.0 where the Lisp has threads. The core stays
@@ -254,8 +267,8 @@ The derivations each piece needs:
 Threads come in an optional system that follows the patterns of McCool,
 Reinders and Robison, [Structured Parallel
 Programming](https://www.oreilly.com/library/view/structured-parallel-programming/9780124159938/)
-(Morgan Kaufmann, 2012) (D7). The path is serial first: 0.4.0 makes each
-kernel lean and splits its work into fixed chunks, and 0.6.0 runs those
+(Morgan Kaufmann, 2012) (D7). The path is serial first: 0.4.0 made each
+kernel lean and split its work into fixed chunks, and 0.6.0 runs those
 chunks in parallel without changing a single result.
 
 - **Work and span first:** for each kernel, state its total work and its
@@ -270,28 +283,29 @@ chunks in parallel without changing a single result.
   never by the number of threads. Partial results are combined in chunk
   order along a fixed tree, and random numbers come from a counter-based
   stream keyed by the seed and the task's index, so one worker and
-  sixty-four give the same bits. This is also what lets the bit-for-bit
-  checks above hold on every Lisp.
+  sixty-four give the same bits on one Lisp and machine type. Between Lisps
+  the arithmetic of the kernels agrees in CI, but that is not promised: a
+  compiler that fuses a multiplication and an addition would break it, and
+  `log`, `sin` and `cos` already differ in their last digits.
 - **Optional parallelism:** every kernel runs correctly with one worker, so
   the core library is the one-worker case of the parallel system.
 - **Grain size:** a chunk must be large enough to repay its scheduling;
   below a measured threshold, kernels stay serial.
 
-| Hot spot | Work in 0.1.0 | Serial first (0.4.0) | Pattern (0.6.0) |
+| Hot spot | Before 0.4.0, on SBCL | In 0.4.0 | Pattern (0.6.0) |
 | --- | --- | --- | --- |
-| Permanents (Ryser, Glynn) | About n·2ⁿ steps; 1.5 s for 25 photons by Glynn on SBCL | Split the Gray-code range into fixed chunks, each starting from sums computed directly | Map over chunks fused with a reduce of partial sums, in chunk order |
-| Partly distinguishable photons | About N!·N·2ᴺ; 1.3 s for 8 photons, 14 s for 9 | Generate permutations in place, use double-float parts, reuse buffers; look for a method below the full N! sum | Map over blocks of permutations with a fused reduce |
-| Whole output distributions | One permanent, or one Gram-weighted sum, per output pattern | Check whether sub-permanents can be shared between patterns | Map over patterns, gathered in pattern order |
-| Clifford and Clifford sampling | About N·2ᴺ per sample; 2.4 s for 20 photons | Each sample is a chain of photon steps; the minors within one step are independent | Map over samples, each with its own random stream; fork-join over the minors |
-| Programming a processor (Levenberg–Marquardt) | One transfer matrix per element per iteration for a forward-difference Jacobian, then JᵀJ and a damped solve | Incremental transfer matrices where the mesh allows; tiled JᵀJ; Cholesky | Map over Jacobian columns; a tiled reduce for JᵀJ |
-| Hafnians and loop hafnians (0.3.0) | New | Fixed chunks from the start | Map-reduce, as for permanents |
+| Permanents (Ryser, Glynn) | About n·2ⁿ steps; about a second for 25 photons by Glynn | Fixed chunks of 2¹² terms, each starting from sums computed directly; exact scaling, at no measurable cost | Map over chunks fused with a reduce of partial sums, in chunk order |
+| Partly distinguishable photons | About N!·N·2ᴺ; 1.3 s for 8 photons, 14 s for 9 | About N·4ᴺ, by a double sum over sign vectors: 1.3 ms for 8 photons, 0.07 s for 12 | Map over blocks of sign vectors with a fused reduce |
+| Whole output distributions | One permanent, or one Gram-weighted sum, per output pattern | Unchanged. Patterns can share work: N. Heurtel et al., Comput. Phys. Commun. 291, 108848 (2023), build a full table in about N steps a pattern (arXiv v2 read, published text not compared). Left until a vendor's table needs it | Map over patterns, gathered in pattern order |
+| Clifford and Clifford sampling | About N·2ᴺ per sample; 2.4 s for 20 photons | Typed loops, bit for bit the same; 0.35 s for 20 photons | Map over samples, each with its own substream; fork-join over the minors' chunks |
+| Programming a processor (Levenberg–Marquardt) | One transfer matrix per element per iteration for a forward-difference Jacobian, then JᵀJ and a damped solve; 2.9 s an iteration for 20 modes | Typed loops, bit for bit the same; 0.33 s | Map over Jacobian columns; a tiled reduce for JᵀJ |
+| Hafnians and loop hafnians (0.3.0) | 0.06 s for 20 indices by pairs | Fixed chunks, one workspace a chunk, exact scaling; 0.03 s | Map-reduce, as for permanents |
 | Mesh decomposition | About N³ steps, one chain of nullings | Nothing needed | None: the span is the whole chain |
 | Report sweeps | One independent computation per point | Nothing needed | Map over points, kept in point order |
 
-Every row is timed by `tests/tools/timing.lisp`, with a column per worker
-count, and checked bit for bit against one worker. The timing tool runs on
-SBCL only today, since it seeds with `seed-random-state`; 0.4.0's
-counter-based streams would let it run on every Lisp in CI.
+`tests/tools/timing.lisp` times the kernels on every Lisp, from the same random
+streams, and CI runs it for information. 0.6.0 will add a column per worker
+count, checked bit for bit against one worker.
 
 `cl-photonic/parallel` uses [lparallel](https://github.com/sharplispers/lparallel)
 (2.8.4, BSD), with cl-photonic itself fixing the chunks and the order of
@@ -300,14 +314,14 @@ lparallel nor bordeaux-threads enters the core.
 
 ## README limits as roadmap items
 
-| Limit in 0.1.0 | Roadmap item | Release |
+| Limit | Roadmap item | Release |
 | --- | --- | --- |
-| Exact permanents only; 25 photons at most | Chunked permanents, run in parallel by the optional system; opt-in approximate sampling past the limit, labelled as such | 0.4.0 and 0.6.0 |
-| Partly distinguishable photons: 8 at most | A faster method for partly distinguishable photons, so Belenos's 12 fit | 0.4.0 |
+| Exact permanents only; 25 photons at most | Permanents in chunks since 0.4.0, run in parallel by the optional system; opt-in approximate sampling past the limit, labelled as such | 0.6.0 |
+| Partly distinguishable photons: 8 at most | Done: 13 by default, by a faster method, so Belenos's 12 fit | 0.4.0 |
 | Clifford and Clifford's sampler needs one photon per input mode | Unchanged unless a vendor's inputs need it; the exact fallback stays | none planned |
 | One thread | The optional parallel system where the Lisp has threads | 0.6.0 |
 | No live device | See [Desiderata](#desiderata) | none promised |
-| CLISP and ABCL underflow in Gram-weighted permanents | Flush negligible products inside the Gram-weighted permanent too | 0.4.0 |
+| CLISP and ABCL underflow in Gram-weighted permanents | Done: the kernels scale their input exactly, so no product comes near the smallest double-float | 0.4.0 |
 | Generic hardware model, not QuiX's own calibration | Stays: vendors don't publish calibration. Presets keep marking each assumption | none |
 
 ## Decisions
@@ -356,7 +370,7 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
   and without loops; not proved beyond that.
 - **The click-probability rounding bound:** an estimate checked against the
   brute force, not a proof.
-- **LispWorks:** 0.3.0 was not run on it; CI covers seven other Lisps.
+- **LispWorks:** 0.4.0 was not run on it; CI covers seven other Lisps.
 - **TuringQ's figures:** from a Chinese-language news report of the Gen3
   launch, not from TuringQ's own pages.
 - **The vendor survey:** searches were in English, apart from one
@@ -364,10 +378,12 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
   missing.
 - **Structured Parallel Programming:** the principles above come from its
   table of contents, not its text.
-- **Expected gains:** none measured; grain-size thresholds are unknown until
-  0.4.0's measurements.
-- **A method below N! for partly distinguishable photons:** none confirmed;
-  0.4.0 searches for one.
+- **Gains from threads:** none measured. Restarting a chunk of 2¹² terms costs
+  nothing measurable at 20 photons, where one of 2¹⁰ cost about 17 % in a
+  prototype; what a thread costs to start is not known yet.
+- **Threefry's paper** (Salmon et al., SC11) was not read; its constants and
+  test vectors come from the authors' Random123 source.
+- **Other machine types:** CI and every measurement ran on x86-64.
 - **Screamer on the seven Lisps:** the Quicklisp release of 2026-11-29
   (Screamer 5.1.3, core 5.2.2) was read as text only; it was not loaded or
   tested on any Lisp for this roadmap. Its code transformation has few

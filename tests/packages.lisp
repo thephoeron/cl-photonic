@@ -27,6 +27,7 @@ build plan (notes/BUILD-PLAN.md)."
          (expect (not (contains (documentation package t) "BUILD-PLAN")) "it names no build-plan milestone")
          (expect (member package (package-use-list +top-package+)) "the top-level package uses it")))))
 
+(define-layer-test #:cl-photonic/streams)
 (define-layer-test #:cl-photonic/matrices)
 (define-layer-test #:cl-photonic/meshes)
 (define-layer-test #:cl-photonic/permanents)

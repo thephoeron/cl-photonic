@@ -49,8 +49,7 @@
 ;;;;       before the lossless network.  With a Gram matrix, photons that
 ;;;;       share an input mode and are partially distinguishable leave a
 ;;;;       lost photon in a superposition of internal states, so the
-;;;;       shortcut sums over the patterns of lost photons per input mode
-;;;;       instead (see UNIFORM-LOSS-PROBABILITY).
+;;;;       shortcut isn't used there; the sum of F5.3 covers loss itself.
 ;;;; F5.3  Partial distinguishability (M. C. Tichy, "Sampling of partially
 ;;;;       distinguishable bosons and the relation to the multidimensional
 ;;;;       permanent", Phys. Rev. A 91, 022316, 2015; V. S. Shchesnovich,
@@ -67,8 +66,11 @@
 ;;;;       when the photons sharing a mode are identical).  S of all ones
 ;;;;       gives |perm M|^2 / (prod s_i! prod t_j!); S = I gives
 ;;;;       perm(|M|^2) / prod t_j!, the classical answer, in which photons
-;;;;       sharing a mode are told apart.  The sum has N! terms, so it
-;;;;       has a photon limit of its own, *DISTINGUISHABILITY-LIMIT*.
+;;;;       sharing a mode are told apart.  The sum is computed as a double
+;;;;       sum over sign vectors, by inclusion-exclusion over both of its
+;;;;       permutations (M. C. Tichy, arXiv:1410.7687v3, Eqs. 29-30): about
+;;;;       N 4^N steps in place of N! 2^N, and lost photons cost no more.
+;;;;       It has a photon limit of its own, *DISTINGUISHABILITY-LIMIT*.
 ;;;; F5.4  Ancilla modes are ordinary modes of the network: EMBED-UNITARY
 ;;;;       places a network on some modes of a larger one, and HERALD,
 ;;;;       POSTSELECT and MARGINAL-DISTRIBUTION condition a distribution
@@ -343,53 +345,223 @@ photons, through UNITARY."
     (/ (permanent m :limit (array-dimension m 0))
        (sqrt (coerce (* (factorial-product input) (factorial-product output)) 'double-float)))))
 
-(defun permutations-of (n)
-  "Every permutation of 0 .. N-1, as a list of vectors."
-  (if (zerop n)
-      (list (vector))
-      (mapcan (lambda (p)
-                (loop for at from 0 to (1- n)
-                      collect (let ((v (make-array n)))
-                                (replace v p :end2 at)
-                                (setf (aref v at) (1- n))
-                                (replace v p :start1 (1+ at) :start2 at)
-                                v)))
-              (permutations-of (1- n)))))
+;;; ------------------------------------------------------------------
+;;; F5.3  Partly distinguishable photons, by a sum over pairs of sign vectors
+;;;
+;;; With the photons' amplitudes A[j, k] = T[t_j, i_k] from the input mode
+;;; of photon k to the output mode of detector event j, the sum over
+;;; permutations of F5.3 is the three-way permanent
+;;;   sum over s, r in S_N of prod_j W_j[s(j), r(j)],
+;;;   W_j[k, l] = A[j, k] conj(A[j, l]) S[l, k],
+;;; and equals
+;;;   4^(1-N) sum over d, e of prod_k d_k prod_l e_l prod_j f_j(d, e),
+;;;   f_j(d, e) = sum_kl d_k e_l W_j[k, l],
+;;; over the sign vectors d and e with first sign +1 (docs/photons.md).
+;;; Swapping d and e conjugates a term, so the pairs with e at or before d
+;;; in Gray-code order are enough.
+;;;
+;;; Every photon lost adds one more factor, the same for each: a slice E in
+;;; place of W_j, with A[j, k] conj(A[j, l]) summed over the modes the lost
+;;; light goes to.  So no pattern of lost photons is ever listed.
 
-(defun partially-distinguishable-probability (unitary input output gram)
-  "The probability of OUTPUT from INPUT through UNITARY when the photons'
-internal states have the Gram matrix GRAM (Tichy; Shchesnovich).  The
-input state's squared norm is the sum, over the permutations that keep
-each photon in its own input mode, of prod_k S[sigma(k), k]: prod s_i!
-when the photons sharing a mode are identical, 1 when they are
-orthogonal."
-  (let* ((m (transfer-matrix unitary input output))
-         (photon-modes (coerce (modes-of input) 'vector))
-         (n (array-dimension m 0))
-         (b (make-complex-matrix n n))
-         (total #C(0d0 0d0))
-         (norm 0d0))
-    (dolist (sigma (permutations-of n))
-      (let ((weight #C(1d0 0d0)))
-        (dotimes (k n) (setf weight (* weight (aref gram (aref sigma k) k))))
-        (unless (zerop weight)
-          (when (every (lambda (k) (= (aref photon-modes k) (aref photon-modes (aref sigma k))))
-                       (loop for k below n collect k))
-            (incf norm (realpart weight)))
-          (dotimes (l n)
-            (dotimes (k n)
-              (setf (aref b l k) (* (aref m l k) (conjugate (aref m l (aref sigma k)))))))
-          (incf total (* weight (permanent b :limit n))))))
-    (max 0d0 (/ (realpart total)
-                (* norm (coerce (factorial-product output) 'double-float))))))
+(defun column-exponent (matrix rows column)
+  "The larger exponent (PART-EXPONENT) of the parts of MATRIX's entries in
+the rows ROWS, a list, and the column COLUMN; NIL when all are zero."
+  (let ((largest nil))
+    (dolist (r rows largest)
+      (let ((z (aref matrix r column)))
+        (setf largest (larger-exponent largest (larger-exponent (part-exponent (realpart z))
+                                                                (part-exponent (imagpart z)))))))))
 
-(defun probability (unitary input output gram)
-  "The probability of OUTPUT from INPUT through UNITARY, with the photons
-indistinguishable when GRAM is NIL; zero when the photon counts differ.
+(defun scaled-entry (z exponent)
+  "The complex number Z times 2^EXPONENT, small parts zero (SCALED-PART)."
+  (complex (scaled-part (realpart z) exponent) (scaled-part (imagpart z) exponent)))
+
+(defun scaled-block (matrix rows columns row-shifts column-shifts)
+  "The entries of MATRIX in the rows ROWS and the columns COLUMNS, lists,
+each times 2 to minus its row's shift and minus its column's."
+  (let ((block (make-complex-matrix (length rows) (length columns))))
+    (loop for r in rows
+          for u in row-shifts
+          for a from 0
+          do (loop for c in columns
+                   for v in column-shifts
+                   for b from 0
+                   do (setf (aref block a b) (scaled-entry (aref matrix r c) (- (+ u v))))))
+    block))
+
+(defun set-slice (re im n j amplitudes rows gram)
+  "Set slice J of RE and IM, the parts of N slices with entry (k, l) of
+slice j at (k N + l) N + j, to the sum over the rows ROWS of AMPLITUDES of
+A[r, k] conj(A[r, l]), times GRAM[l, k].  The slice is Hermitian: the
+entries below the diagonal are set from those above."
+  (dotimes (k n)
+    (loop for l from k below n
+          do (let ((sum #C(0d0 0d0)))
+               (dolist (r rows)
+                 (incf sum (* (aref amplitudes r k) (conjugate (aref amplitudes r l)))))
+               (let ((w (scaled-entry (* (scaled-entry sum 0) (scaled-entry (aref gram l k) 0)) 0))
+                     (above (+ (* (+ (* k n) l) n) j))
+                     (below (+ (* (+ (* l n) k) n) j)))
+                 (setf (aref re above) (realpart w)
+                       (aref im above) (if (= k l) 0d0 (imagpart w))
+                       (aref re below) (realpart w)
+                       (aref im below) (if (= k l) 0d0 (- (imagpart w)))))))))
+
+(defun interference-slices (transmission lost-light input-modes output-modes gram)
+  "The parts of the N slices for the photons in INPUT-MODES, one slice for
+each photon detected in OUTPUT-MODES and then one for each photon lost,
+through TRANSMISSION and LOST-LIGHT, the amplitudes to the modes the lost
+light goes to; and the exponent E for which the three-way permanent is 2^E
+times that of these slices.  Rows and columns are scaled by powers of two,
+as a permanent's are.  NIL when the permanent is zero."
+  (let* ((n (length input-modes))
+         (lost (- n (length output-modes)))
+         (sinks (and (plusp lost) lost-light
+                     (loop for r below (array-dimension lost-light 0) collect r)))
+         (rows (loop for r in output-modes
+                     collect (or (loop with largest = nil
+                                       for c in input-modes
+                                       do (setf largest (larger-exponent largest (column-exponent transmission (list r) c)))
+                                       finally (return largest))
+                                 (return-from interference-slices nil))))
+         (sink-columns (loop for c in input-modes
+                             collect (and sinks (column-exponent lost-light sinks c))))
+         (sink (reduce #'larger-exponent sink-columns))
+         (columns (loop for c in input-modes
+                        for s in sink-columns
+                        collect (or (larger-exponent
+                                     (and s (- s sink))
+                                     (loop with largest = nil
+                                           for r in output-modes
+                                           for u in rows
+                                           for e = (column-exponent transmission (list r) c)
+                                           when e do (setf largest (larger-exponent largest (- e u)))
+                                           finally (return largest)))
+                                    (return-from interference-slices nil))))
+         (re (make-parts (* n n n)))
+         (im (make-parts (* n n n))))
+    (when (and (plusp lost) (null sink))
+      (return-from interference-slices nil))
+    (let ((amplitudes (scaled-block transmission output-modes input-modes rows columns)))
+      (dotimes (j (- n lost))
+        (set-slice re im n j amplitudes (list j) gram)))
+    (when (plusp lost)
+      (let ((amplitudes (scaled-block lost-light sinks input-modes (mapcar (constantly sink) sinks) columns)))
+        (set-slice re im n (- n lost) amplitudes sinks gram)
+        ;; every lost photon has the same slice
+        (dotimes (kl (* n n))
+          (loop with from = (+ (* kl n) (- n lost))
+                for to from (1+ from) below (* (1+ kl) n)
+                do (setf (aref re to) (aref re from) (aref im to) (aref im from))))))
+    (values re im (* 2 (+ (reduce #'+ rows) (reduce #'+ columns) (if sink (* lost sink) 0))))))
+
+(defun sign-pairs-chunk (re im n first count)
+  "The sum of the terms of the sign vectors d whose Gray-code numbers are the
+COUNT from FIRST, each with every e at or before it, on the parts RE and IM
+of N Hermitian slices (INTERFERENCE-SLICES), N >= 1, without the factor
+4^(1-N).  A pair of two different vectors counts twice, for itself and its
+swap.  The second value is 0d0, for SUM-CHUNKS."
+  (declare (type parts re im) (type (integer 1 20) n) (type (unsigned-byte 20) first count)
+           (optimize speed))
+  (let* ((n2 (* n n))
+         ;; sum_k d_k W_j[k, l] at l n + j, and then sum_l e_l of it at j
+         (row-re (make-parts n2)) (row-im (make-parts n2))
+         (sum-re (make-parts n)) (sum-im (make-parts n))
+         (code (gray-code first))
+         (total 0d0))
+    (declare (type parts row-re row-im sum-re sum-im) (type double-float total)
+             (type (unsigned-byte 20) code))
+    (flet ((add-line (k factor)
+             (declare (type (integer 0 20) k) (type double-float factor))
+             (let ((base (* k n2)))
+               (dotimes (i n2)
+                 (incf (aref row-re i) (* factor (aref re (+ base i))))
+                 (incf (aref row-im i) (* factor (aref im (+ base i)))))))
+           (inner-sum (g)
+             (declare (type (unsigned-byte 20) g))
+             (let ((sum 0d0) (sign 1d0) (inner-code 0))
+               (declare (type double-float sum sign) (type (unsigned-byte 20) inner-code))
+               (fill sum-re 0d0)
+               (fill sum-im 0d0)
+               (dotimes (l n)
+                 (dotimes (j n)
+                   (incf (aref sum-re j) (aref row-re (+ (* l n) j)))
+                   (incf (aref sum-im j) (aref row-im (+ (* l n) j)))))
+               (let ((product (advance-product n sum-re sum-im row-re row-im 0 0d0)))
+                 (declare (type double-float product))
+                 (loop for h of-type (unsigned-byte 20) from 1 to g
+                       do (let* ((bit (lowest-bit h))
+                                 (factor (if (logbitp bit inner-code) 2d0 -2d0)))
+                            (declare (type (integer 0 19) bit))
+                            (setf sum (+ sum (* 2d0 sign product))
+                                  sign (- sign)
+                                  inner-code (logxor inner-code (ash 1 bit))
+                                  product (advance-product n sum-re sum-im row-re row-im
+                                                           (* (1+ bit) n) factor))))
+                 (+ sum (* sign product))))))
+      (declare (inline add-line inner-sum))
+      (dotimes (k n)
+        (add-line k (if (and (plusp k) (logbitp (1- k) code)) -1d0 1d0)))
+      (loop for g of-type (unsigned-byte 20) from first below (+ first count)
+            do (when (> g first)
+                 (let* ((bit (lowest-bit g))
+                        (factor (if (logbitp bit code) 2d0 -2d0)))
+                   (declare (type (integer 0 19) bit))
+                   (setf code (logxor code (ash 1 bit)))
+                   (add-line (1+ bit) factor)))
+               (let ((sum (inner-sum g)))
+                 (declare (type double-float sum))
+                 (setf total (if (evenp g) (+ total sum) (- total sum))))))
+    (values total 0d0)))
+
+(defun sign-pairs-sum (re im n)
+  "The sum over pairs of sign vectors, SIGN-PAIRS-CHUNK's, in chunks of about
++CHUNK-TERMS+ pairs: a fixed number of vectors d for each N."
+  (let ((vectors (ash 1 (1- n))))
+    (values (sum-terms (lambda (first count) (sign-pairs-chunk re im n first count))
+                       vectors (max 1 (floor +chunk-terms+ vectors))))))
+
+(defun input-norm (input gram)
+  "The squared norm of the input state: for each mode of INPUT, the
+permanent of its photons' block of GRAM."
+  (let ((first 0) (norm 1d0))
+    (dolist (count input norm)
+      (when (> count 1)
+        (let ((block (make-complex-matrix count count)))
+          (dotimes (j count)
+            (dotimes (k count)
+              (setf (aref block j k) (aref gram (+ first j) (+ first k)))))
+          (setf norm (* norm (realpart (permanent block :limit count))))))
+      (incf first count))))
+
+(defun interference-probability (transmission lost-light input output gram norm)
+  "The probability of OUTPUT from INPUT through TRANSMISSION, a square matrix
+of singular values at most 1, when the photons' internal states have the
+Gram matrix GRAM.  LOST-LIGHT, NIL without loss, holds the amplitudes from
+each mode to the modes its lost light goes to, a matrix V with T+ T + V+ V =
+I.  NORM is the INPUT-NORM."
+  (let* ((input-modes (modes-of input))
+         (output-modes (modes-of output))
+         (n (length input-modes))
+         (lost (- n (length output-modes))))
+    (cond ((or (minusp lost) (and (plusp lost) (null lost-light))) 0d0)
+          ((zerop n) 1d0)
+          (t (multiple-value-bind (re im exponent)
+                 (interference-slices transmission lost-light input-modes output-modes gram)
+               (if (null re)
+                   0d0
+                   (let ((sum (sign-pairs-sum re im n)))
+                     (max 0d0 (/ (scaled-back sum (- exponent (* 2 (1- n))))
+                                 (* norm (coerce (* (factorial-product output) (factorial-product (list lost)))
+                                                 'double-float)))))))))))
+
+(defun probability (unitary input output)
+  "The probability of OUTPUT from INPUT through UNITARY, for
+indistinguishable photons; zero when the photon counts differ.
 A part of the amplitude below 1e-150 counts as zero, so that its square
 never reaches the subnormal range."
   (cond ((/= (reduce #'+ input) (reduce #'+ output)) 0d0)
-        (gram (partially-distinguishable-probability unitary input output gram))
         (t (flet ((square (x) (if (< (abs x) 1d-150) 0d0 (* x x))))
              (let ((a (amplitude unitary input output)))
                (+ (square (realpart a)) (square (imagpart a))))))))
@@ -419,12 +591,13 @@ hold different numbers of photons.  Signals PHOTON-LIMIT-EXCEEDED past
 ;;; ------------------------------------------------------------------
 ;;; F5.3  Gram matrices
 
-(defvar *distinguishability-limit* 8
+(defvar *distinguishability-limit* 13
   "The largest number of partially distinguishable photons for which the
 library computes a probability; past it the probability functions signal
-PHOTON-LIMIT-EXCEEDED.  An integer from 0 to 20.  The sum over the N!
-permutations of the photons costs about N! N 2^N steps; the default comes
-from the timing table in docs/photons.md.")
+PHOTON-LIMIT-EXCEEDED.  An integer from 0 to 20.  The sum over
+pairs of sign vectors costs about N 4^N steps; the default comes from the
+timing table in docs/photons.md: about a second for one probability on
+SBCL.")
 
 (defun check-gram (operator gram photons)
   "Signal ARGUMENT-ERROR unless GRAM is NIL or a Gram matrix of PHOTONS
@@ -520,11 +693,22 @@ probability.  Zero when the photon counts differ."
   (let ((photons (check-input 'output-probability unitary input)))
     (check-input 'output-probability unitary output 'output)
     (check-gram 'output-probability gram photons)
-    (probability unitary input output gram)))
+    (if gram
+        (cdr (first (interference-distribution unitary nil input (list output) gram)))
+        (probability unitary input output))))
+
+(defun interference-distribution (transmission lost-light input patterns gram)
+  "The distribution over PATTERNS from INPUT through TRANSMISSION and
+LOST-LIGHT, as for INTERFERENCE-PROBABILITY."
+  (let ((norm (input-norm input gram)))
+    (mapcar (lambda (p) (cons p (interference-probability transmission lost-light input p gram norm)))
+            patterns)))
 
 (defun distribution (unitary input patterns gram)
   "The distribution over PATTERNS from INPUT through UNITARY."
-  (mapcar (lambda (p) (cons p (probability unitary input p gram))) patterns))
+  (if gram
+      (interference-distribution unitary nil input patterns gram)
+      (mapcar (lambda (p) (cons p (probability unitary input p))) patterns)))
 
 (defun output-distribution (unitary input &key gram)
   "Every output pattern of the Fock state INPUT through the network
@@ -739,12 +923,21 @@ TRANSMISSION, whose singular values must be at most 1 (within
   (check-transmission-matrix 'loss-dilation transmission)
   (dilation 'loss-dilation transmission))
 
+(defun lost-light (dilation modes)
+  "The amplitudes from each of the MODES modes to the modes the lost light
+goes to: the block sqrt(I - T+ T) of DILATION, below T."
+  (let ((v (make-complex-matrix modes modes)))
+    (dotimes (i modes v)
+      (dotimes (j modes)
+        (setf (aref v i j) (aref dilation (+ modes i) j))))))
+
 (defun lossy-output-probability (transmission input output &key gram)
   "The probability of detecting OUTPUT, by number-resolving detection,
 when INPUT enters the lossy network TRANSMISSION, exactly: the sum over
 the patterns of the lost photons of the probability through
 LOSS-DILATION.  OUTPUT holds at most as many photons as INPUT.  GRAM is as
-for OUTPUT-PROBABILITY."
+for OUTPUT-PROBABILITY; with it the lost photons are summed over in one
+step, whatever their number."
   (check-transmission-matrix 'lossy-output-probability transmission)
   (let* ((photons (check-input 'lossy-output-probability transmission input))
          (modes (length input)))
@@ -753,12 +946,13 @@ for OUTPUT-PROBABILITY."
     (let ((lost (- photons (reduce #'+ output)))
           (w (dilation 'lossy-output-probability transmission))
           (wide-input (append input (make-list modes :initial-element 0))))
-      (if (minusp lost)
-          0d0
-          (loop for environment in (patterns-with modes lost)
-                sum (probability w wide-input (append output environment) gram)
-                  into total
-                finally (return (+ 0d0 total)))))))
+      (cond ((minusp lost) 0d0)
+            (gram (cdr (first (interference-distribution transmission (lost-light w modes)
+                                                         input (list output) gram))))
+            (t (loop for environment in (patterns-with modes lost)
+                     sum (probability w wide-input (append output environment))
+                       into total
+                     finally (return (+ 0d0 total))))))))
 
 (defun lossy-output-distribution (transmission input &key gram)
   "Every output pattern of INPUT through the lossy network TRANSMISSION,
@@ -771,8 +965,11 @@ LOSS-DILATION on the first M modes."
     (check-gram 'lossy-output-distribution gram photons)
     (let ((w (dilation 'lossy-output-distribution transmission))
           (wide-input (append input (make-list modes :initial-element 0))))
-      (merge-entries (mapcar (lambda (e) (cons (subseq (car e) 0 modes) (cdr e)))
-                             (distribution w wide-input (patterns-with (* 2 modes) photons) gram))))))
+      (if gram
+          (interference-distribution transmission (lost-light w modes) input
+                                     (output-patterns modes photons :at-most t) gram)
+          (merge-entries (mapcar (lambda (e) (cons (subseq (car e) 0 modes) (cdr e)))
+                                 (distribution w wide-input (patterns-with (* 2 modes) photons) nil)))))))
 
 (defun check-efficiency (operator value)
   "VALUE, a real from 0 to 1, as a double-float; ARGUMENT-ERROR otherwise."
@@ -787,62 +984,51 @@ LOSS-DILATION on the first M modes."
         (t (nconc (mapcar (lambda (s) (append s (list (1- n)))) (subsets (1- n) (1- k)))
                   (subsets (1- n) k)))))
 
-(defun bounded-patterns (bounds count)
-  "Every list of counts L, as long as BOUNDS, with 0 <= L[i] <= BOUNDS[i]
-and COUNT in all."
-  (if (null bounds)
-      (if (zerop count) (list '()) '())
-      (loop for here from (min count (first bounds)) downto 0
-            nconc (mapcar (lambda (rest) (cons here rest))
-                          (bounded-patterns (rest bounds) (- count here))))))
-
-(defun uniform-dilation (unitary efficiency)
-  "The dilation of sqrt(eta) U, [[sqrt(eta) U, sqrt(1 - eta) I],
-[sqrt(1 - eta) I, -sqrt(eta) U+]]: the photons lost from input mode i
-leave by extra mode M + i."
-  (let* ((m (array-dimension unitary 0))
-         (w (make-complex-matrix (* 2 m) (* 2 m)))
+(defun uniform-loss-amplitudes (unitary efficiency)
+  "The transmission sqrt(eta) U of the uniform loss EFFICIENCY, eta, before
+UNITARY, U, and the amplitudes sqrt(1 - eta) I of the light it loses."
+  (let* ((modes (array-dimension unitary 0))
+         (transmission (make-complex-matrix modes modes))
+         (lost-light (make-complex-matrix modes modes))
          (keep (sqrt efficiency))
-         (lose (sqrt (- 1 efficiency))))
-    (dotimes (i m w)
-      (setf (aref w i (+ i m)) (complex lose 0d0)
-            (aref w (+ i m) i) (complex lose 0d0))
-      (dotimes (j m)
-        (setf (aref w i j) (* keep (aref unitary i j))
-              (aref w (+ i m) (+ j m)) (- (* keep (conjugate (aref unitary j i)))))))))
+         (lose (complex (sqrt (- 1 efficiency)) 0d0)))
+    (dotimes (i modes (values transmission lost-light))
+      (setf (aref lost-light i i) lose)
+      (dotimes (j modes)
+        (setf (aref transmission i j) (* keep (aref unitary i j)))))))
 
-(defun uniform-loss-probability (unitary input output efficiency gram)
-  "The uniform-loss shortcut.  Without GRAM: the sum over the sets K of
-surviving photons, as many as OUTPUT holds, of eta^|K| (1 - eta)^(N - |K|)
-times the probability of OUTPUT from the photons of K alone.  With GRAM,
-photons that share an input mode and are neither identical nor
-orthogonal leave the same lost photon in a superposition of their
-internal states, so the sets K interfere and the plain sum is wrong; the
-shortcut then sums the probability of OUTPUT with each pattern L of lost
-photons per input mode, L <= INPUT, over the dilation of sqrt(eta) U,
-whose extra mode i holds only photons lost from input mode i."
+(defun uniform-loss-probability (unitary input output efficiency)
+  "The uniform-loss shortcut for indistinguishable photons: the sum over
+the sets K of surviving photons, as many as OUTPUT holds, of eta^|K| (1 -
+eta)^(N - |K|) times the probability of OUTPUT from the photons of K
+alone."
   (let* ((photon-modes (modes-of input))
          (n (length photon-modes))
          (k (reduce #'+ output))
          (cache (make-hash-table :test #'equal)))
-    (cond ((> k n) 0d0)
-          (gram
-           (let ((w (uniform-dilation unitary efficiency))
-                 (dilated-input (append input (make-list (length input) :initial-element 0))))
-             (loop for lost in (bounded-patterns input (- n k))
-                   sum (probability w dilated-input (append output lost) gram)
-                     into total
-                   finally (return (+ 0d0 total)))))
-          (t
-           (* (expt efficiency k) (expt (- 1 efficiency) (- n k))
-              (loop for set in (subsets n k)
-                    sum (let ((sub-input (make-list (length input) :initial-element 0)))
-                          (dolist (photon set) (incf (nth (nth photon photon-modes) sub-input)))
-                          (or (gethash sub-input cache)
-                              (setf (gethash sub-input cache)
-                                    (probability unitary sub-input output nil))))
-                      into total
-                    finally (return (+ 0d0 total))))))))
+    (if (> k n)
+        0d0
+        (* (expt efficiency k) (expt (- 1 efficiency) (- n k))
+           (loop for set in (subsets n k)
+                 sum (let ((sub-input (make-list (length input) :initial-element 0)))
+                       (dolist (photon set) (incf (nth (nth photon photon-modes) sub-input)))
+                       (or (gethash sub-input cache)
+                           (setf (gethash sub-input cache)
+                                 (probability unitary sub-input output))))
+                   into total
+                 finally (return (+ 0d0 total)))))))
+
+(defun uniform-loss-distribution (unitary input patterns efficiency gram)
+  "The distribution over PATTERNS from INPUT through UNITARY with the
+uniform loss EFFICIENCY.  With GRAM, photons that share an input mode and
+are neither identical nor orthogonal leave a lost photon in a superposition
+of their internal states, so the sets of UNIFORM-LOSS-PROBABILITY interfere
+and its plain sum is wrong; the loss is then summed over inside
+INTERFERENCE-PROBABILITY, which is exact."
+  (if gram
+      (multiple-value-bind (transmission lost-light) (uniform-loss-amplitudes unitary efficiency)
+        (interference-distribution transmission lost-light input patterns gram))
+      (mapcar (lambda (p) (cons p (uniform-loss-probability unitary input p efficiency))) patterns)))
 
 (defun uniform-loss-output-probability (unitary input output transmission &key gram)
   "The probability of detecting OUTPUT when INPUT enters the network
@@ -855,7 +1041,7 @@ independently before UNITARY.  GRAM is as for OUTPUT-PROBABILITY."
         (efficiency (check-efficiency 'uniform-loss-output-probability transmission)))
     (check-input 'uniform-loss-output-probability unitary output 'output)
     (check-gram 'uniform-loss-output-probability gram photons)
-    (uniform-loss-probability unitary input output efficiency gram)))
+    (cdr (first (uniform-loss-distribution unitary input (list output) efficiency gram)))))
 
 (defun uniform-loss-output-distribution (unitary input transmission &key gram)
   "Every output pattern, with 0 to as many photons as INPUT, of INPUT
@@ -865,5 +1051,5 @@ a distribution in pattern order (UNIFORM-LOSS-OUTPUT-PROBABILITY)."
   (let ((photons (check-input 'uniform-loss-output-distribution unitary input))
         (efficiency (check-efficiency 'uniform-loss-output-distribution transmission)))
     (check-gram 'uniform-loss-output-distribution gram photons)
-    (mapcar (lambda (p) (cons p (uniform-loss-probability unitary input p efficiency gram)))
-            (output-patterns (length input) photons :at-most t))))
+    (uniform-loss-distribution unitary input (output-patterns (length input) photons :at-most t)
+                               efficiency gram)))

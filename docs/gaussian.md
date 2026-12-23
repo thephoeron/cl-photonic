@@ -11,7 +11,8 @@ probabilities, distributions and samples. It uses `common-lisp` and
 `*unitarity-tolerance*` from [`cl-photonic/matrices`](matrices.md),
 `loop-hafnian` and `*hafnian-limit*` from [`cl-photonic/hafnians`](hafnians.md),
 and `fock-state-p`, `detection-types` and `output-patterns` from
-[`cl-photonic/photons`](photons.md).
+[`cl-photonic/photons`](photons.md). One internal function, the source of
+uniform numbers, comes from [`cl-photonic/streams`](streams.md).
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them.
@@ -350,7 +351,8 @@ value the probability left out.
 *count* samples of what detectors of the type *detection* report, as a fresh
 list of patterns, drawn as described above. Uniform numbers come from
 *uniform*, a function of no arguments returning reals in [0, 1), when given,
-and otherwise from *random-state*.
+and otherwise from *random-state*, a random state or a [random
+stream](streams.md), which gives each sample a substream of its own.
 
 ## Limits and underflow
 
@@ -381,12 +383,12 @@ moments; the physicality check; quadratures, known and round trips; samples
 of both detector types against the exact tables by Pearson's χ² test, and
 their replay from the same uniform numbers; photon limits; argument errors;
 hostile arguments; strict float traps; and a check that every export is
-tested. Under sb-cover 150 of the 152 branches of `src/gaussian.lisp` are
+tested. Under sb-cover 142 of the 144 branches of `src/gaussian.lisp` are
 taken. The two left are a Cholesky pivot that isn't positive, which no
 state gives, since *Q* = *G* + [[0, 0], [0, *I*]] is positive definite
 whenever *G* is positive semidefinite, and the
 semidefiniteness check finding a residual entry too large where every
-diagonal entry passed, which no test reaches. Each of the 9 deliberate
+diagonal entry passed, which no test reaches. Each of the deliberate
 breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
 ## Sources

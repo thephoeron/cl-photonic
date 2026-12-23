@@ -524,6 +524,6 @@ level +SAMPLING-FAMILY-ALPHA+."
                                                                 (find-package '#:common-lisp)))
                           collect (symbol-name s))))
     (expect-equal (sort (list "COMPLEX-MATRIX-P" "*UNITARITY-TOLERANCE*" "LOOP-HAFNIAN" "*HAFNIAN-LIMIT*"
-                              "FOCK-STATE-P" "DETECTION-TYPES" "OUTPUT-PATTERNS")
+                              "FOCK-STATE-P" "DETECTION-TYPES" "OUTPUT-PATTERNS" "SAMPLE-SOURCES")
                         #'string<)
                   (sort imported #'string<))))

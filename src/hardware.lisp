@@ -94,6 +94,7 @@ circular list."
   "Parts of numbers below this size are set to zero before they are
 multiplied, so that no product reaches the subnormal range.")
 
+(declaim (inline flush))
 (defun flush (z)
   "Z, a real or complex double-float, with each part smaller than
 +NEGLIGIBLE+ set to zero."
@@ -369,6 +370,19 @@ CONVENTION."
      (* (processor-propagation-loss processor) (aref (processor-path-lengths processor) mode))
      (aref (processor-excess-loss processor) mode)))
 
+(deftype entries ()
+  "A complex matrix as MAKE-COMPLEX-MATRIX makes it, for the loops below."
+  '(simple-array (complex double-float) (* *)))
+
+(defun mix-rows (u m a b c d)
+  "Multiply the rows M and M + 1 of U by the 2 x 2 matrix [[A, B], [C, D]]."
+  (declare (type entries u) (type (complex double-float) a b c d)
+           (type (integer 0 (#.array-dimension-limit)) m) (optimize speed))
+  (dotimes (j (array-dimension u 1))
+    (let ((x (aref u m j)) (y (aref u (1+ m) j)))
+      (setf (aref u m j) (flush (+ (* a x) (* b y)))
+            (aref u (1+ m) j) (flush (+ (* c x) (* d y)))))))
+
 (defun transfer-from-phases (processor phases)
   "The transfer matrix of PROCESSOR with its elements at PHASES."
   (let* ((n (processor-modes processor))
@@ -376,6 +390,7 @@ CONVENTION."
          (errors (processor-coupler-errors processor))
          (in (amplitude (processor-facet-loss processor)))
          (u (make-complex-matrix n n)))
+    (declare (type fixnum n) (type entries u) (type double-float in))
     (dotimes (i n) (setf (aref u i i) (complex in 0d0)))
     (loop for m across (processor-cell-modes processor)
           for k from 0
@@ -384,13 +399,10 @@ CONVENTION."
                                (if errors (aref errors (* 2 k)) 0d0)
                                (if errors (aref errors (1+ (* 2 k))) 0d0)
                                convention)
-               (setf a (flush a) b (flush b) c (flush c) d (flush d))
-               (dotimes (j n)
-                 (let ((x (aref u m j)) (y (aref u (1+ m) j)))
-                   (setf (aref u m j) (flush (+ (* a x) (* b y)))
-                         (aref u (1+ m) j) (flush (+ (* c x) (* d y))))))))
+               (mix-rows u m (flush a) (flush b) (flush c) (flush d))))
     (dotimes (i n u)
       (let ((out (amplitude (output-loss processor i))))
+        (declare (type double-float out))
         (dotimes (j n) (setf (aref u i j) (flush (* out (aref u i j)))))))))
 
 (defun transfer-matrix (processor drives)
@@ -459,6 +471,8 @@ vector, by Gaussian elimination with partial pivoting; NIL when A is
 singular.  A and B are not changed."
   (let* ((n (length b))
          (m (make-array (list n (1+ n)) :element-type 'double-float)))
+    (declare (type (integer 0 (#.array-dimension-limit)) n) (type (simple-array double-float (* *)) a m)
+             (type parts b))
     (dotimes (i n)
       (dotimes (j n) (setf (aref m i j) (aref a i j)))
       (setf (aref m i n) (aref b i)))
@@ -478,7 +492,7 @@ singular.  A and B are not changed."
     (let ((x (make-array n :element-type 'double-float)))
       (loop for i from (1- n) downto 0
             do (setf (aref x i)
-                     (flush (/ (- (aref m i n) (loop for j from (1+ i) below n sum (flush (* (aref m i j) (aref x j)))))
+                     (flush (/ (- (aref m i n) (loop for j from (1+ i) below n sum (flush (* (aref m i j) (aref x j))) of-type double-float))
                                (aref m i i)))))
       x)))
 
@@ -603,14 +617,16 @@ and no counting experiment sees."
   (let* ((n (processor-modes processor))
          (columns (eq (processor-convention processor) :tbs-then-ps))
          (fitted (make-complex-matrix n n)))
+    (declare (type fixnum n) (type entries transfer scaled fitted))
     (dotimes (a n fitted)
-      (let* ((overlap (loop for b below n
-                            sum (if columns
-                                    (* (conjugate (aref scaled b a)) (aref transfer b a))
-                                    (* (conjugate (aref scaled a b)) (aref transfer a b)))
-                              into s
-                            finally (return (+ #C(0d0 0d0) s))))
+      (let* ((overlap (let ((s #C(0d0 0d0)))
+                        (declare (type (complex double-float) s))
+                        (dotimes (b n s)
+                          (incf s (if columns
+                                      (* (conjugate (aref scaled b a)) (aref transfer b a))
+                                      (* (conjugate (aref scaled a b)) (aref transfer a b)))))))
              (e (if (zerop (flush overlap)) #C(1d0 0d0) (flush (/ overlap (abs (flush overlap)))))))
+        (declare (type (complex double-float) overlap e))
         (dotimes (b n)
           (if columns
               (setf (aref fitted b a) (flush (* e (aref scaled b a))))
@@ -642,56 +658,90 @@ PROCESSOR at DRIVES, and the cost, its squared norm."
   (let* ((transfer (transfer-from-phases processor (phases-from-heaters processor (heater-phases processor drives))))
          (fitted (phase-fitted processor transfer scaled))
          (size (array-total-size transfer))
-         (r (make-array (* 2 size) :element-type 'double-float)))
+         (r (make-parts (* 2 size)))
+         (cost 0d0))
+    (declare (type entries transfer fitted) (type fixnum size) (type parts r) (type double-float cost))
     (dotimes (i size)
       (let ((z (flush (- (row-major-aref transfer i) (row-major-aref fitted i)))))
         (setf (aref r (* 2 i)) (realpart z) (aref r (1+ (* 2 i))) (imagpart z))))
-    (values r (loop for x across r sum (* x x) into s finally (return (+ 0d0 s))))))
+    (dotimes (i (* 2 size))
+      (incf cost (* (aref r i) (aref r i))))
+    (values r cost)))
+
+(defun jacobian (processor drives scaled r step)
+  "The forward-difference Jacobian of RESIDUAL at DRIVES, where it is R: the
+derivative by drive k in the M entries from k M on, M the length of R.  A
+drive that STEP would take past the largest is stepped down instead."
+  (declare (type parts drives r) (type double-float step))
+  (let* ((m (length r))
+         (p (length drives))
+         (jac (make-parts (* m p))))
+    (dotimes (k p jac)
+      (let* ((d (copy-seq drives))
+             (h (if (> (+ (aref d k) step) +largest-drive+) (- step) step))
+             (base (* k m)))
+        (declare (type fixnum base))
+        (incf (aref d k) h)
+        (let ((rk (residual processor d scaled)))
+          (declare (type parts rk))
+          (dotimes (i m)
+            (setf (aref jac (+ base i)) (flush (/ (- (aref rk i) (aref r i)) h)))))))))
+
+(defun normal-equations (jac r)
+  "J^T J, a square array, and -J^T R, a vector, for the JACOBIAN JAC and the
+residual R, which isn't empty: what a least-squares step solves."
+  (declare (type parts jac r) (optimize speed))
+  (let* ((m (length r))
+         (p (floor (length jac) m))
+         (jtj (make-array (list p p) :element-type 'double-float))
+         (jtr (make-parts p)))
+    (declare (type (integer 0 (#.array-dimension-limit)) p))
+    (dotimes (a p (values jtj jtr))
+      (let ((base-a (* a m)))
+        (declare (type fixnum base-a))
+        (setf (aref jtr a)
+              (- (let ((s 0d0))
+                   (declare (type double-float s))
+                   (dotimes (i m s) (incf s (* (aref jac (+ base-a i)) (aref r i)))))))
+        (loop for b of-type fixnum from a below p
+              do (let ((base-b (* b m)) (s 0d0))
+                   (declare (type fixnum base-b) (type double-float s))
+                   (dotimes (i m)
+                     (incf s (* (aref jac (+ base-a i)) (aref jac (+ base-b i)))))
+                   (setf (aref jtj a b) s (aref jtj b a) s)))))))
 
 (defun refine (processor drives scaled iterations)
   "Levenberg-Marquardt refinement of DRIVES toward SCALED, with a
 forward-difference Jacobian; drives stay from 0 to the largest drive.
 Returns the refined drives."
   (let* ((p (length drives))
+         (drives (coerce drives 'parts))
          (lambda 1d-3)
          (step 1d-7))
     (multiple-value-bind (r cost) (residual processor drives scaled)
       (loop repeat iterations
             until (< cost 1d-26)
-            do (let* ((m (length r))
-                      (jac (make-array (list m p) :element-type 'double-float)))
-                 (dotimes (k p)
-                   (let* ((d (copy-seq drives))
-                          (h (if (> (+ (aref d k) step) +largest-drive+) (- step) step)))
-                     (incf (aref d k) h)
-                     (let ((rk (residual processor d scaled)))
-                       (dotimes (i m) (setf (aref jac i k) (flush (/ (- (aref rk i) (aref r i)) h)))))))
-                 (let ((jtj (make-array (list p p) :element-type 'double-float))
-                       (jtr (make-array p :element-type 'double-float)))
-                   (dotimes (a p)
-                     (setf (aref jtr a) (- (loop for i below m sum (* (aref jac i a) (aref r i)))))
-                     (loop for b from a below p
-                           do (let ((s (loop for i below m sum (* (aref jac i a) (aref jac i b)))))
-                                (setf (aref jtj a b) s (aref jtj b a) s))))
-                   (loop repeat 12
-                         do (let ((damped (make-array (list p p) :element-type 'double-float)))
-                              (dotimes (a p)
-                                (dotimes (b p) (setf (aref damped a b) (aref jtj a b)))
-                                (incf (aref damped a a) (* lambda (+ (aref jtj a a) 1d-12))))
-                              (let ((delta (solve-real damped jtr)))
-                                (when delta
-                                  (let ((trial (make-array p :element-type 'double-float)))
-                                    (dotimes (k p)
-                                      (setf (aref trial k)
-                                            (min (coerce +largest-drive+ 'double-float)
-                                                 (max 0d0 (+ (aref drives k) (aref delta k))))))
-                                    (multiple-value-bind (r2 cost2) (residual processor trial scaled)
-                                      (when (< cost2 cost)
-                                        (setf drives trial r r2 cost cost2
-                                              lambda (max 1d-12 (/ lambda 10)))
-                                        (return)))))
-                                (setf lambda (* lambda 10))))
-                         finally (return-from refine drives))))))
+            do (multiple-value-bind (jtj jtr) (normal-equations (jacobian processor drives scaled r step) r)
+                 (declare (type (simple-array double-float (* *)) jtj))
+                 (loop repeat 12
+                       do (let ((damped (make-array (list p p) :element-type 'double-float)))
+                            (dotimes (a p)
+                              (dotimes (b p) (setf (aref damped a b) (aref jtj a b)))
+                              (incf (aref damped a a) (* lambda (+ (aref jtj a a) 1d-12))))
+                            (let ((delta (solve-real damped jtr)))
+                              (when delta
+                                (let ((trial (make-array p :element-type 'double-float)))
+                                  (dotimes (k p)
+                                    (setf (aref trial k)
+                                          (min (coerce +largest-drive+ 'double-float)
+                                               (max 0d0 (+ (aref drives k) (aref delta k))))))
+                                  (multiple-value-bind (r2 cost2) (residual processor trial scaled)
+                                    (when (< cost2 cost)
+                                      (setf drives trial r r2 cost cost2
+                                            lambda (max 1d-12 (/ lambda 10)))
+                                      (return)))))
+                              (setf lambda (* lambda 10))))
+                       finally (return-from refine drives)))))
     drives))
 
 (defun program-unitary (processor target &key (iterations 20))
@@ -729,24 +779,6 @@ the wrong kind and NOT-UNITARY when TARGET isn't unitary."
 
 ;;; ------------------------------------------------------------------
 ;;; F7.4  Simulated characterisation
-
-(defun uniform-source (operator random-state uniform)
-  "A function of no arguments returning double-floats uniform in [0, 1):
-UNIFORM, checked on each call, when given; else one drawing from
-RANDOM-STATE with CL:RANDOM."
-  (cond (uniform
-         (unless (functionp uniform)
-           (argument-fail operator 'uniform uniform
-                          "a function of no arguments returning reals in [0, 1)"))
-         (lambda ()
-           (let ((u (funcall uniform)))
-             (unless (and (realp u) (<= 0 u) (< u 1))
-               (argument-fail operator 'uniform u "a real in [0, 1)"))
-             (coerce u 'double-float))))
-        (t
-         (unless (random-state-p random-state)
-           (argument-fail operator 'random-state random-state "a random state"))
-         (lambda () (random 1d0 random-state)))))
 
 (defun log-factorial (k)
   "log k! for a non-negative integer K: summed below 10, Stirling's series
@@ -827,8 +859,8 @@ lossless path, so each intensity is a Poisson count of mean PHOTONS
 deviation, in counts (in units of the full power without PHOTONS).  With
 neither, the estimate is |T| exactly.  Uniform numbers come from UNIFORM,
 a function of no arguments returning reals in [0, 1), or else
-RANDOM-STATE.  Returns an N x N complex matrix with real non-negative
-entries."
+RANDOM-STATE, a random state or a random stream.  Returns an N x N complex
+matrix with real non-negative entries."
   (check-processor 'characterise processor)
   (check-noise 'characterise photons detector-noise)
   (let* ((transfer (transfer-matrix processor drives))

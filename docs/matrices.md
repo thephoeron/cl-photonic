@@ -6,8 +6,11 @@ A small, self-contained complex linear-algebra core for the layers above
 it: complex double-float matrices, products, adjoints, identity and
 permutation matrices, Householder QR, unitarity checks with a stated
 tolerance, and Haar-random unitaries by Mezzadri's method. It is pure
-Common Lisp, with no foreign libraries, and uses only `common-lisp` and
-`cl-photonic/conditions`. Matrices are plain two-dimensional arrays, so
+Common Lisp, with no foreign libraries, uses `common-lisp` and
+`cl-photonic/conditions`, and imports one internal function, the source of
+uniform numbers, from [`cl-photonic/streams`](streams.md). It also holds the
+internal [arithmetic](permanents.md#arithmetic-scaling-and-chunks) that the
+kernels of the layers above share. Matrices are plain two-dimensional arrays, so
 a foreign library such as magicl could be added later if it is ever
 needed.
 
@@ -210,13 +213,16 @@ Haar-distributed.
 
 Uniform numbers come from *uniform*, a function of no arguments returning
 reals in [0, 1), when it is given; otherwise from *random-state* (default
-`*random-state*`) with `cl:random`. `cl:random` sequences differ between
-implementations, so pass *uniform* to reproduce a matrix on every
-implementation.
+`*random-state*`), a random state or a [random stream](streams.md).
+`cl:random` sequences differ between implementations, so pass a stream to draw
+from the same numbers on every implementation; the matrix can still differ in
+its last digits, since `log`, `sin` and `cos` may.
 
 ```lisp
 (unitaryp (random-unitary 4 :random-state (sb-ext:seed-random-state 7)))
 ;; => T, 6.926566416855939d-16
+(unitaryp (random-unitary 4 :random-state (make-random-stream 7)))
+;; => T, 8.485901285110424d-16
 ```
 
 The test suite checks the distribution: for *n* = 2, 3 and 5, with 2000

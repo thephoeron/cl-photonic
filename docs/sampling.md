@@ -17,13 +17,15 @@ symbols from [`cl-photonic/matrices`](matrices.md) (`complex-matrix-p`,
 [`cl-photonic/permanents`](permanents.md) (`*photon-limit*`) and five
 from [`cl-photonic/photons`](photons.md) (`fock-state-p`,
 `output-distribution`, `lossy-output-distribution`, `loss-dilation`,
-`*distinguishability-limit*`).
+`*distinguishability-limit*`). Five internal helpers come from those
+layers, and the source of uniform numbers from
+[`cl-photonic/streams`](streams.md).
 
 Every example below was run against the library on SBCL 2.6.11; printed
-results are as SBCL prints them. The examples seed SBCL's random state
+results are as SBCL prints them. Most examples seed SBCL's random state
 with `sb-ext:seed-random-state`, so their samples are SBCL's: `cl:random`
-sequences differ between implementations. They use a balanced beam
-splitter:
+sequences differ between implementations, where a [random
+stream](streams.md)'s don't. They use a balanced beam splitter:
 
 ```lisp
 (defparameter *bs*
@@ -42,7 +44,9 @@ splitter:
   samples.
 - Uniform numbers come from *uniform*, a function of no arguments that
   returns reals in [0, 1), when it is given, and otherwise from
-  *random-state* (default `*random-state*`) with `cl:random`. A value of
+  *random-state* (default `*random-state*`), a random state or a [random
+  stream](streams.md). With a stream, each sample draws from a substream of
+  its own, so sample *i* depends on the stream and on *i* alone. A value of
   *uniform* outside [0, 1) signals `argument-error` when it is drawn.
 - Arguments are checked before any work is done, with the conditions of
   the photons layer: [`argument-error`](conditions.md),
@@ -76,7 +80,9 @@ with *B* the rows already drawn. With a Gray code that is *O*(*k* · 2^*k*)
 for step *k*, and *O*(*N* · 2^*N* + *M* · *N*²) for a sample. The random
 column order is part of the algorithm, not a convenience: without it the
 samples are wrong, and a deliberate-break check in
-`tests/tools/deliberate-breaks.lisp` shows the tests catch that.
+`tests/tools/deliberate-breaks.lisp` shows the tests catch that. The pass
+over the subsets adds its terms in fixed chunks of 2¹², along a fixed tree, as
+[permanents](permanents.md#arithmetic-scaling-and-chunks) do.
 
 The derivation needs the columns of *A* orthonormal, so an input with
 two or more photons in one mode can't be sampled this way. The samplers
@@ -192,7 +198,7 @@ distribution needs it).
                 :random-state (sb-ext:seed-random-state 3)))
 ; => (((2 0) . 0.3148d0) ((1 1) . 0.3731d0) ((0 2) . 0.3121d0))
 (output-distribution *bs* '(1 1) :gram (uniform-gram-matrix 2 1/2))
-; => (((2 0) . 0.3125000000000001d0) ((1 1) . 0.37500000000000017d0) ((0 2) . 0.3125000000000001d0))
+; => (((2 0) . 0.31250000000000017d0) ((1 1) . 0.3750000000000002d0) ((0 2) . 0.31250000000000017d0))
 (let ((*distinguishability-limit* 2))
   (length (boson-samples (identity-matrix 3) '(1 1 1) 3 :gram (uniform-gram-matrix 3 1/2))))
 ; => 3
@@ -276,9 +282,10 @@ networks with 4000 samples, and two-mode marginals of 7 to 9 photons
 (beyond the distinguishability limit) with 2000 samples, checked against
 marginals computed exactly by other means. Each test rejects a correct
 sampler with probability at most 10⁻⁶, by a Bonferroni split of that
-across its checks. With the Haar test of the matrices layer and the
-noise test of the hardware layer, which use the same level, the whole
-suite fails by chance at most about once in 140,000 runs. Each runs one
+across its checks. Five more tests use the same level: the Haar test of the
+matrices layer, the noise test of the hardware layer, the sampling test of the
+Gaussian layer and two of the streams layer. The whole suite fails by chance at
+most about once in 100,000 runs. Each runs one
 trial, because cl-falsify replays a failing trial from its seed, and a
 failure is a falsification. Other tests check
 properties that hold for every sample: only possible patterns, the
@@ -310,26 +317,28 @@ One sample by `boson-samples`, in seconds of wall-clock time, on SBCL
 by tens of per cent from run to run. Each row is one run of *N* photons
 in the first *N* modes of a 2*N*-mode Haar-random unitary, identical or
 with every pair overlapping by 1/2 (a Gram matrix of full rank, so *N*
-internal states). `tests/tools/timing.lisp` remakes the table after the
-others (it uses SBCL's `seed-random-state`, so it runs on SBCL only):
+internal states). `tests/tools/timing.lisp` remakes the table on any Lisp:
 
 ```
 sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp
 ```
 
 | Photons | Identical (s) | Overlap 1/2 (s) |
-|---------|---------------|-----------------|
-| 4 | 0.00025 | 0.00024 |
-| 8 | 0.0013 | 0.0020 |
-| 12 | 0.0093 | 0.010 |
-| 16 | 0.13 | 0.14 |
-| 20 | 2.4 | 2.4 |
+|---|---|---|
+| 4 | 0.00010 | 0.00011 |
+| 8 | 0.00066 | 0.00077 |
+| 12 | 0.0029 | 0.0033 |
+| 14 | 0.0073 | 0.0078 |
+| 16 | 0.023 | 0.025 |
+| 18 | 0.091 | 0.089 |
+| 20 | 0.35 | 0.36 |
+| 22 | 1.46 | 1.42 |
 
-Four photons more multiply the time by about 16 to 20, as *N* · 2^*N*
+Two photons more multiply the time by about four, as *N* · 2^*N*
 predicts, and partial distinguishability costs almost nothing more: the
-2^*N* sums don't grow with the extra rows. The exact distribution of 9
-partially distinguishable photons takes 14 s a probability (see
-[photons](photons.md#timing)); a sample of 20 takes 2.4 s.
+2^*N* sums don't grow with the extra rows. That is why sampling has no
+distinguishability limit: a sample of 20 such photons takes less time than one
+exact probability of 14 (see [photons](photons.md#timing)).
 
 ## Sources
 

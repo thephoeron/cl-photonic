@@ -67,15 +67,23 @@
 
 ;;; ------------------------------------------------------------------
 ;;; F4.1  Exact permanents
-
-(deftype parts () '(simple-array double-float (*)))
+;;;
+;;; A permanent is a sum of products with one factor for each row and each
+;;; column, so scaling a row or a column scales the permanent.  In both
+;;; formulas the product runs over one index (Glynn: the columns; Ryser:
+;;; the rows) and each factor sums over the other.  The matrix is stored
+;;; with the summed index first, A[s n + p], so that a Gray-code step adds
+;;; one contiguous line.  Each product index is scaled by a power of two,
+;;; which every rounding commutes with.  A line of the summed index is
+;;; scaled, up to the size of the largest line, only when it is much
+;;; smaller, since adding it to the others would lose its digits.
 
 (defun matrix-parts (matrix n transpose)
   "The real and imaginary parts of the N x N complex matrix MATRIX, as two
 fresh vectors of N^2 double-floats: row by row, or column by column when
 TRANSPOSE is true."
-  (let ((re (make-array (* n n) :element-type 'double-float))
-        (im (make-array (* n n) :element-type 'double-float)))
+  (let ((re (make-parts (* n n)))
+        (im (make-parts (* n n))))
     (dotimes (i n)
       (dotimes (j n)
         (let ((e (aref matrix i j))
@@ -84,89 +92,165 @@ TRANSPOSE is true."
                 (aref im k) (imagpart e)))))
     (values re im)))
 
+(defun line-exponent (re im n start stride)
+  "The larger exponent (PART-EXPONENT) of the parts RE and IM of the N
+entries from START, STRIDE apart; NIL when all are zero."
+  (let ((largest nil))
+    (dotimes (k n largest)
+      (let ((at (+ start (* k stride))))
+        (setf largest (larger-exponent largest (larger-exponent (part-exponent (aref re at))
+                                                                (part-exponent (aref im at)))))))))
+
+(defconstant +dark-line+ 8
+  "A line of the summed index is scaled when its exponent is more than this
+far below the largest line's.")
+
+(defun scale-lines (re im n)
+  "Scale the parts RE and IM of an N x N matrix, summed index first, in
+place, as the comment above says, and set parts below the floor to zero.
+Returns the exponent E for which the permanent is 2^E times that of the
+scaled matrix, or NIL when a line is all zeros, and the permanent with it."
+  (let* ((total 0)
+         (exponents (loop for s below n collect (line-exponent re im n (* s n) 1)))
+         (brightest (reduce #'larger-exponent exponents))
+         (shifts (map 'vector
+                      (lambda (e)
+                        (cond ((null e) (return-from scale-lines nil))
+                              ((< e (- brightest +dark-line+)) (- e brightest))
+                              (t 0)))
+                      exponents)))
+    (incf total (reduce #'+ shifts))
+    (dotimes (p n total)
+      (let ((largest nil))
+        (dotimes (s n)
+          (let ((e (larger-exponent (part-exponent (aref re (+ (* s n) p)))
+                                    (part-exponent (aref im (+ (* s n) p))))))
+            (when e (setf largest (larger-exponent largest (- e (aref shifts s)))))))
+        (when (null largest) (return nil))
+        (incf total largest)
+        (dotimes (s n)
+          (let ((at (+ (* s n) p))
+                (exponent (- (+ largest (aref shifts s)))))
+            (setf (aref re at) (scaled-part (aref re at) exponent)
+                  (aref im at) (scaled-part (aref im at) exponent))))))))
+
 (defmacro lowest-bit (k)
   "The index of the lowest set bit of the positive integer K."
   `(1- (integer-length (logand ,k (- ,k)))))
 
-(defmacro accumulate-product (n sum-re sum-im total-re total-im sign)
-  "Add SIGN times the product of the N complex numbers SUM-RE[j] + i
-SUM-IM[j] to TOTAL-RE + i TOTAL-IM."
-  `(let ((pr 1d0) (pq 0d0))
-     (declare (type double-float pr pq))
-     (dotimes (j ,n)
-       (let ((a (aref ,sum-re j)) (b (aref ,sum-im j)))
-         (psetf pr (- (* pr a) (* pq b))
-                pq (+ (* pr b) (* pq a)))))
-     (if (plusp ,sign)
-         (setf ,total-re (+ ,total-re pr) ,total-im (+ ,total-im pq))
-         (setf ,total-re (- ,total-re pr) ,total-im (- ,total-im pq)))))
+(declaim (inline advance-product))
+(defun advance-product (n sum-re sum-im re im base factor)
+  "Add FACTOR times the N parts of RE and IM from BASE on to the sums
+SUM-RE and SUM-IM, and return the parts of the product of the new sums: one
+pass over the line, not two.  The running product is floored after every
+fourth factor (see +PRODUCT-FLOOR+)."
+  (declare (type parts sum-re sum-im re im) (type (integer 1 62) n) (type fixnum base)
+           (type double-float factor))
+  (let ((pr 1d0) (pq 0d0))
+    (declare (type double-float pr pq))
+    (dotimes (j n (values pr pq))
+      (let ((a (+ (aref sum-re j) (* factor (aref re (+ base j)))))
+            (b (+ (aref sum-im j) (* factor (aref im (+ base j))))))
+        (setf (aref sum-re j) a (aref sum-im j) b)
+        (psetf pr (- (* pr a) (* pq b))
+               pq (+ (* pr b) (* pq a)))
+        (when (= 3 (logand j 3))
+          (setf pr (floored pr) pq (floored pq)))))))
 
-(defun ryser (re im n)
-  "Ryser's formula with Gray-code ordering, on the parts RE and IM of an
-N x N matrix stored column by column, for N >= 1.  The row sums r(i) of
-the columns in S change by one column per step, and |S| changes by one,
-so the sign (-1)^|S| alternates."
-  (declare (type parts re im) (type (integer 1 62) n) (optimize speed))
-  (let ((sum-re (make-array n :element-type 'double-float :initial-element 0d0))
-        (sum-im (make-array n :element-type 'double-float :initial-element 0d0))
-        (in (make-array n :element-type 'bit :initial-element 0))
-        (total-re 0d0) (total-im 0d0)
-        (sign -1))
-    (declare (type double-float total-re total-im) (type fixnum sign))
-    (loop for k of-type (unsigned-byte 62) from 1 below (ash 1 n)
-          do (let* ((j (lowest-bit k))
-                    (base (* j n)))
-               (declare (type fixnum j base))
-               (if (zerop (aref in j))
-                   (progn (setf (aref in j) 1)
-                          (dotimes (i n)
-                            (incf (aref sum-re i) (aref re (+ base i)))
-                            (incf (aref sum-im i) (aref im (+ base i)))))
-                   (progn (setf (aref in j) 0)
-                          (dotimes (i n)
-                            (decf (aref sum-re i) (aref re (+ base i)))
-                            (decf (aref sum-im i) (aref im (+ base i))))))
-               (accumulate-product n sum-re sum-im total-re total-im sign)
-               (setf sign (- sign))))
-    (if (oddp n)
-        (complex (- 0d0 total-re) (- 0d0 total-im))  ; no -0.0 for a zero part
-        (complex total-re total-im))))
+(defun gray-code (k)
+  "The Gray code of the non-negative integer K."
+  (logxor k (ash k -1)))
 
-(defun glynn (re im n)
-  "Glynn's formula with Gray-code ordering, on the parts RE and IM of an
-N x N matrix stored row by row, for N >= 1.  The signs d(1) .. d(N-1)
-run through a Gray code, so one changes per step: the column sums
-sum_i d(i) a(i,j) change by twice one row, and prod d(k) alternates."
-  (declare (type parts re im) (type (integer 1 62) n) (optimize speed))
-  (let ((sum-re (make-array n :element-type 'double-float :initial-element 0d0))
-        (sum-im (make-array n :element-type 'double-float :initial-element 0d0))
-        (minus (make-array n :element-type 'bit :initial-element 0))
+(defun ryser-chunk (re im n first count)
+  "The parts of the sum of COUNT terms of Ryser's formula with Gray-code
+ordering, from term FIRST, on the parts RE and IM of an N x N matrix
+stored column by column, for N >= 1.  Term k is the subset S of the
+columns with the Gray code of k, and its sign (-1)^|S| is (-1)^k; term 0,
+the empty subset, is zero.  The row sums r(i) of the columns in S start
+from FIRST's subset and change by one column per step."
+  (declare (type parts re im) (type (integer 1 62) n) (type (unsigned-byte 62) first count)
+           (optimize speed))
+  (let ((sum-re (make-parts n))
+        (sum-im (make-parts n))
+        (code (gray-code first))
         (total-re 0d0) (total-im 0d0)
-        (sign 1))
-    (declare (type double-float total-re total-im) (type fixnum sign))
-    ;; Every d(i) = +1: the column sums.
+        (sign (if (evenp first) 1d0 -1d0)))
+    (declare (type parts sum-re sum-im) (type double-float total-re total-im sign)
+             (type (unsigned-byte 62) code))
+    (dotimes (j n)
+      (when (logbitp j code)
+        (dotimes (i n)
+          (incf (aref sum-re i) (aref re (+ (* j n) i)))
+          (incf (aref sum-im i) (aref im (+ (* j n) i))))))
+    (flet ((term (base factor)
+             (declare (type fixnum base) (type double-float factor))
+             (multiple-value-bind (pr pq) (advance-product n sum-re sum-im re im base factor)
+               (setf total-re (+ total-re (* sign pr))
+                     total-im (+ total-im (* sign pq))))))
+      (declare (inline term))
+      (term 0 0d0)
+      (loop for k of-type (unsigned-byte 62) from (1+ first) below (+ first count)
+            do (let* ((j (lowest-bit k))
+                      (base (* j n)))
+                 (declare (type (integer 0 61) j) (type fixnum base))
+                 (setf sign (- sign)
+                       code (logxor code (the (unsigned-byte 62) (ash 1 j))))
+                 (term base (if (logbitp j code) 1d0 -1d0)))))
+    (values total-re total-im)))
+
+(defun glynn-chunk (re im n first count)
+  "The parts of the sum of COUNT terms of Glynn's formula with Gray-code
+ordering, from term FIRST, on the parts RE and IM of an N x N matrix
+stored row by row, for N >= 1, without the factor 2^(1-N).  Term k has
+d(i) = -1 where bit i-1 of the Gray code of k is set, and prod d(k) is
+(-1)^k.  The column sums sum_i d(i) a(i,j) start from FIRST's signs and
+change by twice one row per step."
+  (declare (type parts re im) (type (integer 1 62) n) (type (unsigned-byte 62) first count)
+           (optimize speed))
+  (let ((sum-re (make-parts n))
+        (sum-im (make-parts n))
+        (code (gray-code first))
+        (total-re 0d0) (total-im 0d0)
+        (sign (if (evenp first) 1d0 -1d0)))
+    (declare (type parts sum-re sum-im) (type double-float total-re total-im sign)
+             (type (unsigned-byte 62) code))
     (dotimes (i n)
-      (dotimes (j n)
-        (incf (aref sum-re j) (aref re (+ (* i n) j)))
-        (incf (aref sum-im j) (aref im (+ (* i n) j)))))
-    (accumulate-product n sum-re sum-im total-re total-im sign)
-    (loop for k of-type (unsigned-byte 62) from 1 below (ash 1 (1- n))
-          do (let* ((i (1+ (lowest-bit k)))
-                    (base (* i n)))
-               (declare (type fixnum i base))
-               (setf sign (- sign))
-               (if (zerop (aref minus i))
-                   (progn (setf (aref minus i) 1)
-                          (dotimes (j n)
-                            (decf (aref sum-re j) (* 2d0 (aref re (+ base j))))
-                            (decf (aref sum-im j) (* 2d0 (aref im (+ base j))))))
-                   (progn (setf (aref minus i) 0)
-                          (dotimes (j n)
-                            (incf (aref sum-re j) (* 2d0 (aref re (+ base j))))
-                            (incf (aref sum-im j) (* 2d0 (aref im (+ base j)))))))
-               (accumulate-product n sum-re sum-im total-re total-im sign)))
-    (let ((scale (scale-float 1d0 (- 1 n))))
-      (complex (* scale total-re) (* scale total-im)))))
+      (let ((d (if (and (plusp i) (logbitp (1- i) code)) -1d0 1d0)))
+        (dotimes (j n)
+          (incf (aref sum-re j) (* d (aref re (+ (* i n) j))))
+          (incf (aref sum-im j) (* d (aref im (+ (* i n) j)))))))
+    (flet ((term (base factor)
+             (declare (type fixnum base) (type double-float factor))
+             (multiple-value-bind (pr pq) (advance-product n sum-re sum-im re im base factor)
+               (setf total-re (+ total-re (* sign pr))
+                     total-im (+ total-im (* sign pq))))))
+      (declare (inline term))
+      (term 0 0d0)
+      (loop for k of-type (unsigned-byte 62) from (1+ first) below (+ first count)
+            do (let* ((bit (lowest-bit k))
+                      (base (* (1+ bit) n))
+                      (twice (if (logbitp bit code) 2d0 -2d0)))
+                 (declare (type (integer 0 61) bit) (type fixnum base) (type double-float twice))
+                 (setf sign (- sign)
+                       code (logxor code (the (unsigned-byte 62) (ash 1 bit))))
+                 (term base twice))))
+    (values total-re total-im)))
+
+(defun exact-permanent (matrix n method)
+  "The permanent of the N x N complex matrix MATRIX, N >= 1, by METHOD."
+  (let ((ryser (eq method :ryser)))
+    (multiple-value-bind (re im) (matrix-parts matrix n ryser)
+      (let ((exponent (scale-lines re im n)))
+        (if (null exponent)
+            #C(0d0 0d0)
+            (multiple-value-bind (total-re total-im)
+                (if ryser
+                    (sum-terms (lambda (first count) (ryser-chunk re im n first count)) (ash 1 n))
+                    (sum-terms (lambda (first count) (glynn-chunk re im n first count)) (ash 1 (1- n))))
+              (when (and ryser (oddp n))
+                (setf total-re (- total-re) total-im (- total-im)))
+              (let ((exponent (if ryser exponent (- exponent (1- n)))))
+                (complex (scaled-back total-re exponent) (scaled-back total-im exponent)))))))))
 
 (defun permanent-methods ()
   "The methods PERMANENT offers, as a fresh list: :GLYNN, the default, and
@@ -199,7 +283,4 @@ N 2^N steps."
       (error 'photon-limit-exceeded :operator 'permanent :photons n :limit limit))
     (if (zerop n)
         #C(1d0 0d0)
-        (multiple-value-bind (re im) (matrix-parts matrix n (eq method :ryser))
-          (if (eq method :ryser)
-              (ryser re im n)
-              (glynn re im n))))))
+        (exact-permanent matrix n method))))

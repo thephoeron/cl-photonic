@@ -74,6 +74,18 @@ jobs:
           run-lisp .github/ci/run-tests.lisp 2>&1 | tee test.log
           grep -qx 'CL-PHOTONIC-TESTS-PASSED' test.log
 
+      - name: Time the kernels
+        # The tables of tests/tools/timing.lisp, at the sizes this Lisp
+        # finishes in about a second each.  For information: times on a
+        # shared runner wander, and a slow one fails nothing.
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          CL_PHOTONIC_TIMING_LIMIT: 1
+        run: |
+          run-lisp tests/tools/timing.lisp 2>&1 | tee timing.log
+          grep -qx 'TIMING-DONE' timing.log
+
       - name: Summarize
         if: always()
         run: |
@@ -81,4 +93,5 @@ jobs:
             grep -m1 '^IMPLEMENTATION:' test.log 2>/dev/null || echo "IMPLEMENTATION: not reached"
             grep '^cl-falsify: ' test.log 2>/dev/null | tail -n 1 || true
             if grep -qx 'CL-PHOTONIC-TESTS-PASSED' test.log 2>/dev/null; then echo "Result: passed"; else echo "Result: failed"; fi
+            grep -a '^###\|^|\|PHOTON-LIMIT' timing.log 2>/dev/null | sed 's/^###/\n&/' || true
           } >> "$GITHUB_STEP_SUMMARY"

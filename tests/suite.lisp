@@ -17,6 +17,7 @@
 (defsuite all :documentation "Every test of cl-photonic.")
 (defsuite conditions :parent all :documentation "The condition hierarchy: classes, slots, readers, reports and signalling.")
 (defsuite packages :parent all :documentation "The conditions package, the layer packages and the top-level package.")
+(defsuite streams :parent all :documentation "The streams layer (0.4.0): the generator against published vectors, streams and substreams, their uniformity, and every function that draws from one.")
 (defsuite matrices :parent all :documentation "The matrices layer (M2): the complex matrix core, Householder QR, unitarity checks and Haar-random unitaries.")
 (defsuite meshes :parent all :documentation "The meshes layer (M3): cell conventions, mesh structure and layouts, rebuilding unitaries, the Clements and Reck decompositions, permutations and hostile arguments.")
 (defsuite permanents :parent all :documentation "The permanents layer (M4): Ryser's and Glynn's formulas against the naive permanent, their symmetries, the photon limit and hostile arguments.")
@@ -66,13 +67,13 @@ that symbols print without a package prefix and no report breaks a line."
 (defparameter +conditions-package+ (find-package '#:cl-photonic/conditions))
 
 (defparameter +layer-packages+
-  (mapcar #'find-package '(#:cl-photonic/matrices #:cl-photonic/meshes #:cl-photonic/permanents
+  (mapcar #'find-package '(#:cl-photonic/streams #:cl-photonic/matrices #:cl-photonic/meshes #:cl-photonic/permanents
                            #:cl-photonic/hafnians #:cl-photonic/photons #:cl-photonic/gaussian
                            #:cl-photonic/sampling #:cl-photonic/hardware #:cl-photonic/devices
                            #:cl-photonic/reports))
   "The layer packages: the eight of notes/BUILD-PLAN.md in its order, with
 the two layers of 0.3.0 (ROADMAP.md), hafnians after permanents and
-Gaussian states after photons.")
+Gaussian states after photons, and the streams of 0.4.0 before them all.")
 
 (defparameter +top-package+ (find-package '#:cl-photonic))
 
@@ -81,3 +82,35 @@ Gaussian states after photons.")
   (let ((symbols '()))
     (do-external-symbols (s package) (push s symbols))
     symbols))
+
+(defun kernel-imports (&rest names)
+  "NAMES and the names of the arithmetic a kernel layer imports from the
+matrices layer (src/package.lisp), sorted."
+  (sort (append names (list "PARTS" "MAKE-PARTS" "PART-EXPONENT" "LARGER-EXPONENT"
+                            "SCALED-PART" "SCALED-BACK" "SUM-TERMS"))
+        #'string<))
+
+(defun check-chunks (kernel terms chunk)
+  "Expect the sum KERNEL computes, a function of a first term and a count of
+terms that returns the two parts of their sum, to come out the same however
+it is cut: started afresh at many terms, within 1e-13 of the sum of the
+sizes; and in chunks of CHUNK terms computed from the last to the first,
+exactly."
+  (let* ((step (max 1 (floor terms 256)))
+         (sum-re 0d0) (sum-im 0d0) (size 0d0))
+    (loop for first from 0 below terms by step
+          do (multiple-value-bind (re im) (funcall kernel first step)
+               (incf sum-re re)
+               (incf sum-im im)
+               (incf size (+ (abs re) (abs im)))))
+    (multiple-value-bind (re im) (funcall kernel 0 terms)
+      (expect (<= (+ (abs (- re sum-re)) (abs (- im sum-im))) (* 1d-13 size))
+              (format nil "~D starts: ~S ~S, one run ~S ~S" (ceiling terms step) sum-re sum-im re im)))
+    (let* ((chunks (max 1 (floor terms chunk)))
+           (values (make-array chunks)))
+      (loop for i from (1- chunks) downto 0
+            do (setf (aref values i) (multiple-value-list (funcall kernel (* i chunk) (min chunk terms)))))
+      (expect-equal (multiple-value-list
+                     (cl-photonic/matrices::sum-chunks (lambda (i) (values-list (aref values i))) chunks))
+                    (multiple-value-list (cl-photonic/matrices::sum-terms kernel terms chunk))
+                    :description (format nil "~D chunks from the last" chunks)))))

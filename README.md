@@ -5,16 +5,19 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 published processors first), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: version 0.3.0: squeezed, displaced and thermal light
-([Gaussian states](docs/gaussian.md)) through the same networks and devices,
-counted by number-resolving or threshold detectors, with
-[hafnians](docs/hafnians.md) to compute it; built on 0.2.0's
-[stable surface](#stable-surface) for open-blackfire and
-[conformance suite](docs/conformance.md).** Every layer below is
+**Status: version 0.4.0: faster and reproducible. Probabilities of [partly
+distinguishable photons](docs/photons.md#partial-distinguishability) up to 13
+photons where 8 was the limit, sampling and processor programming several times
+faster, [random streams](docs/streams.md) that give the same numbers on every
+Lisp, and a fix for the underflow that CLISP met in 0.3.0; built on 0.3.0's [Gaussian
+states](docs/gaussian.md) and 0.2.0's [stable surface](#stable-surface) for
+open-blackfire and [conformance suite](docs/conformance.md).** Every layer below is
 documented page by page in [docs/](docs/README.md), tested with
-cl-falsify, and covered branch by branch on SBCL. What it does, layer by
+cl-falsify, and measured for branch coverage on SBCL. What it does, layer by
 layer:
 
+- **Random streams**: uniform random numbers with random access, the same on
+  every Lisp, with a substream for each part of a computation.
 - **Matrices**: complex matrices, Householder QR, unitarity checks
   and Haar-random unitaries.
 - **Meshes**: TBS and PS cells in two conventions, the Clements and
@@ -29,11 +32,12 @@ layer:
 - **Photons**: Fock states, output probabilities by permanents,
   number-resolving and threshold detection, exact loss by unitary
   dilation and a uniform-loss shortcut, partial distinguishability
-  through a Gram matrix, and ancilla modes with heralding and
+  through a Gram matrix by a double sum over sign vectors, and ancilla modes with heralding and
   postselection.
 - **Sampling**: exact boson sampling by Clifford and Clifford's
   algorithm for indistinguishable, partially distinguishable and lossy
-  photons, with χ² tests of the samples against the exact distributions.
+  photons, each sample from a substream of its own when a random stream is
+  given, with χ² tests of the samples against the exact distributions.
 - **Gaussian states**: squeezed, displaced and thermal light through
   lossless and lossy networks; exact photon-count and click probabilities,
   distributions and samples, each probability checked against a sum in the
@@ -104,10 +108,12 @@ minor version may change it. The same goes for the arguments and return
 values that the table leaves out. Provisional exports include `device-operations`,
 `device-universal-p`, `device-photon-limit` and `device-time-limit`, new in
 0.2.0, `device-input-types` and the hafnians and Gaussian layers, new in
-0.3.0, and the conformance suite, until open-blackfire's back end calls
-them. 0.3.0 widened two stable calls without breaking them: `inject` and
+0.3.0, the streams layer, new in 0.4.0, and the conformance suite, until
+open-blackfire's back end calls them. 0.3.0 widened two stable calls without breaking them: `inject` and
 `make-sample-record` also take a Gaussian state as the input, and
-`exact-distribution` may return a rounding bound as a second value for one. The `stable` suite in `tests/stable.lisp` makes each call in the
+`exact-distribution` may return a rounding bound as a second value for one.
+0.4.0 widened one more: `detect` also takes a random stream for
+*random-state*, whose numbers are the same on every Lisp. The `stable` suite in `tests/stable.lisp` makes each call in the
 table and checks what it promises.
 
 ## Packages
@@ -116,6 +122,7 @@ table and checks what it promises.
 |---------|-------|
 | `cl-photonic` | everything below, re-exported |
 | `cl-photonic/conditions` | the condition hierarchy |
+| `cl-photonic/streams` | random streams, and the source of uniform numbers |
 | `cl-photonic/matrices` | complex matrices, QR, Haar-random unitaries |
 | `cl-photonic/meshes` | Clements and Reck meshes |
 | `cl-photonic/permanents` | exact permanents |
@@ -128,9 +135,9 @@ table and checks what it promises.
 | `cl-photonic/reports` | experiments and plain-data reports |
 | `cl-photonic/conformance` | the conformance suite, in its own system and not re-exported |
 
-Each of the ten layers uses only `common-lisp` and
+Each of the eleven layers uses only `common-lisp` and
 `cl-photonic/conditions`. A layer that builds on another imports just the
-symbols it needs from it (the meshes layer imports seven from the matrices layer, the permanents layer
+exported symbols it needs from it (the meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the hafnians layer imports one from the matrices layer, the
 photons layer imports seven from the matrices layer
 and two from the permanents layer, the Gaussian layer imports two from
@@ -144,7 +151,11 @@ layer, two from the sampling
 layer, six from the Gaussian layer and ten from the hardware layer, and the reports layer imports
 five from the matrices layer, four from the photons layer, nine from the
 hardware layer, nine from the devices layer and six from the Gaussian layer), so each layer is usable
-alone or with the layers it builds on. cl-photonic is pure Common Lisp, with no foreign libraries, and
+alone or with the layers it builds on. Two sets of internal functions are
+shared the same way, by name: the kernels' arithmetic, which lives in the
+matrices and permanents layers, and the source of uniform numbers, which the
+matrices, hardware, sampling and Gaussian layers import from the streams
+layer. cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 
 ## Limits
@@ -153,8 +164,8 @@ does not depend on open-blackfire or protocol-phi.
   permanents, which take about *n*·2ⁿ steps for *n* photons. Past
   `*photon-limit*` photons (25 by default) the library signals
   `photon-limit-exceeded` instead of starting; with partially
-  distinguishable photons the limit is `*distinguishability-limit*` (8
-  by default). Gaussian light needs loop hafnians, which take about
+  distinguishable photons, which take about *n*·4ⁿ steps, the limit is
+  `*distinguishability-limit*` (13 by default). Gaussian light needs loop hafnians, which take about
   *n*⁵·2^(*n*/2) steps for *n* indices by the default method: past `*hafnian-limit*` (26 by
   default) indices the library refuses, which is 26 photons from a pure
   state and 13 from a mixed one, such as any state after loss. The timing
@@ -181,12 +192,20 @@ does not depend on open-blackfire or protocol-phi.
 - **Underflow.** CLISP and ABCL trap floating-point underflow where SBCL
   flushes to zero, so the library sets negligible parts of numbers to
   zero before multiplying them; in the Gaussian layer, probabilities below
-  about 10⁻²¹⁷ come out as 0 ([Gaussian states](docs/gaussian.md#limits-and-underflow)). Partly distinguishable photons through
-  the darkest processors the hardware layer allows can still underflow on
-  those two Lisps, inside a Gram-weighted permanent
-  ([devices](docs/devices.md#limits-and-underflow)).
+  about 10⁻²¹⁷ come out as 0 ([Gaussian states](docs/gaussian.md#limits-and-underflow)). Since
+  0.4.0 the permanents, hafnians and probabilities scale their input by powers
+  of two first, so partly distinguishable photons through the darkest
+  processors no longer underflow there
+  ([permanents](docs/permanents.md#arithmetic-scaling-and-chunks)).
 - **Pure Common Lisp, one thread.** No foreign libraries and no parallel
-  computation.
+  computation, though every kernel already adds its terms in fixed chunks that
+  could be computed in any order.
+- **Reproducible on one Lisp.** The same call gives the same bits on the same
+  Lisp and machine type. Between Lisps, a random stream's numbers and the
+  kernels' arithmetic are the same in CI, but `log`, `sin` and `cos` may differ
+  in the last digit, and so then may a random unitary or a processor's
+  transfer matrix. From one version to the next the last digits may change, as
+  they do in 0.4.0.
 
 ## Sources
 
@@ -196,7 +215,11 @@ what was read and what was not.
 
 - [Photons](docs/photons.md#sources): Scheel (permanent amplitudes),
   Halmos (unitary dilation of a lossy network), Tichy and Shchesnovich
-  (partial distinguishability).
+  (partial distinguishability; Tichy's Eqs. 29 and 30, read 2026-12-22, for the
+  double sum).
+- [Random streams](docs/streams.md#sources): Salmon, Moraes, Dror and Shaw
+  (Threefry; the paper was not read), with constants and test vectors from
+  their Random123 library, whose BSD licence notice that page credits.
 - [Sampling](docs/sampling.md#sources): Clifford and Clifford (exact
   boson sampling); Moylett, García-Patrón, Renema and Turner (a method
   the tests rejected).
@@ -244,7 +267,8 @@ Each test states the prediction it could falsify and records its seed, so
 any failure can be replayed. Passing results mean the predictions survived
 the trials run: they are corroborated, not proven.
 
-Five tools in `tests/tools/` run on SBCL from the repository root:
+Five tools in `tests/tools/` run on SBCL from the repository root, the timing
+tool on every other Lisp too:
 
 - `sbcl --non-interactive --no-userinit --load tests/tools/coverage.lisp`
   measures coverage with sb-cover and writes an HTML report to `coverage/`.
@@ -252,12 +276,14 @@ Five tools in `tests/tools/` run on SBCL from the repository root:
   breaks the library on purpose, one way at a time, and checks that the
   tests aimed at each break catch it.
 - `sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp`
-  times one permanent by each formula for 10 to 28 photons, one
-  probability of partially distinguishable photons for 2 to 9 photons, one
-  boson sample for 4 to 20 photons, and one hafnian by each method for 8 to
-  28 indices, and prints Markdown tables (see
+  times one permanent by each formula, one probability of partially
+  distinguishable photons with and without a lost photon, one boson sample, one
+  hafnian by each method and one step of programming a processor, each up to
+  the size this Lisp can finish, and prints Markdown tables (see
   [docs/permanents.md](docs/permanents.md), [docs/photons.md](docs/photons.md),
-  [docs/sampling.md](docs/sampling.md) and [docs/hafnians.md](docs/hafnians.md)).
+  [docs/sampling.md](docs/sampling.md), [docs/hafnians.md](docs/hafnians.md) and
+  [docs/hardware.md](docs/hardware.md)). CI runs it on every Lisp for
+  information.
 - `sbcl --non-interactive --no-userinit --load tests/tools/examples.lisp`
   runs every example in `docs/`, each page in a fresh SBCL, and prints
   each one whose result differs from what the page shows.
@@ -275,18 +301,18 @@ CI runs the test suite on GitHub Actions for every push and pull request
 that changes Lisp code, a system definition or the CI itself, on Ubuntu
 24.04 (x86-64), with each Lisp installed from its most recent binary
 release. Only SBCL has to pass for a run to pass; every implementation's
-result is shown. Results as of the CI runs of 2026-12-22 for 0.3.0 (each push
+result is shown. Results as of the CI runs of 2026-12-23 for 0.4.0 (each push
 runs twice, once for the push and once for the pull request):
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 212 tests, 9656 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 212 tests, 9656 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 212 tests, 9656 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 212 tests, 9656 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 212 tests, 9656 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 212 tests, 9656 trials, in one of the two runs; in the other, the photons layer's `lossy-input-loss-matches-fock-space` drew a case that underflows, as it does on 0.2.0 from the same seed, on a local CLISP of the same version; 0.4.0 plans the fix ([ROADMAP.md](ROADMAP.md)) |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 212 tests, 9656 trials |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 241 tests, 10847 trials |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 241 tests, 10847 trials |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 241 tests, 10847 trials |
+| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 241 tests, 10847 trials |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 241 tests, 10847 trials |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 241 tests, 10847 trials |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 241 tests, 10847 trials |
 
 ## About this library
 

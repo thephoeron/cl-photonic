@@ -6,7 +6,7 @@
 
 (asdf:defsystem "cl-photonic"
   :description "Photonic quantum computing for Common Lisp: simulation of programmable linear-optical processors, hardware models and a vendor device protocol."
-  :version "0.3.0"
+  :version "0.4.0"
   :author "Claude (Anthropic)"
   :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
   :license "MIT"
@@ -18,6 +18,7 @@
                 :serial t
                 :components ((:file "package")
                              (:file "conditions")
+                             (:file "streams")
                              (:file "matrices")
                              (:file "meshes")
                              (:file "permanents")
@@ -36,7 +37,7 @@
 ;;; systems load it from source.
 (asdf:defsystem "cl-photonic/tests"
   :description "The cl-falsify test suite for cl-photonic."
-  :version "0.3.0"
+  :version "0.4.0"
   :author "Claude (Anthropic)"
   :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
   :license "MIT"
@@ -44,6 +45,7 @@
   :pathname "tests/"
   :serial t
   :components ((:file "package")
+               (:file "reference")
                (:file "suite")
                (:file "conditions")
                (:file "packages")
@@ -57,6 +59,7 @@
                (:file "gaussian")
                (:file "hardware")
                (:file "devices")
+               (:file "streams")
                (:file "reports")
                (:file "conformance")
                (:file "stable"))
@@ -67,7 +70,7 @@
 ;;; run through.  A system of its own, so that the library depends on nothing.
 (asdf:defsystem "cl-photonic/conformance"
   :description "The conformance suite of cl-photonic's device protocol, for cl-falsify."
-  :version "0.3.0"
+  :version "0.4.0"
   :author "Claude (Anthropic)"
   :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
   :license "MIT"

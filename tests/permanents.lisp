@@ -207,6 +207,117 @@ zero column)."
                 "additive in a row")))))
 
 ;;; ------------------------------------------------------------------
+;;; Against 0.3.0 (tests/reference.lisp), and with underflow trapped
+
+(defun zero-line-p (matrix)
+  "True when a row or a column of the square MATRIX is all zeros."
+  (let ((n (array-dimension matrix 0)))
+    (loop for i below n
+            thereis (or (loop for j below n always (zerop (aref matrix i j)))
+                        (loop for j below n always (zerop (aref matrix j i)))))))
+
+(deftest permanents-keep-their-bits
+    (:suite permanents :trials 150 :evidence (:max-failure-rate 1/50)
+     :claim "For random matrices and Haar-random unitaries of 1 to 12 rows, PERMANENT gives by both methods exactly the number 0.3.0 gave, since scaling by powers of two and the floors change no bit; a zero row or column gives exactly 0, where 0.3.0 could leave a rounding error")
+  (with-factors ((n (integers 1 12)) (seed (seeds)) (unitary (booleans)) (method (one-of '(:glynn :ryser))))
+    (let ((a (if unitary (random-unitary n :uniform (uniform-from seed)) (random-square seed n))))
+      (expect-equal (if (zero-line-p a) 0 (cl-photonic/tests/reference::permanent a :method method))
+                    (permanent a :method method)
+                    :test #'= :description (format nil "~S on ~D rows" method n)))))
+
+(defun shifted-matrix (matrix rows columns)
+  "MATRIX with row i times 2 to the i-th of the integers ROWS and column j
+times 2 to the j-th of COLUMNS."
+  (let* ((n (array-dimension matrix 0)) (b (make-complex-matrix n n)))
+    (dotimes (i n b)
+      (dotimes (j n)
+        (let ((z (aref matrix i j)) (e (+ (elt rows i) (elt columns j))))
+          (setf (aref b i j) (complex (scale-float (realpart z) e) (scale-float (imagpart z) e))))))))
+
+(defun dark-exponent (prng)
+  "0, half the time, or an integer from -300 to -40."
+  (if (zerop (prng-below prng 2)) 0 (- (+ 40 (prng-below prng 261)))))
+
+(defun dense-matrix (prng n)
+  "A random N x N complex matrix whose entries have parts of 1/2 to 2 in
+size, with random signs."
+  (flet ((part () (* (if (zerop (prng-below prng 2)) 1 -1) (+ 0.5d0 (* 1.5d0 (prng-float prng))))))
+    (let ((m (make-complex-matrix n n)))
+      (dotimes (k (* n n) m)
+        (setf (row-major-aref m k) (complex (part) (part)))))))
+
+(deftest permanents-of-dark-matrices
+    (:suite permanents :trials 150 :evidence (:max-failure-rate 1/50)
+     :claim "With underflow trapped, scaling the rows and columns of a random matrix of 1 to 6 rows with no zero entry by powers of two between 2^-40 and 2^-300 scales its permanent, by both methods, by their product, within the rounding bound, or within 2^9 times it when two of the lines summed over differ by a factor from 2 to 2^10, since a line up to 2^8 darker than the brightest is left as it is; a part that would fall below 2^-1022 comes out as zero")
+  (with-factors ((n (integers 1 6)) (seed (seeds)) (method (one-of '(:glynn :ryser))))
+    (let* ((prng (make-prng seed))
+           (a (dense-matrix prng n))
+           (rows (loop repeat n collect (dark-exponent prng)))
+           (columns (loop repeat n collect (dark-exponent prng)))
+           (dark (shifted-matrix a rows columns))
+           (factor (expt 2 (+ (reduce #'+ rows) (reduce #'+ columns))))
+           (exact (* factor (naive-permanent a)))
+           (summed (if (eq method :ryser) columns rows))
+           (slack (if (loop for x in summed thereis (loop for y in summed thereis (<= 1 (- x y) 10))) 512 1))
+           (bound (+ (* factor slack (rational (permanent-tolerance a))) (expt 2 -1022)))
+           (value (with-strict-float-traps (permanent dark :method method))))
+      (flet ((close-p (part exact) (<= (abs (- (rational part) exact)) bound)))
+        (expect (close-p (realpart value) (realpart exact)) (format nil "real part ~S" (realpart value)))
+        (expect (close-p (imagpart value) (imagpart exact)) (format nil "imaginary part ~S" (imagpart value)))))))
+
+(deftest permanents-in-chunks
+    (:suite permanents :trials 60 :evidence (:max-failure-rate 1/20)
+     :claim "Both methods' sums can start at any term, and give the same bits whatever the order in which their chunks are computed, for matrices of 1 to 10 rows")
+  (with-factors ((n (integers 1 10)) (seed (seeds)) (ryser (booleans)))
+    (check-permanent-chunks (random-square seed n) n ryser)))
+
+(defun check-permanent-chunks (matrix n ryser)
+  "CHECK-CHUNKS on the kernel of Ryser's formula, or Glynn's, for MATRIX."
+  (multiple-value-bind (re im) (cl-photonic/permanents::matrix-parts matrix n ryser)
+    (when (cl-photonic/permanents::scale-lines re im n)
+      (check-chunks (if ryser
+                        (lambda (first count) (cl-photonic/permanents::ryser-chunk re im n first count))
+                        (lambda (first count) (cl-photonic/permanents::glynn-chunk re im n first count)))
+                    (ash 1 (if ryser n (1- n)))
+                    (min 16 cl-photonic/matrices::+chunk-terms+)))))
+
+(deftest permanents-of-several-chunks (:suite permanents :claim "Past one chunk of terms, at 14 rows by Ryser's formula and 15 by Glynn's, a unitary's permanent is still 0.3.0's within 1e-14, and its chunks' order still changes nothing")
+  (loop for (method n) in '((:ryser 14) (:glynn 15))
+        do (let ((u (random-unitary n :uniform (uniform-from n))))
+             (expect (< (abs (- (permanent u :method method)
+                                (cl-photonic/tests/reference::permanent u :method method)))
+                        1d-14)
+                     (format nil "~S" method))
+             (multiple-value-bind (re im) (cl-photonic/permanents::matrix-parts u n (eq method :ryser))
+               (cl-photonic/permanents::scale-lines re im n)
+               (check-chunks (if (eq method :ryser)
+                                 (lambda (first count) (cl-photonic/permanents::ryser-chunk re im n first count))
+                                 (lambda (first count) (cl-photonic/permanents::glynn-chunk re im n first count)))
+                             (ash 1 14) cl-photonic/matrices::+chunk-terms+)))))
+
+(deftest permanents-do-not-underflow (:suite permanents :claim "With underflow trapped, permanents too small for a double-float are zero, tiny ones that fit are right, and small entries that decide a permanent are kept")
+  (flet ((diagonal-of (n x) (let ((m (make-complex-matrix n n))) (dotimes (i n m) (setf (aref m i i) (complex x 0d0))))))
+    (dolist (method (permanent-methods))
+      (flet ((p (m) (with-strict-float-traps (permanent m :method method))))
+        (expect-equal #C(0d0 0d0) (p (diagonal-of 13 1d-25)) :description "1e-325 is below every double-float")
+        (expect (< (abs (- 1 (/ (realpart (p (diagonal-of 12 1d-25))) 1d-300))) 1d-12) "1e-300 fits")
+        (expect-equal #C(1d-250 0d0) (p (cm '(1d-250))))
+        ;; every term holds one entry of the dark column, or of the dark row
+        (expect (< (abs (- 1 (/ (realpart (p (cm '(1 1d-200) '(1 1d-200)))) 2d-200))) 1d-15) "a dark column")
+        (expect (< (abs (- 1 (/ (realpart (p (cm '(1 1) '(1d-200 1d-200)))) 2d-200))) 1d-15) "a dark row")
+        (expect (< (abs (- 1 (/ (realpart (p (cm '(1d200 1) '(1 1d-200)))) 2))) 1d-14) "entries of 1e200 and 1e-200")
+        ;; Two lines of ones, and 11 more with a single one, in the same place,
+        ;; among entries of 2^-90, so no line is scaled.  Some terms have 12
+        ;; factors of about 2^-90; the permanent, 13! 2^-900, is far below a rounding.
+        (dolist (transpose '(nil t))
+          (let ((m (make-complex-matrix 13 13)))
+            (dotimes (i 13)
+              (dotimes (j 13)
+                (setf (aref m (if transpose j i) (if transpose i j))
+                      (complex (if (or (< i 2) (zerop j)) 1d0 (scale-float 1d0 -90)) 0d0))))
+            (expect (< (abs (p m)) 1d-9) (format nil "products of 12 dark sums~:[~;, transposed~]" transpose))))))))
+
+;;; ------------------------------------------------------------------
 ;;; F4.2  The photon limit
 
 (deftest photon-limit (:suite permanents :claim "PERMANENT refuses matrices larger than the photon limit with PHOTON-LIMIT-EXCEEDED, and computes those of the limit's size")
@@ -273,7 +384,7 @@ zero column)."
 
 ;;; ------------------------------------------------------------------
 
-(deftest every-permanents-export-is-covered (:suite permanents :claim "Every symbol the permanents package exports is one this suite tests, and the layer imports only COMPLEX-MATRIX-P from the matrices layer")
+(deftest every-permanents-export-is-covered (:suite permanents :claim "Every symbol the permanents package exports is one this suite tests, and the layer imports only COMPLEX-MATRIX-P and the kernels' arithmetic from the matrices layer")
   (let ((named '(permanent permanent-methods *photon-limit*)))
     (expect-equal (sort (mapcar #'symbol-name (external-symbols (find-package '#:cl-photonic/permanents))) #'string<)
                   (sort (mapcar #'symbol-name named) #'string<))
@@ -284,4 +395,4 @@ zero column)."
   (let ((imported (loop for s being the present-symbols of '#:cl-photonic/permanents
                         when (eq (symbol-package s) (find-package '#:cl-photonic/matrices))
                           collect (symbol-name s))))
-    (expect-equal (list "COMPLEX-MATRIX-P") imported)))
+    (expect-equal (kernel-imports "COMPLEX-MATRIX-P" "FLOORED") (sort imported #'string<))))

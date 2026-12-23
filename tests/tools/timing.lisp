@@ -4,17 +4,20 @@
 ;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
-;;;; The timing table of docs/permanents.md (notes/BUILD-PLAN.md, F4.2): the
-;;;; wall-clock time of one permanent of a Haar-random unitary, by Glynn's
-;;;; and Ryser's formulas, for 10 to 28 photons (every even count to 18,
-;;;; then every count), and the timing tables of docs/photons.md and
-;;;; docs/sampling.md (below).
-;;;; From the repository root:
+;;;; The timing tables of docs/permanents.md, docs/photons.md,
+;;;; docs/sampling.md, docs/hafnians.md and docs/hardware.md, in Markdown, on
+;;;; any Lisp with Quicklisp installed.  From the repository root, on SBCL:
 ;;;;   sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp
-;;;; It prints the table in Markdown.  Each time is the fastest of three
-;;;; batches below 20 photons and of one from 20 on, a batch running the
-;;;; permanent for at least 0.2 s.  Times depend on the
-;;;; machine; the table says which one it ran on.
+;;;; and on another Lisp, load this file.
+;;;;
+;;;; Every input comes from a random stream (cl-photonic/streams), so each
+;;;; Lisp times the same matrices.  Each time is wall-clock time for one call:
+;;;; the fastest of three batches below 0.02 s and of one batch above, a batch
+;;;; calling the function for at least 0.2 s.  A column stops, and shows a dash
+;;;; from there on, before the size it expects to take longer than the
+;;;; environment variable CL_PHOTONIC_TIMING_LIMIT says, in seconds, 30 when
+;;;; it isn't set: it expects the last step's growth again.  Times depend on
+;;;; the machine; the first line says which one it ran on.
 
 (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))
 (push (uiop:getcwd) asdf:*central-registry*)
@@ -23,84 +26,121 @@
 (defpackage #:cl-photonic/timing (:use #:cl #:cl-photonic))
 (in-package #:cl-photonic/timing)
 
+(defparameter *time-limit*
+  (let ((text (uiop:getenv "CL_PHOTONIC_TIMING_LIMIT")))
+    (or (and text (parse-integer text :junk-allowed t)) 30))
+  "The seconds a single call may be expected to take.")
+
 (defun elapsed (start)
   "Seconds of wall-clock time since the internal real time START."
   (/ (- (get-internal-real-time) start) (float internal-time-units-per-second 1d0)))
 
-(defun seconds (thunk runs)
-  "The time of one call of THUNK, in seconds: the shortest of RUNS
-batches, where a batch calls THUNK until at least 0.2 s have passed and
-counts the time per call, since the clock may tick in milliseconds."
-  (loop repeat runs
-        minimize (let ((start (get-internal-real-time)) (calls 0))
-                   (loop do (funcall thunk) (incf calls)
-                         until (>= (elapsed start) 0.2d0))
-                   (/ (elapsed start) calls))))
+(defun batch (thunk)
+  "The time of one call of THUNK, in seconds, from calls made until at least
+0.2 s have passed, since the clock may tick in milliseconds."
+  (let ((start (get-internal-real-time)) (calls 0))
+    (loop do (funcall thunk) (incf calls)
+          until (>= (elapsed start) 0.2d0))
+    (/ (elapsed start) calls)))
 
-(format t "~&~A ~A, ~A, *PHOTON-LIMIT* ~D~2%"
-        (lisp-implementation-type) (lisp-implementation-version) (machine-version) *photon-limit*)
-(format t "| Photons | Glynn (s) | Ryser (s) |~%|---------|-----------|-----------|~%")
-(loop for n in (append (list 10 12 14 16 18) (loop for n from 20 to 28 collect n))
-      do (let* ((u (random-unitary n :random-state (sb-ext:seed-random-state n)))
-                (runs (if (< n 20) 3 1))
-                (*photon-limit* 62))
-           (format t "| ~D | ~,5F | ~,5F |~%" n
-                   (seconds (lambda () (permanent u :method :glynn)) runs)
-                   (seconds (lambda () (permanent u :method :ryser)) runs))
-           (finish-output)))
+(defun seconds (thunk)
+  "The time of one call of THUNK, in seconds (see the header)."
+  (let ((first (batch thunk)))
+    (if (< first 0.02d0)
+        (min first (batch thunk) (batch thunk))
+        first)))
 
-;;; The timing table of docs/photons.md (notes/BUILD-PLAN.md, F5.3): the
-;;; wall-clock time of one OUTPUT-PROBABILITY of N partially
-;;; distinguishable photons, one in each of the first N modes of a
-;;; Haar-random 2N-mode unitary, to one in each of the first N, with every
-;;; pairwise overlap 1/2, so that no term of the sum over the N!
-;;; permutations vanishes.  For 2 to 9 photons, one batch each (10 photons
-;;; take minutes).
+(defun table (heading size-name columns sizes thunks)
+  "Print a table with a row for each of SIZES and a column for each of
+COLUMNS, their names.  THUNKS, called with a size, returns a list of
+functions to time, one for each column."
+  (format t "~2&### ~A~2%| ~A |~{ ~A (s) |~}~%|---|~{~*---|~}~%" heading size-name columns columns)
+  (let ((last (make-list (length columns)))     ; each column's last (size . time), or :STOPPED
+        (before (make-list (length columns))))
+    (flet ((expected (column size)
+             ;; the growth per unit of size of the last two rows, at least 2 a row
+             (let ((a (nth column before)) (b (nth column last)))
+               (cond ((null b) 0)
+                     ((null a) (* 2 (cdr b)))
+                     (t (* (cdr b)
+                           (max 2 (expt (/ (cdr b) (max 1d-9 (cdr a)))
+                                        (/ (- size (car b)) (- (car b) (car a)))))))))))
+      (dolist (size sizes)
+        (when (some (lambda (l) (not (eq l :stopped))) last)
+          (let ((row (funcall thunks size)))
+            (format t "| ~D |" size)
+            (loop for thunk in row
+                  for column from 0
+                  do (cond ((eq (nth column last) :stopped) (format t " - |"))
+                           ((> (expected column size) *time-limit*)
+                            (setf (nth column last) :stopped)
+                            (format t " - |"))
+                           (t (let ((time (seconds thunk)))
+                                (shiftf (nth column before) (nth column last) (cons size time))
+                                (format t " ~,5F |" time))))
+                     (finish-output))
+            (terpri)))))))
 
-(format t "~2&*DISTINGUISHABILITY-LIMIT* ~D~2%" *distinguishability-limit*)
-(format t "| Photons | Partially distinguishable (s) |~%|---------|-------------------------------|~%")
-(loop for n from 2 to 9
-      do (let* ((u (random-unitary (* 2 n) :random-state (sb-ext:seed-random-state n)))
-                (pattern (append (make-list n :initial-element 1) (make-list n :initial-element 0)))
-                (gram (uniform-gram-matrix n 1/2))
-                (*distinguishability-limit* 20))
-           (format t "| ~D | ~,5F |~%" n
-                   (seconds (lambda () (output-probability u pattern pattern :gram gram)) 1))
-           (finish-output)))
+(defun first-modes (photons modes)
+  "One photon in each of the first PHOTONS of MODES modes."
+  (make-fock-state modes (loop for i below photons collect i)))
 
-;;; The timing table of docs/sampling.md (notes/BUILD-PLAN.md, F6.1 and F6.2):
-;;; the wall-clock time of one sample by BOSON-SAMPLES, N photons in the
-;;; first N modes of a Haar-random 2N-mode unitary, identical and with
-;;; every pairwise overlap 1/2 (a Gram matrix of full rank, so N internal
-;;; states), for 4 to 20 photons, one batch each.
+(format t "~&~A ~A, ~A, *PHOTON-LIMIT* ~D, *DISTINGUISHABILITY-LIMIT* ~D, *HAFNIAN-LIMIT* ~D~%"
+        (lisp-implementation-type) (lisp-implementation-version) (machine-version)
+        *photon-limit* *distinguishability-limit* *hafnian-limit*)
 
-(format t "~2&Sampling~2%")
-(format t "| Photons | Identical (s) | Overlap 1/2 (s) |~%|---------|---------------|-----------------|~%")
-(loop for n in '(4 8 12 16 20)
-      do (let* ((u (random-unitary (* 2 n) :random-state (sb-ext:seed-random-state n)))
-                (input (append (make-list n :initial-element 1) (make-list n :initial-element 0)))
-                (gram (uniform-gram-matrix n 1/2)))
-           (format t "| ~D | ~,5F | ~,5F |~%" n
-                   (seconds (lambda () (boson-samples u input 1)) 1)
-                   (seconds (lambda () (boson-samples u input 1 :gram gram)) 1))
-           (finish-output)))
-
-;;; The timing table of docs/hafnians.md (ROADMAP.md, 0.3.0): the wall-clock
-;;; time of one LOOP-HAFNIAN of an M x M random symmetric complex matrix with
-;;; entries in the unit square, by both methods, for 8 to 28 indices, one
-;;; batch each.  :SIGNS stops at 24 indices, past which it takes minutes.
-
-(format t "~2&*HAFNIAN-LIMIT* ~D~2%" *hafnian-limit*)
-(format t "| Indices | Pairs (s) | Signs (s) |~%|---------|-----------|-----------|~%")
-(loop for m in '(8 12 16 20 22 24 26 28)
-      do (let* ((state (sb-ext:seed-random-state m))
-                (a (make-complex-matrix m m))
-                (*hafnian-limit* 62))
-           (dotimes (i m)
-             (loop for j from i below m
-                   do (let ((z (complex (- (random 2d0 state) 1) (- (random 2d0 state) 1))))
-                        (setf (aref a i j) z (aref a j i) z))))
-           (format t "| ~D | ~,5F | ~:[–~;~:*~,5F~] |~%" m
-                   (seconds (lambda () (loop-hafnian a :method :pairs)) 1)
-                   (and (<= m 24) (seconds (lambda () (loop-hafnian a :method :signs)) 1)))
-           (finish-output)))
+(let ((*photon-limit* 62) (*distinguishability-limit* 20) (*hafnian-limit* 62)
+      (*random-state* (make-random-state nil)))
+  ;; docs/permanents.md: one permanent of a Haar-random unitary
+  (table "Permanents" "Photons" '("Glynn" "Ryser") '(10 12 14 16 18 20 21 22 23 24 25 26 27 28)
+         (lambda (n)
+           (let ((u (random-unitary n :random-state (make-random-stream n))))
+             (list (lambda () (permanent u :method :glynn))
+                   (lambda () (permanent u :method :ryser))))))
+  ;; docs/photons.md: one OUTPUT-PROBABILITY of N photons, one in each of the
+  ;; first N modes of a Haar-random unitary of 2N modes, to the same pattern,
+  ;; with every pairwise overlap 1/2; and the same with 10 % loss in every
+  ;; mode, to a pattern of one photon fewer
+  (table "Partially distinguishable photons" "Photons" '("No loss" "One photon lost")
+         '(2 4 6 7 8 9 10 11 12 13 14)
+         (lambda (n)
+           (let ((u (random-unitary (* 2 n) :random-state (make-random-stream n)))
+                 (pattern (first-modes n (* 2 n)))
+                 (gram (uniform-gram-matrix n 1/2)))
+             (list (lambda () (output-probability u pattern pattern :gram gram))
+                   (lambda ()
+                     (uniform-loss-output-probability u pattern (first-modes (1- n) (* 2 n)) 9/10 :gram gram))))))
+  ;; docs/sampling.md: one sample by BOSON-SAMPLES, N photons in the first N
+  ;; modes of a Haar-random unitary of 2N modes, identical and with every
+  ;; pairwise overlap 1/2, a Gram matrix of full rank, so N internal states
+  (table "Sampling" "Photons" '("Identical" "Overlap 1/2") '(4 8 12 14 16 18 20 22)
+         (lambda (n)
+           (let ((u (random-unitary (* 2 n) :random-state (make-random-stream n)))
+                 (input (first-modes n (* 2 n)))
+                 (gram (uniform-gram-matrix n 1/2))
+                 (stream (make-random-stream n)))
+             (list (lambda () (boson-samples u input 1 :random-state stream))
+                   (lambda () (boson-samples u input 1 :gram gram :random-state stream))))))
+  ;; docs/hafnians.md: one LOOP-HAFNIAN of a random symmetric complex matrix
+  ;; with entries in the unit square
+  (table "Loop hafnians" "Indices" '("Pairs" "Signs") '(8 12 16 20 22 24 26 28)
+         (lambda (m)
+           (let ((stream (make-random-stream m)) (a (make-complex-matrix m m)))
+             (flet ((part () (- (* 2 (stream-uniform stream)) 1)))
+               (dotimes (i m)
+                 (loop for j from i below m
+                       do (let ((z (complex (part) (part))))
+                            (setf (aref a i j) z (aref a j i) z)))))
+             (list (lambda () (loop-hafnian a :method :pairs))
+                   (lambda () (loop-hafnian a :method :signs))))))
+  ;; docs/hardware.md: PROGRAM-UNITARY with one refinement step, for a
+  ;; Haar-random unitary and coupler errors of spread 1/20
+  (table "Programming a processor, one step" "Modes" '("Program") '(4 8 12 16 20)
+         (lambda (n)
+           (let* ((stream (make-random-stream n))
+                  (u (random-unitary n :random-state stream))
+                  (processor (make-processor n :coupler-errors (random-coupler-errors n 1/20 :random-state stream))))
+             (list (lambda () (program-unitary processor u :iterations 1)))))))
+(format t "~&TIMING-DONE~%")
+(finish-output)
+(uiop:quit 0)

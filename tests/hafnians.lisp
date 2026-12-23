@@ -231,6 +231,40 @@ N without loops, the telephone numbers with them."
 ;;; ------------------------------------------------------------------
 ;;; The size limit and hostile arguments
 
+(deftest hafnians-in-chunks
+    (:suite hafnians :trials 100 :evidence (:max-failure-rate 1/20)
+     :claim "Both methods' sums can start at any term, and give the same bits whatever the order in which their chunks are computed, for random symmetric matrices of 1 to 10 indices, with and without loops")
+  (with-factors ((n (integers 1 10)) (seed (seeds)) (loops (booleans)) (signs (booleans)))
+    (let ((order (if signs n (* 2 (ceiling n 2)))))
+      (multiple-value-bind (re im e)
+          (cl-photonic/hafnians::scaled-entries (random-symmetric seed n) n order loops)
+        (when e
+          (if signs
+              (check-chunks (lambda (first count) (cl-photonic/hafnians::signs-chunk re im n loops first count))
+                            (ash 1 (1- n)) 16)
+              (check-chunks (lambda (first count) (cl-photonic/hafnians::pairs-chunk re im order loops first count))
+                            (ash 1 (floor order 2)) 8)))))))
+
+(deftest hafnians-match-0.3.0
+    (:suite hafnians :trials 60 :evidence (:max-failure-rate 1/20)
+     :claim "The hafnians and loop hafnians of random symmetric matrices of 0 to 9 indices, by both methods, are those of 0.3.0 within twice HAFNIAN-TOLERANCE")
+  (with-factors ((n (integers 0 9)) (seed (seeds)) (loops (booleans)) (method (one-of '(:pairs :signs))))
+    (let ((a (random-symmetric seed n)))
+      (expect (close-number-p (if loops (loop-hafnian a :method method) (hafnian a :method method))
+                              (cl-photonic/tests/reference::hafnian-by a n method loops)
+                              (* 2 (hafnian-tolerance a loops method)))))))
+
+(deftest hafnians-scale-exactly
+    (:suite hafnians :trials 60 :evidence (:max-failure-rate 1/20)
+     :claim "Scaling a matrix's pairs by 4^e and its loops by 2^e scales its hafnian of M indices by 2^(e M) exactly, since the kernels scale by powers of two")
+  (with-factors ((n (integers 1 8)) (seed (seeds)) (e (integers -20 20)) (loops (booleans)) (method (one-of '(:pairs :signs))))
+    (let ((a (random-symmetric seed n)) (b (make-complex-matrix n n)))
+      (dotimes (i n)
+        (dotimes (j n)
+          (setf (aref b i j) (* (aref a i j) (scale-float 1d0 (if (= i j) e (* 2 e)))))))
+      (flet ((value (m) (if loops (loop-hafnian m :method method) (hafnian m :method method))))
+        (expect-equal (* (value a) (scale-float 1d0 (* e n))) (value b) :test #'=)))))
+
 (deftest hafnian-limit (:suite hafnians :claim "HAFNIAN and LOOP-HAFNIAN refuse matrices larger than the limit with PHOTON-LIMIT-EXCEEDED, before any work, and compute those of the limit's size")
   (expect-equal 26 *hafnian-limit* :description "the default, from the timing table in docs/hafnians.md")
   (dolist (operator '(hafnian loop-hafnian))
@@ -289,7 +323,7 @@ N without loops, the telephone numbers with them."
                       (error (c) (list :other-error (type-of c))))
                     :description (let ((*print-circle* t)) (format nil "with ~S" x))))))
 
-(deftest every-hafnians-export-is-covered (:suite hafnians :claim "Every symbol the hafnians package exports is one this suite tests, and the layer imports only COMPLEX-MATRIX-P from the matrices layer")
+(deftest every-hafnians-export-is-covered (:suite hafnians :claim "Every symbol the hafnians package exports is one this suite tests, and the layer imports only COMPLEX-MATRIX-P and the kernels' arithmetic from the matrices and permanents layers")
   (let ((named '(hafnian loop-hafnian hafnian-methods *hafnian-limit*)))
     (expect-equal (sort (mapcar #'symbol-name (external-symbols (find-package '#:cl-photonic/hafnians))) #'string<)
                   (sort (mapcar #'symbol-name named) #'string<))
@@ -300,4 +334,4 @@ N without loops, the telephone numbers with them."
                                                                 (find-package '#:cl-photonic/conditions)
                                                                 (find-package '#:common-lisp)))
                           collect (symbol-name s))))
-    (expect-equal (list "COMPLEX-MATRIX-P") imported)))
+    (expect-equal (kernel-imports "COMPLEX-MATRIX-P" "GRAY-CODE" "LOWEST-BIT") (sort imported #'string<))))

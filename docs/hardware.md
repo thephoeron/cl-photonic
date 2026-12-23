@@ -83,8 +83,8 @@ convention of the [meshes layer](meshes.md).
   element order. A drive below 1e-30 counts as 0.
 - Uniform numbers come from *uniform*, a function of no arguments that
   returns reals in [0, 1), when it is given, and otherwise from
-  *random-state* (default `*random-state*`) with `cl:random`. A value of
-  *uniform* outside [0, 1) signals `argument-error` when it is drawn.
+  *random-state* (default `*random-state*`), a random state or a
+  [random stream](streams.md). A value of *uniform* outside [0, 1) signals `argument-error` when it is drawn.
 - Arguments are checked before any work is done: a wrong kind or range
   signals [`argument-error`](conditions.md) naming the argument and the
   operator, and a target that isn't unitary signals
@@ -366,20 +366,42 @@ crosstalk below 1e-30 as 0. The tests run the layer on the largest
 losses, drives and photon numbers with underflow, overflow, invalid
 operations and division by zero all trapped.
 
+## Timing
+
+One `program-unitary` with one refinement step, for a Haar-random unitary on a
+processor with coupler errors of spread 1/20, in seconds of wall-clock time,
+on SBCL 2.6.11 on an Intel Xeon at 2.10 GHz in a shared cloud workspace, so the
+times wander by tens of per cent. `tests/tools/timing.lisp` remakes the table on
+any Lisp.
+
+| Modes | Program (s) |
+|---|---|
+| 4 | 0.00031 |
+| 8 | 0.0048 |
+| 12 | 0.029 |
+| 16 | 0.10 |
+| 20 | 0.33 |
+
+A step costs one transfer matrix for each of the *N*(*N* − 1) drives, then a
+linear solve in as many unknowns. 0.3.0 took 2.9 s for 20 modes, with the same
+drives to the last bit.
+
 ## How the layer is tested
 
-The cl-falsify suite `hardware` has 26 tests: known answers for a cell
+The cl-falsify suite `hardware` has 27 tests: known answers for a cell
 and for `cell-transfer-matrix`,
 coupler errors, loss and element phases; unitarity without loss; every
 layout and convention realising the meshes layer's meshes, with phase
-responses, crosstalk and 2π wraps; programming under coupler errors; the
+responses, crosstalk and 2π wraps; programming under coupler errors, and its typed loops
+against the ones of 0.3.0, bit for bit; the
 presets against the published figures; characterisation and
 reconstruction, exact and with noise; chi-squared tests of the Poisson
 and Gaussian samplers; every argument error; hostile arguments; strict
 float traps; and a check that every export is tested. Under sb-cover
-every branch of `src/hardware.lisp` is taken, and each of the 39
-deliberate breaks of the layer in `tests/tools/deliberate-breaks.lisp`
-is caught.
+186 of the 190 branches of `src/hardware.lisp` are taken; the four left are in
+the separate copy of the inline function `flush`, which nothing calls. Each of
+the deliberate breaks of the layer in
+`tests/tools/deliberate-breaks.lisp` is caught.
 
 ## Sources
 
