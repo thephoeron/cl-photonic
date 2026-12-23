@@ -50,6 +50,14 @@ jobs:
           repository: thephoeron/cl-falsify
           path: cl-falsify
 
+      # ABCL's current binary release is compiled for Java 25.
+      - name: Install Java 25
+        if: matrix.lisp == 'abcl'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
       - name: Install ${{ matrix.lisp }}
         # A stalled download or package mirror fails the job here rather
         # than at the job time limit.
@@ -74,6 +82,14 @@ jobs:
           run-lisp .github/ci/run-tests.lisp 2>&1 | tee test.log
           grep -qx 'CL-PHOTONIC-TESTS-PASSED' test.log
 
+      - name: Run the tests with threads
+        # The parallel system and its suite; CLISP and CMUCL run it on one
+        # thread, since lparallel doesn't load there.
+        timeout-minutes: 20
+        run: |
+          run-lisp .github/ci/run-parallel-tests.lisp 2>&1 | tee parallel.log
+          grep -qx 'CL-PHOTONIC-PARALLEL-TESTS-PASSED' parallel.log
+
       - name: Time the kernels
         # The tables of tests/tools/timing.lisp, at the sizes this Lisp
         # finishes in about a second each.  For information: times on a
@@ -93,5 +109,8 @@ jobs:
             grep -m1 '^IMPLEMENTATION:' test.log 2>/dev/null || echo "IMPLEMENTATION: not reached"
             grep '^cl-falsify: ' test.log 2>/dev/null | tail -n 1 || true
             if grep -qx 'CL-PHOTONIC-TESTS-PASSED' test.log 2>/dev/null; then echo "Result: passed"; else echo "Result: failed"; fi
+            echo "Parallel system: $(grep -xE 'THREADS-USED|NO-THREADS' parallel.log 2>/dev/null || echo 'not loaded')"
+            grep '^cl-falsify: ' parallel.log 2>/dev/null | tail -n 1 || true
+            if grep -qx 'CL-PHOTONIC-PARALLEL-TESTS-PASSED' parallel.log 2>/dev/null; then echo "Parallel result: passed"; else echo "Parallel result: failed"; fi
             grep -a '^###\|^|\|PHOTON-LIMIT' timing.log 2>/dev/null | sed 's/^###/\n&/' || true
           } >> "$GITHUB_STEP_SUMMARY"
