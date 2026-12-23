@@ -114,16 +114,16 @@ position.  Made by MAKE-RANDOM-STREAM or SUBSTREAM."
   "True when OBJECT is a random stream (MAKE-RANDOM-STREAM)."
   (typep object 'random-stream))
 
-(defun stream-seed (stream)
-  "STREAM's key as the integer MAKE-RANDOM-STREAM takes."
-  (+ (%stream-k0 stream) (ash (%stream-k1 stream) 32)
-     (ash (%stream-k2 stream) 64) (ash (%stream-k3 stream) 96)))
-
 (defmethod print-object ((stream random-stream) output)
-  "Print STREAM unreadably, with its key and the numbers it has given."
+  "Print STREAM unreadably, with its key and the numbers it has given.  The key
+goes out digit by digit: on Clasp 3.0.1, FORMAT's padding directive lost
+characters when the object was printed to a string."
   (print-unreadable-object (stream output :type t)
-    (format output "key ~A, ~D drawn"
-            (string-downcase (format nil "~32,'0X" (stream-seed stream)))
+    (write-string "key " output)
+    (dolist (word (list (%stream-k3 stream) (%stream-k2 stream) (%stream-k1 stream) (%stream-k0 stream)))
+      (loop for position from 28 downto 0 by 4
+            do (write-char (char-downcase (digit-char (ldb (byte 4 position) word) 16)) output)))
+    (format output ", ~D drawn"
             (- (* 2 (%stream-block stream)) (if (%stream-waiting stream) 1 0)))))
 
 (defun make-random-stream (seed)
