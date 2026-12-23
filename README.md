@@ -366,8 +366,9 @@ that changes Lisp code, a system definition or the CI itself, on Ubuntu
 release. Only SBCL has to pass for a run to pass; every implementation's
 result is shown. Results as of the CI runs of 2026-12-23 for 0.6.0 (each push
 runs twice, once for the push and once for the pull request), with the suite of
-the parallel system, which has 12 tests and 56 trials where there are threads
-and 4 tests where there are none:
+the parallel system, which has 13 tests and 57 trials where there are threads
+and 4 tests where there are none. LispWorks isn't in CI; its row is a run by hand
+on Windows on 2026-12-23:
 
 | Implementation | Version | Result | Threads |
 |----------------|---------|--------|---------|
@@ -378,6 +379,7 @@ and 4 tests where there are none:
 | Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 293 tests, 12085 trials | passes |
 | CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 293 tests, 12085 trials | no: one thread, passes |
 | CMUCL | 21f (common-lisp.net binary release) | passes: 293 tests, 12085 trials | no: one thread, passes |
+| LispWorks | 8.1.2, Windows, by hand | passes: 293 tests, 12085 trials | passes |
 
 ## About this library
 

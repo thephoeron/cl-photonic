@@ -1475,8 +1475,8 @@ with OLD replaced by NEW."
      (cl-photonic/parallel-tests::threads-end-with-the-body))
     ("a thread of bordeaux-threads' second API is waited for by the first"
      ((:edit "parallel/lparallel" "(if (typep thread 'bordeaux-threads-2:thread)
-      (handler-case" "(if nil
-      (handler-case"))
+      #-ccl" "(if nil
+      #-ccl"))
      (cl-photonic/parallel-tests::threads-of-both-apis-are-waited-for))
     ("a condition nothing handled in a worker is signalled when it is waited for"
      ((:edit "parallel/lparallel" "(bordeaux-threads-2:abnormal-exit () nil)" "(type-error () nil)"))

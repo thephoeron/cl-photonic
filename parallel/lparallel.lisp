@@ -105,16 +105,39 @@ refuses.  The second's signals ABNORMAL-EXIT, once the thread is done, when a
 condition got past every handler in it, even one that ends nothing, such as
 a warning; that is no news here, since a worker's errors reach the caller as
 a task's result.  Clozure CL and ECL let a thread be joined just before it
-has ended, so what is left of it is waited out, for ten seconds at most."
+has ended, so what is left of it is waited out, for ten seconds at most.  In
+Clozure CL the second join of a thread never returns, and lparallel's newer
+sources have joined theirs already, so there such a thread is only waited
+out."
   (if (typep thread 'bordeaux-threads-2:thread)
-      (handler-case (bordeaux-threads-2:join-thread thread)
-        (bordeaux-threads-2:abnormal-exit () nil))
+      #-ccl (handler-case (bordeaux-threads-2:join-thread thread)
+              (bordeaux-threads-2:abnormal-exit () nil))
+      #+ccl nil
       (bordeaux-threads:join-thread thread))
   (loop repeat 10000 until (ended-p thread) do (sleep 1/1000)))
+
+#+ecl
+(let ((lock (bordeaux-threads:make-lock "cl-photonic's first worker")) (made nil))
+  (defun make-first-worker ()
+    "The first time it is called, start one worker, give it one task and end
+it.  In 8 of 1110 fresh ECLs (21.2.1), when the first workers of all
+start together, one of them doesn't find itself among lparallel's workers,
+an assertion fails and ECL is lost.  Why isn't known; the first call of a
+generic function by several threads at once would explain it.  It was not
+seen in 1900 fresh ECLs where a worker had run alone first."
+    (bordeaux-threads:with-lock-held (lock)
+      (unless made
+        (let ((lparallel:*kernel* (lparallel:make-kernel 1 :name "cl-photonic")))
+          (let ((channel (lparallel:make-channel)))
+            (lparallel:submit-task channel (constantly nil))
+            (lparallel:receive-result channel))
+          (mapc #'wait-for-thread (lparallel:end-kernel :wait t)))
+        (setf made t)))))
 
 (defun call-with-thread-runner (count function)
   "Call FUNCTION with a THREAD-RUNNER of COUNT new threads, which have ended by
 the time it returns or is left."
+  #+ecl (make-first-worker)
   (let ((kernel (lparallel:make-kernel count :name "cl-photonic")))
     (unwind-protect (funcall function (make-instance 'thread-runner :kernel kernel :workers count))
       ;; END-KERNEL returns the threads when every worker is about to end, or,

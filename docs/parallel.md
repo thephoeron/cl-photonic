@@ -141,26 +141,38 @@ numbers first, so they gain the same with either.
 
 ## Where it runs
 
-| Lisp in CI | Threads |
-|---|---|
-| SBCL, Clozure CL, ECL, ABCL, Clasp | Yes |
-| CLISP (Ubuntu's package) | No: built without threads |
-| CMUCL 21f | No: bordeaux-threads 0.9.4 doesn't compile there |
+Two versions of lparallel are about, both numbered 2.8.4: the release in
+Quicklisp, of 2016, and its later sources, on GitHub and in Ultralisp, which make
+their threads by the second of bordeaux-threads' two APIs. The suite passes with
+these:
 
-Where there are none, the system loads without lparallel, and `with-workers` with
+| Lisp | The release | The later sources (commit 0cb11aa) |
+|---|---|---|
+| SBCL, Clozure CL, ECL, Clasp | Yes, in CI | Yes, in CI |
+| ABCL | Yes, in CI | No: atomics, which they need, doesn't support ABCL |
+| LispWorks 8.1.2 for Windows | Not run | Yes, run by hand on 2026-12-23 |
+| CLISP (Ubuntu's package) | No threads: built without them | The same |
+| CMUCL 21f | No threads: bordeaux-threads 0.9.4 doesn't compile there | The same |
+
+With the later sources, CI leaves out the docstrings of atomics, which need another
+library.
+
+Where there are no threads, the system loads without lparallel, and `with-workers` with
 two workers or more signals the warning
 [`method-substituted`](conditions.md#method-substituted) and evaluates its body
 on one thread. The results are the same.
 
-On ECL 21.2.1, starting workers failed twice in about 70,000 starts, at least once
-inside lparallel's own start-up, and took the Lisp down; the cause isn't known.
+ECL 21.2.1 crashed in 8 of 1110 fresh starts when the first workers of all started
+together; the cause isn't known. So there the first `with-workers` starts and ends
+one worker by itself before its own, and 1900 fresh starts then had no crash.
 
 ### LispWorks
 
-LispWorks has threads and should be in the first row, but the tests of this
-system have not yet passed there. On 8.1.2 for Windows (2026-12-23) a build of
-0.6.0 before its release started its workers, and then stopped at waiting for
-them to end; that fault, which was not LispWorks's own, is fixed since.
+LispWorks isn't in CI. On 2026-12-23 both suites were run by hand on LispWorks 8.1.2
+for Windows and passed: 293 of the library's 293 tests, and 13 of 13 here. lparallel's
+later sources of 2026-04-26 and bordeaux-threads 0.9.4 of 2026-10-27 came from
+Ultralisp. What changed in the library after that run is code for ECL and Clozure CL
+only.
 
 LispWorks makes a thread only once its multiprocessing has started, and neither
 a `-build` script nor the prompt used there had started it. `with-workers` with
@@ -233,12 +245,12 @@ patterns that the [roadmap](../ROADMAP.md#optimization-path-040-and-060) planned
   runner there does the tasks of every loop one by one in a random order, and
   the results must have the same bits as in the usual order. A loop that reads
   what another task wrote fails that on every Lisp, and its seed replays it.
-- The suite of `cl-photonic/parallel`, 12 tests, 4 of them on Lisps without
+- The suite of `cl-photonic/parallel`, 13 tests, 4 of them on Lisps without
   threads, compares every loop with 2, 3, 4 and 7 workers, bit for bit, with one
   thread, and checks errors, variables, and that the threads end. No test there
   passes or fails by how long something takes.
 - Under sb-cover every branch of `src/tasks.lisp` and of the two files of
-  `parallel/` is taken. Each of the 22 deliberate breaks of the two layers and of
+  `parallel/` is taken. Each of the 25 deliberate breaks of the two layers and of
   the loops they run in `tests/tools/deliberate-breaks.lisp` is caught.
 - The rest of the library's suite also passes on SBCL when every test runs inside
   `with-workers` and every loop, however small, goes to the threads. That run was
@@ -255,11 +267,9 @@ all seven Lisps.
 
 - [lparallel](https://github.com/sharplispers/lparallel) (BSD 3-clause), version
   2.8.4 as in Quicklisp, whose archive is dated 2016-08-25. Its repository has
-  changed since under the same version number, and makes its threads by the second
-  of bordeaux-threads' two APIs instead of the first; `cl-photonic/parallel` waits
-  for the threads of either. That code (commit 0cb11aa of 2026-04-26) was read, not
-  run: the tests ran on SBCL with the release's threads made by the second API in
-  its place. The parts used are `make-kernel`, `end-kernel`, `make-channel`,
+  changed since under the same version number; commit 0cb11aa of 2026-04-26 was
+  tested too. It also needs [atomics](https://shinmera.com/docs/atomics/) and
+  trivial-cltl2. The parts used are `make-kernel`, `end-kernel`, `make-channel`,
   `submit-task`, `receive-result` and `*kernel*`.
 - [bordeaux-threads](https://github.com/sionescu/bordeaux-threads) (MIT), 0.9.4 as in
   Quicklisp. A version with both APIs, `bordeaux-threads` and
