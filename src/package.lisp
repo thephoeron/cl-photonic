@@ -53,6 +53,17 @@
 
 (defpackage #:cl-photonic/matrices
   (:use #:cl #:cl-photonic/conditions)
+  ;; Arithmetic for the kernels of the layers above, which import it by
+  ;; name; it is not part of the interface.
+  (:intern #:parts
+           #:make-parts
+           #:floored
+           #:part-exponent
+           #:larger-exponent
+           #:shifted
+           #:scaled-part
+           #:scaled-back
+           #:sum-chunks)
   (:export #:complex-matrix
            #:complex-matrix-p
            #:make-complex-matrix
@@ -118,7 +129,16 @@ permutation programming.")
 (defpackage #:cl-photonic/permanents
   (:use #:cl #:cl-photonic/conditions)
   (:import-from #:cl-photonic/matrices
-                #:complex-matrix-p)
+                #:complex-matrix-p
+                ;; internal arithmetic for the kernels
+                #:parts
+                #:make-parts
+                #:floored
+                #:part-exponent
+                #:larger-exponent
+                #:scaled-part
+                #:scaled-back
+                #:sum-chunks)
   (:export #:permanent
            #:permanent-methods
            #:*photon-limit*))

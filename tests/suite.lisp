@@ -81,3 +81,10 @@ Gaussian states after photons.")
   (let ((symbols '()))
     (do-external-symbols (s package) (push s symbols))
     symbols))
+
+(defun kernel-imports (&rest names)
+  "NAMES and the names of the arithmetic a kernel layer imports from the
+matrices layer (src/package.lisp), sorted."
+  (sort (append names (list "PARTS" "MAKE-PARTS" "FLOORED" "PART-EXPONENT" "LARGER-EXPONENT"
+                            "SCALED-PART" "SCALED-BACK" "SUM-CHUNKS"))
+        #'string<))

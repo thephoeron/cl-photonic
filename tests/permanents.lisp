@@ -207,6 +207,75 @@ zero column)."
                 "additive in a row")))))
 
 ;;; ------------------------------------------------------------------
+;;; Against 0.3.0 (tests/reference.lisp), and with underflow trapped
+
+(defun zero-line-p (matrix)
+  "True when a row or a column of the square MATRIX is all zeros."
+  (let ((n (array-dimension matrix 0)))
+    (loop for i below n
+            thereis (or (loop for j below n always (zerop (aref matrix i j)))
+                        (loop for j below n always (zerop (aref matrix j i)))))))
+
+(deftest permanents-keep-their-bits
+    (:suite permanents :trials 150 :evidence (:max-failure-rate 1/50)
+     :claim "For random matrices and Haar-random unitaries of 1 to 12 rows, PERMANENT gives by both methods exactly the number 0.3.0 gave, since scaling by powers of two and the floors change no bit; a zero row or column gives exactly 0, where 0.3.0 could leave a rounding error")
+  (with-factors ((n (integers 1 12)) (seed (seeds)) (unitary (booleans)) (method (one-of '(:glynn :ryser))))
+    (let ((a (if unitary (random-unitary n :uniform (uniform-from seed)) (random-square seed n))))
+      (expect-equal (if (zero-line-p a) 0 (cl-photonic/tests/reference::permanent a :method method))
+                    (permanent a :method method)
+                    :test #'= :description (format nil "~S on ~D rows" method n)))))
+
+(defun shifted-matrix (matrix rows columns)
+  "MATRIX with row i times 2 to the i-th of the integers ROWS and column j
+times 2 to the j-th of COLUMNS."
+  (let* ((n (array-dimension matrix 0)) (b (make-complex-matrix n n)))
+    (dotimes (i n b)
+      (dotimes (j n)
+        (let ((z (aref matrix i j)) (e (+ (elt rows i) (elt columns j))))
+          (setf (aref b i j) (complex (scale-float (realpart z) e) (scale-float (imagpart z) e))))))))
+
+(defun dark-exponent (prng)
+  "0, half the time, or an integer from -300 to -40."
+  (if (zerop (prng-below prng 2)) 0 (- (+ 40 (prng-below prng 261)))))
+
+(defun dense-matrix (prng n)
+  "A random N x N complex matrix whose entries have parts of 1/2 to 2 in
+size, with random signs."
+  (flet ((part () (* (if (zerop (prng-below prng 2)) 1 -1) (+ 0.5d0 (* 1.5d0 (prng-float prng))))))
+    (let ((m (make-complex-matrix n n)))
+      (dotimes (k (* n n) m)
+        (setf (row-major-aref m k) (complex (part) (part)))))))
+
+(deftest permanents-of-dark-matrices
+    (:suite permanents :trials 150 :evidence (:max-failure-rate 1/50)
+     :claim "With underflow trapped, scaling the rows and columns of a random matrix of 1 to 6 rows with no zero entry by powers of two between 2^-40 and 2^-300 scales its permanent, by both methods, by their product, within the rounding bound; a part that would fall below 2^-1022 comes out as zero")
+  (with-factors ((n (integers 1 6)) (seed (seeds)) (method (one-of '(:glynn :ryser))))
+    (let* ((prng (make-prng seed))
+           (a (dense-matrix prng n))
+           (rows (loop repeat n collect (dark-exponent prng)))
+           (columns (loop repeat n collect (dark-exponent prng)))
+           (dark (shifted-matrix a rows columns))
+           (factor (expt 2 (+ (reduce #'+ rows) (reduce #'+ columns))))
+           (exact (* factor (naive-permanent a)))
+           (bound (+ (* factor (rational (permanent-tolerance a))) (expt 2 -1022)))
+           (value (with-strict-float-traps (permanent dark :method method))))
+      (flet ((close-p (part exact) (<= (abs (- (rational part) exact)) bound)))
+        (expect (close-p (realpart value) (realpart exact)) (format nil "real part ~S" (realpart value)))
+        (expect (close-p (imagpart value) (imagpart exact)) (format nil "imaginary part ~S" (imagpart value)))))))
+
+(deftest permanents-do-not-underflow (:suite permanents :claim "With underflow trapped, permanents too small for a double-float are zero, tiny ones that fit are right, and small entries that decide a permanent are kept")
+  (flet ((diagonal-of (n x) (let ((m (make-complex-matrix n n))) (dotimes (i n m) (setf (aref m i i) (complex x 0d0))))))
+    (dolist (method (permanent-methods))
+      (flet ((p (m) (with-strict-float-traps (permanent m :method method))))
+        (expect-equal #C(0d0 0d0) (p (diagonal-of 13 1d-25)) :description "1e-325 is below every double-float")
+        (expect (< (abs (- 1 (/ (realpart (p (diagonal-of 12 1d-25))) 1d-300))) 1d-12) "1e-300 fits")
+        (expect-equal #C(1d-250 0d0) (p (cm '(1d-250))))
+        ;; every term holds one entry of the dark column, or of the dark row
+        (expect (< (abs (- 1 (/ (realpart (p (cm '(1 1d-200) '(1 1d-200)))) 2d-200))) 1d-15) "a dark column")
+        (expect (< (abs (- 1 (/ (realpart (p (cm '(1 1) '(1d-200 1d-200)))) 2d-200))) 1d-15) "a dark row")
+        (expect (< (abs (- 1 (/ (realpart (p (cm '(1d200 1) '(1 1d-200)))) 2))) 1d-14) "entries of 1e200 and 1e-200")))))
+
+;;; ------------------------------------------------------------------
 ;;; F4.2  The photon limit
 
 (deftest photon-limit (:suite permanents :claim "PERMANENT refuses matrices larger than the photon limit with PHOTON-LIMIT-EXCEEDED, and computes those of the limit's size")
@@ -273,7 +342,7 @@ zero column)."
 
 ;;; ------------------------------------------------------------------
 
-(deftest every-permanents-export-is-covered (:suite permanents :claim "Every symbol the permanents package exports is one this suite tests, and the layer imports only COMPLEX-MATRIX-P from the matrices layer")
+(deftest every-permanents-export-is-covered (:suite permanents :claim "Every symbol the permanents package exports is one this suite tests, and the layer imports only COMPLEX-MATRIX-P and the kernels' arithmetic from the matrices layer")
   (let ((named '(permanent permanent-methods *photon-limit*)))
     (expect-equal (sort (mapcar #'symbol-name (external-symbols (find-package '#:cl-photonic/permanents))) #'string<)
                   (sort (mapcar #'symbol-name named) #'string<))
@@ -284,4 +353,4 @@ zero column)."
   (let ((imported (loop for s being the present-symbols of '#:cl-photonic/permanents
                         when (eq (symbol-package s) (find-package '#:cl-photonic/matrices))
                           collect (symbol-name s))))
-    (expect-equal (list "COMPLEX-MATRIX-P") imported)))
+    (expect-equal (kernel-imports "COMPLEX-MATRIX-P") (sort imported #'string<))))

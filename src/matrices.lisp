@@ -422,3 +422,90 @@ implementation; RANDOM-STATE sequences differ between implementations."
         (let ((phase (phase-of (aref r j j))))
           (dotimes (i n)
             (setf (aref q i j) (* (aref q i j) phase))))))))
+
+;;; ------------------------------------------------------------------
+;;; Arithmetic shared by the kernels of the layers above
+;;;
+;;; The kernels (permanents, hafnians, probabilities of partly
+;;; distinguishable photons) work on vectors of double-float parts.  They
+;;; scale their input by powers of two, which is exact, so that the largest
+;;; part along each index of a product lies in [1/2, 1), and set the parts
+;;; below +ENTRY-FLOOR+ to zero.  A running product has its parts below
+;;; +PRODUCT-FLOOR+ set to zero after every fourth factor.
+;;;
+;;; That keeps every number clear of 2^-1022, where CLISP and ABCL signal
+;;; FLOATING-POINT-UNDERFLOW.  Take a number X that is a sum of parts of
+;;; at least 2^-A: X is zero or at least 2^-(A+52), the last place of the
+;;; smallest.  So a factor of a product, a sum of entries, is zero or at
+;;; least 2^-152.  If the running product's parts are zero or at least
+;;; 2^-B, their products with a factor's are zero or at least 2^-(B+152),
+;;; and the difference or sum of two of those zero or at least
+;;; 2^-(B+204).  Four factors after a floor, B is 150 + 4 x 204 = 966.
+;;; What the floors drop is far below what rounding already costs: at most
+;;; 2^-100 of the largest entry along its line, where one rounding costs
+;;; 2^-53.
+
+(defconstant +entry-floor-exponent+ -100
+  "Scaled entries below 2 to this power count as zero.")
+
+(defconstant +product-floor+ (scale-float 1d0 -150)
+  "Parts of a running product below this size count as zero.")
+
+(deftype parts ()
+  "The real or the imaginary parts of a matrix or vector, for a kernel."
+  '(simple-array double-float (*)))
+
+(defun make-parts (size)
+  "A fresh vector of SIZE double-float zeros."
+  (make-array size :element-type 'double-float :initial-element 0d0))
+
+(declaim (inline floored))
+(defun floored (x)
+  "The double-float X, or zero when it is below +PRODUCT-FLOOR+."
+  (declare (type double-float x))
+  (if (< (abs x) +product-floor+) 0d0 x))
+
+(defun part-exponent (x)
+  "The integer E with 2^(E-1) <= |X| < 2^E, for the double-float X; NIL when
+X is zero."
+  (if (zerop x) nil (nth-value 1 (decode-float x))))
+
+(defun larger-exponent (a b)
+  "The larger of the exponents A and B, each an integer or NIL for zero."
+  (cond ((null a) b) ((null b) a) (t (max a b))))
+
+(defun shifted (x exponent)
+  "X times 2^EXPONENT, for a result the caller knows is in range.  A large
+EXPONENT is applied in two steps, since SCALE-FLOAT may compute
+2^EXPONENT first."
+  (if (<= (abs exponent) 1000)
+      (scale-float x exponent)
+      (let ((half (truncate exponent 2)))
+        (scale-float (scale-float x half) (- exponent half)))))
+
+(defun scaled-part (x exponent)
+  "X times 2^EXPONENT, or zero when that is below 2 to the power
++ENTRY-FLOOR-EXPONENT+."
+  (let ((e (part-exponent x)))
+    (if (or (null e) (<= (+ e exponent) +entry-floor-exponent+)) 0d0 (shifted x exponent))))
+
+(defun scaled-back (x exponent)
+  "X times 2^EXPONENT, or zero when that is below the smallest normalised
+double-float, 2^-1022."
+  (let ((e (part-exponent x)))
+    (if (or (null e) (< (+ e exponent) -1021)) 0d0 (shifted x exponent))))
+
+(defun sum-chunks (function count)
+  "The sum of the two values of FUNCTION, double-floats, over the chunk
+numbers from 0 below COUNT, as two values.  The sums are added along the
+binary tree that halves the range, so their rounding depends on COUNT
+alone, and not on the order in which the chunks are computed."
+  (labels ((walk (low high)
+             (if (= 1 (- high low))
+                 (funcall function low)
+                 (let ((middle (ash (+ low high) -1)))
+                   (multiple-value-bind (a b) (walk low middle)
+                     (multiple-value-bind (c d) (walk middle high)
+                       (declare (type double-float a b c d))
+                       (values (+ a c) (+ b d))))))))
+    (walk 0 count)))
