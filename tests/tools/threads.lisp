@@ -20,7 +20,8 @@
 ;;;; runs, and in every other Lisp, this file only runs the suites and never
 ;;;; quits.
 ;;;;
-;;;; The report goes to standard output, with characters beyond ASCII written
+;;;; The report begins with the versions of lparallel, bordeaux-threads and
+;;;; cl-falsify and the folders they came from.  It goes to standard output, with characters beyond ASCII written
 ;;;; as U+ and their code, and whole to threads.log in the repository root.
 ;;;; Its last lines name every test that didn't pass and say
 ;;;; THREADS-TOOL: PASSED or THREADS-TOOL: FAILED.
@@ -76,6 +77,16 @@ after, so a report that can't be printed still leaves every test named."
     (serious-condition (condition)
       (values "" (list (format nil "The run stopped: ~A" (printed-condition condition))) nil))))
 
+(defun version-line (system)
+  "The version of SYSTEM that is loaded and the folder it came from.  The
+version alone doesn't tell lparallel's sources apart: 2.8.4 is both the release
+in Quicklisp, of 2016, and its repository since."
+  (let ((found (asdf:find-system system nil)))
+    (if found
+        (format nil "~A ~A from ~A" system (or (asdf:component-version found) "of no version")
+                (asdf:system-source-directory found))
+        (format nil "~A: not found" system))))
+
 (defun run ()
   "Run both suites and report on them.  True when both pass."
   (with-open-file (log (merge-pathnames "threads.log" *root*)
@@ -84,6 +95,7 @@ after, so a report that can't be printed still leaves every test named."
     (say log "~&~A ~A, ~A, ~:[no threads~;threads by lparallel~]~%"
          (lisp-implementation-type) (lisp-implementation-version) (machine-version)
          (symbol-value (uiop:find-symbol* '#:*make-runner* '#:cl-photonic/parallel)))
+    (say log "~{~A~%~}" (mapcar #'version-line '("lparallel" "bordeaux-threads" "cl-falsify")))
     (let ((passed t) (lines '()))
       (dolist (suite '("CL-PHOTONIC/TESTS:ALL" "CL-PHOTONIC/PARALLEL-TESTS:ALL"))
         (say log "~&~%Running ~A~%" suite)

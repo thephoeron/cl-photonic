@@ -1473,6 +1473,19 @@ with OLD replaced by NEW."
     ("a thread more than asked for"
      ((:edit "parallel/lparallel" "(lparallel:make-kernel count" "(lparallel:make-kernel (1+ count)"))
      (cl-photonic/parallel-tests::threads-end-with-the-body))
+    ("a thread of bordeaux-threads' second API is waited for by the first"
+     ((:edit "parallel/lparallel" "(if (typep thread 'bordeaux-threads-2:thread)
+      (handler-case" "(if nil
+      (handler-case"))
+     (cl-photonic/parallel-tests::threads-of-both-apis-are-waited-for))
+    ("a condition nothing handled in a worker is signalled when it is waited for"
+     ((:edit "parallel/lparallel" "(bordeaux-threads-2:abnormal-exit () nil)" "(type-error () nil)"))
+     (cl-photonic/parallel-tests::threads-of-both-apis-are-waited-for))
+    ("a thread isn't waited for"
+     ((:edit "parallel/lparallel" "      (bordeaux-threads:join-thread thread))
+  (loop repeat 10000" "      thread)
+  (loop repeat 0"))
+     (cl-photonic/parallel-tests::threads-of-both-apis-are-waited-for))
     ("lparallel's own kernel is replaced"
      ((:edit "parallel/lparallel" "(let ((kernel (lparallel:make-kernel count :name \"cl-photonic\")))"
              "(let ((kernel (setf lparallel:*kernel* (lparallel:make-kernel count :name \"cl-photonic\"))))"))

@@ -115,6 +115,24 @@ workers in COUNTS."
                    (equal "cl-photonic" (bordeaux-threads:thread-name thread))))
             (bordeaux-threads:all-threads)))
 
+(deftest threads-of-both-apis-are-waited-for
+    (:suite threads :claim "A worker is waited for until it has ended, whether the first or the second of bordeaux-threads' APIs made it, also when it signals a condition that nothing handles")
+  (dolist (make (list #'bordeaux-threads:make-thread #'bordeaux-threads-2:make-thread))
+    (dolist (work (list (constantly nil) (lambda () (signal "a condition nothing handles"))))
+      (let* ((begun (bordeaux-threads:make-semaphore))
+             (go-on (bordeaux-threads:make-semaphore))
+             (threads (loop repeat 3
+                            collect (funcall make (lambda ()
+                                                    (bordeaux-threads:signal-semaphore begun)
+                                                    ;; the limit only stops a broken test from hanging
+                                                    (bordeaux-threads:wait-on-semaphore go-on :timeout 60)
+                                                    (funcall work))))))
+        (loop repeat 3 do (bordeaux-threads:wait-on-semaphore begun :timeout 60))
+        (expect (notany #'cl-photonic/parallel::ended-p threads) "the threads have begun and wait")
+        (bordeaux-threads:signal-semaphore go-on :count 3)
+        (expect-equal '(nil nil nil) (mapcar #'cl-photonic/parallel::wait-for-thread threads))
+        (expect (every #'cl-photonic/parallel::ended-p threads) "they have ended")))))
+
 (deftest threads-end-with-the-body
     (:suite threads :claim "The threads exist only while the body runs, also when it is left early or by an error, inner workers are others than those around, and lparallel's own kernel is left as it was")
   (let ((kernel lparallel:*kernel*))

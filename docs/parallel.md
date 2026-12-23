@@ -152,15 +152,20 @@ two workers or more signals the warning
 [`method-substituted`](conditions.md#method-substituted) and evaluates its body
 on one thread. The results are the same.
 
+On ECL 21.2.1, starting workers failed twice in about 70,000 starts, at least once
+inside lparallel's own start-up, and took the Lisp down; the cause isn't known.
+
 ### LispWorks
 
-LispWorks has threads and should be in the first row, but none of this system's
-have run there yet. Two runs of 0.6.0 before its release, on LispWorks 8.1.2 for
-Windows (2026-12-23), stopped short of them: LispWorks makes a thread only once
-its multiprocessing has started, and neither a `-build` script nor the prompt
-used had started it. `with-workers` with two workers or more then signals
-LispWorks's own error, `Cannot create processes before multiprocessing is
-initialized`.
+LispWorks has threads and should be in the first row, but the tests of this
+system have not yet passed there. On 8.1.2 for Windows (2026-12-23) a build of
+0.6.0 before its release started its workers, and then stopped at waiting for
+them to end; that fault, which was not LispWorks's own, is fixed since.
+
+LispWorks makes a thread only once its multiprocessing has started, and neither
+a `-build` script nor the prompt used there had started it. `with-workers` with
+two workers or more then signals LispWorks's own error, `Cannot create processes
+before multiprocessing is initialized`.
 
 By its manual ([User Guide 19.2.3](https://www.lispworks.com/documentation/lw81/lw/lw-multiprocessing-ug-2.htm)),
 the IDE starts multiprocessing itself. At a console, start LispWorks with
@@ -250,9 +255,15 @@ all seven Lisps.
 
 - [lparallel](https://github.com/sharplispers/lparallel) (BSD 3-clause), version
   2.8.4 as in Quicklisp, whose archive is dated 2016-08-25. Its repository has
-  changed since under the same version number; that code was not tried. The parts used
-  are `make-kernel`, `end-kernel`, `make-channel`, `submit-task`,
-  `receive-result` and `*kernel*`.
+  changed since under the same version number, and makes its threads by the second
+  of bordeaux-threads' two APIs instead of the first; `cl-photonic/parallel` waits
+  for the threads of either. That code (commit 0cb11aa of 2026-04-26) was read, not
+  run: the tests ran on SBCL with the release's threads made by the second API in
+  its place. The parts used are `make-kernel`, `end-kernel`, `make-channel`,
+  `submit-task`, `receive-result` and `*kernel*`.
+- [bordeaux-threads](https://github.com/sionescu/bordeaux-threads) (MIT), 0.9.4 as in
+  Quicklisp. A version with both APIs, `bordeaux-threads` and
+  `bordeaux-threads-2`, is needed.
 - McCool, Reinders and Robison, *Structured Parallel Programming* (Morgan
   Kaufmann, 2012): the names of the patterns, from its table of contents. The
   text was not read.

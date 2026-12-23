@@ -330,7 +330,7 @@ streams, and CI runs it for information. `tests/tools/workers.lisp` times the
 loops with several numbers of workers, checked bit for bit against one thread.
 
 `cl-photonic/parallel` uses [lparallel](https://github.com/sharplispers/lparallel)
-(2.8.4 as in Quicklisp, whose archive is from 2016; BSD), with cl-photonic itself fixing the chunks and the order of
+(2.8.4, tested as in Quicklisp, whose archive is from 2016; BSD), with cl-photonic itself fixing the chunks and the order of
 every reduction, so results never depend on lparallel's scheduling. Neither
 lparallel nor bordeaux-threads enters the core.
 
@@ -405,11 +405,11 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
   and without loops; not proved beyond that.
 - **The click-probability rounding bound:** an estimate checked against the
   brute force, not a proof.
-- **LispWorks:** no threads have run on it, and 0.6.0 as it stands has not been run
-  there. A build before the release ran on 8.1.2 for Windows on 2026-12-23: 287 of
-  the 288 tests of the library passed with its strings set to hold any character,
-  and 284 without. The faults behind the other four are fixed since. CI covers
-  seven other Lisps; `tests/tools/threads.lisp` runs both suites on LispWorks.
+- **LispWorks:** the threads have not passed their tests on it. A build before the
+  release ran on 8.1.2 for Windows on 2026-12-23: all 293 tests of the library
+  passed, and 5 of the 12 of the parallel system; the other 7 stopped at one fault,
+  in waiting for threads to end, fixed since. CI covers seven other Lisps;
+  `tests/tools/threads.lisp` runs both suites on LispWorks.
 - **TuringQ's figures:** from a Chinese-language news report of the Gen3
   launch, not from TuringQ's own pages.
 - **The vendor survey:** searches were in English, apart from one
@@ -431,8 +431,8 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
 - **lparallel:** whether `preduce` combines in a fixed order wasn't checked,
   which is why cl-photonic fixes the order itself and doesn't use it. Its GitHub
   repository has changed since the Quicklisp release under the same version number;
-  only the release was used. Whether bordeaux-threads could be made to load on
-  CMUCL wasn't looked into.
+  the release was tested, the later code (2026-04-26) only read and stood in for.
+  Whether bordeaux-threads could be made to load on CMUCL wasn't looked into.
 
 ## Sources
 

@@ -91,14 +91,36 @@ NIL, or at the first error the number and the condition, as a cons."
     (when condition (error condition))
     results))
 
+(defun ended-p (thread)
+  "True when THREAD, of either of bordeaux-threads' two APIs, has ended."
+  (not (if (typep thread 'bordeaux-threads-2:thread)
+           (bordeaux-threads-2:thread-alive-p thread)
+           (bordeaux-threads:thread-alive-p thread))))
+
+(defun wait-for-thread (thread)
+  "Return once THREAD has ended, whichever of bordeaux-threads' two APIs made
+it.  The release of lparallel in Quicklisp makes its workers by the first,
+and its newer sources by the second, whose threads the first's JOIN-THREAD
+refuses.  The second's signals ABNORMAL-EXIT, once the thread is done, when a
+condition got past every handler in it, even one that ends nothing, such as
+a warning; that is no news here, since a worker's errors reach the caller as
+a task's result.  Clozure CL and ECL let a thread be joined just before it
+has ended, so what is left of it is waited out, for ten seconds at most."
+  (if (typep thread 'bordeaux-threads-2:thread)
+      (handler-case (bordeaux-threads-2:join-thread thread)
+        (bordeaux-threads-2:abnormal-exit () nil))
+      (bordeaux-threads:join-thread thread))
+  (loop repeat 10000 until (ended-p thread) do (sleep 1/1000)))
+
 (defun call-with-thread-runner (count function)
   "Call FUNCTION with a THREAD-RUNNER of COUNT new threads, which have ended by
 the time it returns or is left."
   (let ((kernel (lparallel:make-kernel count :name "cl-photonic")))
     (unwind-protect (funcall function (make-instance 'thread-runner :kernel kernel :workers count))
-      ;; END-KERNEL waits until every worker is about to end, and returns the
-      ;; threads, to wait until they have
-      (mapc #'bordeaux-threads:join-thread
+      ;; END-KERNEL returns the threads when every worker is about to end, or,
+      ;; in newer sources, has been joined, unless one before it signalled a
+      ;; condition; so each is waited for here
+      (mapc #'wait-for-thread
             (let ((lparallel:*kernel* kernel)) (lparallel:end-kernel :wait t))))))
 
 (setf *make-runner* 'call-with-thread-runner)
