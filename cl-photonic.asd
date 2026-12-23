@@ -44,6 +44,7 @@
   :pathname "tests/"
   :serial t
   :components ((:file "package")
+               (:file "reference")
                (:file "suite")
                (:file "conditions")
                (:file "packages")
