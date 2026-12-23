@@ -70,6 +70,7 @@
                (:file "hardware")
                (:file "devices")
                (:file "quandela")
+               (:file "comparisons")
                (:file "streams")
                (:file "reports")
                (:file "conformance")

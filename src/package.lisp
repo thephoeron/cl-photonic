@@ -667,6 +667,8 @@ from photon counts.")
                 #:photon-source-g2
                 #:photon-source-overlap
                 #:overlap-from-visibility)
+  (:import-from #:cl-photonic/heralding
+                #:make-pair-source)
   ;; internal, for the devices layer: strings put together
   (:intern #:joined)
   (:export #:phase-response
@@ -719,10 +721,14 @@ from photon counts.")
            #:control-unit-line-index
            #:control-unit-sources
            #:control-unit-transmission
-           #:quix-control-unit))
+           #:quix-control-unit
+           #:quix-12-mode-processor
+           #:psiquantum-components
+           #:psiquantum-pair-source))
 (setf (documentation (find-package '#:cl-photonic/hardware) t)
       "Models of programmable photonic processors: processor
-descriptions, QuiX Quantum and Quandela presets from their published figures,
+descriptions, presets from the published figures of QuiX Quantum, Quandela and
+PsiQuantum,
 programming under imperfections, simulated characterisation and the control
 units that feed-forward needs.")
 

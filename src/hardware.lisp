@@ -1109,6 +1109,42 @@ the identity), as MAKE-PROCESSOR takes them."
                       "not published; the paper says each element's phase-voltage relation is characterised and tunes over more than 2 pi")
                 (list :tbs-model :mach-zehnder :assumption "not published whether the TBS is a Mach-Zehnder of two couplers"))))))
 
+(defun quix-12-mode-processor (&key coupler-errors crosstalk (phase-responses +identity-response+))
+  "A model of QuiX's 12-mode Si3N4 processor (Taballione et al., Mater.
+Quantum Technol. 1, 035002, 2021): 12 modes, 66 cells in a square (Clements)
+mesh, each a tunable beam splitter then a phase shifter (:TBS-THEN-PS), 132
+elements, and an insertion loss of about 5 dB, of which about 4.2 dB is coupling,
+2.1 dB a facet here, and about 0.8 dB propagation at 0.1 dB/cm, so 8 cm a mode.
+The published fidelities are in its sources too, but not reproduced by the model.
+
+Unpublished, so assumptions for the user to set: COUPLER-ERRORS and CROSSTALK
+(default none) and PHASE-RESPONSES (default the identity), as MAKE-PROCESSOR
+takes them."
+  (make-processor
+   12 :name "QuiX 12-mode Si3N4 processor (Taballione et al. 2021)"
+      :layout :clements :convention :tbs-then-ps
+      :phase-responses phase-responses :coupler-errors coupler-errors :crosstalk crosstalk
+      :facet-loss 2.1d0 :propagation-loss 0.1d0 :path-lengths 8
+      :sources
+      (let ((paper "Taballione et al., Mater. Quantum Technol. 1, 035002 (2021), read as arXiv:2012.05673 v1"))
+        (list (list :modes 12 :published paper)
+              (list :cells 66 :published paper)
+              (list :elements 132 :published (joined paper ": 24 more phase shifters are not connected"))
+              (list :layout :clements :published (joined paper ": a square topology"))
+              (list :convention :tbs-then-ps :published (joined paper ": the phase shifter follows, on the bottom output"))
+              (list :tbs-model :mach-zehnder :published (joined paper ": two 50:50 couplers and a phase shifter"))
+              (list :insertion-loss-db 5d0 :published (joined paper ": about 5 dB on average, without 0.18 dB a connector"))
+              (list :facet-loss-db 2.1d0 :derived "half of the published coupling loss, about 4.2 dB, taken as the same at both facets")
+              (list :propagation-loss-db-per-cm 0.1d0 :published (joined paper ": as low as 0.1 dB/cm"))
+              (list :path-length-cm 8d0 :derived "the published 0.8 dB of propagation loss at 0.1 dB/cm")
+              (list :amplitude-fidelity-haar 0.904d0 :published (joined paper ": 0.904 +- 0.024 over 1000 Haar-random matrices; not reproduced by the model"))
+              (list :amplitude-fidelity-permutation 0.93d0 :published (joined paper ": 0.930 +- 0.013; not reproduced by the model"))
+              (list :amplitude-fidelity-switching 0.985d0 :published (joined paper ": 0.985 +- 0.006; not reproduced by the model"))
+              (list :coupler-errors (if coupler-errors :set :none) :assumption "not published")
+              (list :crosstalk (if crosstalk :set :none) :assumption "not published")
+              (list :phase-responses (if (eq phase-responses +identity-response+) :identity :set) :assumption
+                    "not published; the paper says every phase shifter tunes over more than 2 pi")))))
+
 (defun quix-control-unit (&key (line-loss 0.2d0) (line-index 1.468d0))
   "QuiX's control unit for feed-forward, as the company announced it in 2026:
 32 inputs, 32 outputs and about 150 ns from a detector's signal to a settled
@@ -1364,6 +1400,59 @@ signals ARGUMENT-ERROR; give MAKE-PHOTON-SOURCE figures of your own."
                                           (:extra-photon extra-photon))
                                         :assumption "set by the user"))))))
 
+(defparameter *psiquantum-components*
+  (let ((paper "PsiQuantum team, Nature 641, 876 (2025)"))
+    (flet ((says (more) (joined paper more)))
+      `((:detector-efficiency 0.934d0 :published ,(says ": the median of on-chip click detectors; their mean is 88.9 +- 3.5 %"))
+        (:counting-detector-efficiency 0.989d0 :published ,(says ": the median of next-generation counting detectors; their mean is 96.2 +- 4.3 %"))
+        (:waveguide-loss-db-per-m 0.5d0 :published ,(says ": multimode silicon nitride, 0.5 +- 0.3; single-mode 1.8 +- 0.2"))
+        (:splitter-loss-db 0.0005d0 :published ,(says ": 0.5 +- 0.2 mdB"))
+        (:crossing-loss-db 0.0012d0 :published ,(says ": 1.2 +- 0.4 mdB"))
+        (:fibre-coupling-loss-db 0.052d0 :published ,(says ": 52 +- 12 mdB to UHNA4 fibre; 127 +- 18 mdB to SMF-28"))
+        (:switch-phase-shifter-loss-db 0.1d0 :published ,(says ": about 100 mdB, of barium titanate"))
+        (:interference-visibility 0.995d0 :published ,(says ": 99.50 +- 0.25 %; a result, which the model doesn't take in"))
+        (:fusion-fidelity 0.9922d0 :published ,(says ": 99.22 +- 0.12 %; a result, which the model doesn't take in"))
+        (:chip-to-chip-fidelity 0.9972d0 :published ,(says ": 99.72 +- 0.04 %; a result, which the model doesn't take in"))
+        (:cascaded-source-purity 0.9935d0 :published ,(says ": an upper bound, of a next-generation source; not used"))
+        (:cascaded-source-pair-probability 0.05d0 :published ,(says ": of a next-generation source; not used")))))
+  "PsiQuantum's published figures for components, as PROCESSOR-SOURCES gives a
+processor's.")
+
+(defun psiquantum-components ()
+  "The figures that PsiQuantum has published for the parts of its platform, as a
+fresh list of (parameter value status source) entries like those of
+PROCESSOR-SOURCES: the efficiencies of its detectors, the losses of its
+waveguides, splitters, crossings, fibre couplers and switches, and results to
+compare a model with.  They are of separate parts, some of them the best of
+their kind; no machine made of all of them has been published."
+  (mapcar #'copy-list *psiquantum-components*))
+
+(defun psiquantum-pair-source (&key (pairs 0.0010337d0) (purity 0.995d0) (herald-efficiency 0.26d0)
+                                    (signal-efficiency 0.26d0) (herald-detection :threshold))
+  "The pair source of the interference and fusion experiments that PsiQuantum
+published in Nature in 2025, for MAKE-PAIR-SOURCE's arguments; and as the second
+value, a fresh list of its figures, each (parameter value status source) as in
+PROCESSOR-SOURCES.
+
+Its purity, 0.995, is published.  PAIRS is worked out from the published g2 of
+its heralded photons, 0.00358.  The efficiencies are both the best that was
+published, about 26 %, and hold every loss from the source to the detectors'
+clicks; that both arms have it is an assumption."
+  (let ((paper "PsiQuantum team, Nature 641, 876 (2025)"))
+    (flet ((figure (name value preset status source)
+             (if (eql value preset)
+                 (list name value status source)
+                 (list name value :assumption "set by the user"))))
+      (values (make-pair-source :pairs pairs :purity purity :herald-efficiency herald-efficiency
+                                :signal-efficiency signal-efficiency :herald-detection herald-detection)
+              (list (figure :pairs pairs 0.0010337d0 :derived "from the heralded g2, the purity and the herald's efficiency")
+                    (figure :purity purity 0.995d0 :published (joined paper ": 99.5 +- 0.1 %, without spectral filtering"))
+                    (figure :herald-efficiency herald-efficiency 0.26d0 :published
+                            (joined paper ": the greatest Klyshko efficiency, about 26 %"))
+                    (figure :signal-efficiency signal-efficiency 0.26d0 :assumption "the herald's")
+                    (figure :herald-detection herald-detection :threshold :published
+                            (joined paper ": superconducting nanowire detectors, which click"))
+                    (list :heralded-g2 0.00358d0 :published (joined paper ": 0.00358 +- 0.00024")))))))
 
 (defun random-coupler-errors (modes spread &key (random-state *random-state*) uniform)
   "Coupler errors for a processor of MODES modes, an integer from 2 to
