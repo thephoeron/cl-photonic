@@ -98,7 +98,10 @@
   :depends-on ("cl-photonic"
                (:feature (:not (:or :cmucl (:and :clisp (:not :mt)) (:and :ecl (:not :threads))
                                 (:and :sbcl (:not :sb-thread))))
-                "lparallel"))
+                "lparallel")
+               (:feature (:not (:or :cmucl (:and :clisp (:not :mt)) (:and :ecl (:not :threads))
+                                (:and :sbcl (:not :sb-thread))))
+                "bordeaux-threads"))
   :pathname "parallel/"
   :serial t
   :components ((:file "package")

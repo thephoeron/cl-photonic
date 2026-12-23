@@ -92,11 +92,13 @@ NIL, or at the first error the number and the condition, as a cons."
     results))
 
 (defun call-with-thread-runner (count function)
-  "Call FUNCTION with a THREAD-RUNNER of COUNT new threads, which end when it
-returns or is left."
+  "Call FUNCTION with a THREAD-RUNNER of COUNT new threads, which have ended by
+the time it returns or is left."
   (let ((kernel (lparallel:make-kernel count :name "cl-photonic")))
     (unwind-protect (funcall function (make-instance 'thread-runner :kernel kernel :workers count))
-      (let ((lparallel:*kernel* kernel))
-        (lparallel:end-kernel :wait t)))))
+      ;; END-KERNEL waits until every worker is about to end, and returns the
+      ;; threads, to wait until they have
+      (mapc #'bordeaux-threads:join-thread
+            (let ((lparallel:*kernel* kernel)) (lparallel:end-kernel :wait t))))))
 
 (setf *make-runner* 'call-with-thread-runner)
