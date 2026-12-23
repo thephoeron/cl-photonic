@@ -802,24 +802,6 @@ their sum (at least 0)."
                                   (output-patterns m photons :at-most t))))
             (values entries (max 0d0 (- 1 (reduce #'+ entries :key #'cdr :initial-value 0d0)))))))))
 
-(defun uniform-source (random-state uniform)
-  "A function of no arguments returning double-floats uniform in [0, 1):
-UNIFORM, checked on each call, when given; else one drawing from
-RANDOM-STATE with CL:RANDOM."
-  (cond (uniform
-         (unless (functionp uniform)
-           (argument-fail 'gaussian-samples 'uniform uniform
-                          "a function of no arguments returning reals in [0, 1)"))
-         (lambda ()
-           (let ((u (funcall uniform)))
-             (unless (and (realp u) (<= 0 u) (< u 1))
-               (argument-fail 'gaussian-samples 'uniform u "a real in [0, 1)"))
-             (coerce u 'double-float))))
-        (t
-         (unless (random-state-p random-state)
-           (argument-fail 'gaussian-samples 'random-state random-state "a random state"))
-         (lambda () (random 1d0 random-state)))))
-
 (defparameter +remainder+ 1d-12
   "A count is chosen once what is left of the prefix's probability falls
 below this fraction of it, so that rounding can't keep a sample drawing.")
@@ -856,18 +838,19 @@ DARK-TABLE, for MODES modes."
 DETECTION report for the Gaussian state STATE, drawn exactly, mode by mode,
 from the exact marginal probabilities, with one uniform number a mode.
 Uniform numbers come from UNIFORM, a function of no arguments returning
-reals in [0, 1), when given, and otherwise from RANDOM-STATE.  A sample that
-needs more photons, or clicks, than GAUSSIAN-PROBABILITY allows signals
-PHOTON-LIMIT-EXCEEDED rather than being cut short."
+reals in [0, 1), when given, and otherwise from RANDOM-STATE, a random state
+or a random stream; with a stream, each sample has a SUBSTREAM of its own.  A
+sample that needs more photons, or clicks, than GAUSSIAN-PROBABILITY allows
+signals PHOTON-LIMIT-EXCEEDED rather than being cut short."
   (check-state 'gaussian-samples state)
   (check-detection 'gaussian-samples detection)
   (unless (typep count `(integer 0 (,array-dimension-limit)))
     (argument-fail 'gaussian-samples 'count count "a non-negative integer"))
-  (let ((uniform (uniform-source random-state uniform))
+  (let ((source (sample-sources 'gaussian-samples random-state uniform))
         (m (gaussian-modes state)))
     (if (eq detection :threshold)
         (let ((dark (dark-table state)))
-          (loop repeat count collect (click-sample dark m uniform)))
+          (loop for i below count collect (click-sample dark m (funcall source i))))
         (let ((countings (loop for k from 1 to m
                                collect (counting (gaussian-marginal state (loop for i below k collect i))))))
-          (loop repeat count collect (count-sample countings uniform))))))
+          (loop for i below count collect (count-sample countings (funcall source i)))))))

@@ -780,24 +780,6 @@ the wrong kind and NOT-UNITARY when TARGET isn't unitary."
 ;;; ------------------------------------------------------------------
 ;;; F7.4  Simulated characterisation
 
-(defun uniform-source (operator random-state uniform)
-  "A function of no arguments returning double-floats uniform in [0, 1):
-UNIFORM, checked on each call, when given; else one drawing from
-RANDOM-STATE with CL:RANDOM."
-  (cond (uniform
-         (unless (functionp uniform)
-           (argument-fail operator 'uniform uniform
-                          "a function of no arguments returning reals in [0, 1)"))
-         (lambda ()
-           (let ((u (funcall uniform)))
-             (unless (and (realp u) (<= 0 u) (< u 1))
-               (argument-fail operator 'uniform u "a real in [0, 1)"))
-             (coerce u 'double-float))))
-        (t
-         (unless (random-state-p random-state)
-           (argument-fail operator 'random-state random-state "a random state"))
-         (lambda () (random 1d0 random-state)))))
-
 (defun log-factorial (k)
   "log k! for a non-negative integer K: summed below 10, Stirling's series
 (to 1/x^5, error below 1e-12) from 10."
@@ -877,8 +859,8 @@ lossless path, so each intensity is a Poisson count of mean PHOTONS
 deviation, in counts (in units of the full power without PHOTONS).  With
 neither, the estimate is |T| exactly.  Uniform numbers come from UNIFORM,
 a function of no arguments returning reals in [0, 1), or else
-RANDOM-STATE.  Returns an N x N complex matrix with real non-negative
-entries."
+RANDOM-STATE, a random state or a random stream.  Returns an N x N complex
+matrix with real non-negative entries."
   (check-processor 'characterise processor)
   (check-noise 'characterise photons detector-noise)
   (let* ((transfer (transfer-matrix processor drives))

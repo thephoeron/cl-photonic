@@ -372,24 +372,6 @@ OPERATOR: an operator that needs a unitary names itself here."
 ;;; ------------------------------------------------------------------
 ;;; F2.3  Haar-random unitaries
 
-(defun uniform-source (random-state uniform)
-  "A function of no arguments returning double-floats uniform in [0, 1):
-UNIFORM, checked on each call, when given; else one drawing from
-RANDOM-STATE with CL:RANDOM."
-  (cond (uniform
-         (unless (functionp uniform)
-           (argument-fail 'random-unitary 'uniform uniform
-                          "a function of no arguments returning reals in [0, 1)"))
-         (lambda ()
-           (let ((u (funcall uniform)))
-             (unless (and (realp u) (<= 0 u) (< u 1))
-               (argument-fail 'random-unitary 'uniform u "a real in [0, 1)"))
-             (coerce u 'double-float))))
-        (t
-         (unless (random-state-p random-state)
-           (argument-fail 'random-unitary 'random-state random-state "a random state"))
-         (lambda () (random 1d0 random-state)))))
-
 (defun complex-gaussian (uniform)
   "A standard complex Gaussian, (g1 + i g2)/sqrt 2 with g1 and g2
 independent standard normals, from two uniforms by the Box-Muller
@@ -409,11 +391,11 @@ the diagonal matrix of the phases r_jj/|r_jj|.  Without that last step Q
 would depend on the QR's phase convention and not be Haar-distributed.
 
 Uniform numbers come from UNIFORM, a function of no arguments returning
-reals in [0, 1), when it is given, and otherwise from RANDOM-STATE with
-CL:RANDOM.  UNIFORM lets a caller reproduce a matrix on any
-implementation; RANDOM-STATE sequences differ between implementations."
+reals in [0, 1), when it is given, and otherwise from RANDOM-STATE, a random
+state or a random stream (MAKE-RANDOM-STREAM).  A stream's numbers are the
+same on any implementation; a random state's differ between them."
   (check-size 'random-unitary 'n n)
-  (let ((uniform (uniform-source random-state uniform))
+  (let ((uniform (uniform-source 'random-unitary random-state uniform))
         (z (new-matrix n n)))
     (dotimes (i (* n n))
       (setf (row-major-aref z i) (complex-gaussian uniform)))

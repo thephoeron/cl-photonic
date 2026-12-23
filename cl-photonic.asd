@@ -18,6 +18,7 @@
                 :serial t
                 :components ((:file "package")
                              (:file "conditions")
+                             (:file "streams")
                              (:file "matrices")
                              (:file "meshes")
                              (:file "permanents")
@@ -58,6 +59,7 @@
                (:file "gaussian")
                (:file "hardware")
                (:file "devices")
+               (:file "streams")
                (:file "reports")
                (:file "conformance")
                (:file "stable"))

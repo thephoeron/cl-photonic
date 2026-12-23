@@ -127,24 +127,6 @@ integer from 0 to LARGEST, and PHOTON-LIMIT-EXCEEDED when PHOTONS is past it."
   (when (> photons limit)
     (error 'photon-limit-exceeded :operator operator :photons photons :limit limit)))
 
-(defun uniform-source (operator random-state uniform)
-  "A function of no arguments returning double-floats uniform in [0, 1):
-UNIFORM, checked on each call, when given; else one drawing from
-RANDOM-STATE with CL:RANDOM."
-  (cond (uniform
-         (unless (functionp uniform)
-           (argument-fail operator 'uniform uniform
-                          "a function of no arguments returning reals in [0, 1)"))
-         (lambda ()
-           (let ((u (funcall uniform)))
-             (unless (and (realp u) (<= 0 u) (< u 1))
-               (argument-fail operator 'uniform u "a real in [0, 1)"))
-             (coerce u 'double-float))))
-        (t
-         (unless (random-state-p random-state)
-           (argument-fail operator 'random-state random-state "a random state"))
-         (lambda () (random 1d0 random-state)))))
-
 (defun sampling-methods ()
   "The methods the samplers offer, as a fresh list: :CLIFFORD-CLIFFORD,
 the default, which needs at most one photon in each input mode, and
@@ -430,11 +412,12 @@ size."
   "True when INPUT has at most one photon in each mode."
   (every (lambda (n) (<= n 1)) input))
 
-(defun table-sampler (distribution uniform)
-  "A function of no arguments that draws a pattern from DISTRIBUTION."
+(defun table-sampler (distribution)
+  "A function that draws a pattern from DISTRIBUTION with the uniform source it
+is given."
   (let ((patterns (map 'vector #'car distribution))
         (weights (map 'vector (lambda (e) (coerce (cdr e) 'double-float)) distribution)))
-    (lambda () (copy-list (aref patterns (draw-index weights uniform))))))
+    (lambda (uniform) (copy-list (aref patterns (draw-index weights uniform))))))
 
 (defun clifford-clifford-sample (unitary input-modes states uniform modes)
   "One pattern of MODES modes: the photons in INPUT-MODES with the internal
@@ -460,7 +443,7 @@ for the :TABLE method."
       (argument-fail operator 'method method "one of :CLIFFORD-CLIFFORD or :TABLE"))
     (check-limit operator photons *photon-limit* '*photon-limit* 62)
     (let ((states (and gram (internal-states operator gram photons)))
-          (uniform (uniform-source operator random-state uniform)))
+          (source (sample-sources operator random-state uniform)))
       (when (and (eq method :clifford-clifford) (not (collision-free-p input)))
         (warn 'method-substituted
               :operator operator :requested :clifford-clifford :used :table
@@ -469,13 +452,13 @@ for the :TABLE method."
       (when (and gram (eq method :table))
         (check-limit operator photons *distinguishability-limit* '*distinguishability-limit* 20))
       (if (eq method :table)
-          (let ((draw (table-sampler (funcall table) uniform)))
-            (loop repeat count collect (funcall draw)))
+          (let ((draw (table-sampler (funcall table))))
+            (loop for i below count collect (funcall draw (funcall source i))))
           (let ((input-modes (coerce (loop for n in input for i from 0
                                            when (= n 1) collect i)
                                      'vector)))
-            (loop repeat count
-                  collect (clifford-clifford-sample unitary input-modes states uniform modes)))))))
+            (loop for i below count
+                  collect (clifford-clifford-sample unitary input-modes states (funcall source i) modes)))))))
 
 (defun boson-samples (unitary input count &key gram (method :clifford-clifford)
                                                 (random-state *random-state*) uniform)
@@ -497,8 +480,10 @@ That is exact, and not bound by *DISTINGUISHABILITY-LIMIT*, which applies
 only to :TABLE.
 
 Uniform numbers come from UNIFORM, a function of no arguments returning
-reals in [0, 1), when given, and otherwise from RANDOM-STATE.  Signals
-PHOTON-LIMIT-EXCEEDED past *PHOTON-LIMIT* photons."
+reals in [0, 1), when given, and otherwise from RANDOM-STATE, a random state
+or a random stream (MAKE-RANDOM-STREAM); with a stream, each sample has a
+SUBSTREAM of its own, so sample i depends on the stream and on i alone.
+Signals PHOTON-LIMIT-EXCEEDED past *PHOTON-LIMIT* photons."
   (check-square-matrix 'boson-samples 'unitary unitary)
   (ensure-unitary unitary :operator 'boson-samples)
   (samples 'boson-samples unitary input count gram method random-state uniform

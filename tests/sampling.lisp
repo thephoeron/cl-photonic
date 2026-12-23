@@ -18,11 +18,11 @@
 ;;; with a fresh seed, and holds its several checks to a family-wise
 ;;; significance level of 10^-6, split evenly between them (Bonferroni):
 ;;; a correct sampler fails each such test in at most 1 run in a million.
-;;; There are eight such tests in the suite (these five, the Haar test in
-;;; tests/matrices.lisp, the noise test in tests/hardware.lisp and the
-;;; Gaussian sampling test in tests/gaussian.lisp), so a correct library
-;;; fails a run of the suite on one of them at most about 1 time in
-;;; 125,000.  The chi-squared tests
+;;; There are ten such tests in the suite (these five, the Haar test in
+;;; tests/matrices.lisp, the noise test in tests/hardware.lisp, the Gaussian
+;;; sampling test in tests/gaussian.lisp and two in tests/streams.lisp), so
+;;; a correct library fails a run of the suite on one of them at most about
+;;; 1 time in 100,000.  The chi-squared tests
 ;;; draw 4000 samples a case (2000 in MANY-PHOTON-MARGINALS) and pool the
 ;;; patterns with expected counts below 5 (CHI-SQUARED-TEST,
 ;;; tests/statistics.lisp).

@@ -14,6 +14,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (dolist (name '(#:cl-photonic/conditions
+                  #:cl-photonic/streams
                   #:cl-photonic/matrices
                   #:cl-photonic/meshes
                   #:cl-photonic/permanents

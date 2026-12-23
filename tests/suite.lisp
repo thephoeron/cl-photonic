@@ -17,6 +17,7 @@
 (defsuite all :documentation "Every test of cl-photonic.")
 (defsuite conditions :parent all :documentation "The condition hierarchy: classes, slots, readers, reports and signalling.")
 (defsuite packages :parent all :documentation "The conditions package, the layer packages and the top-level package.")
+(defsuite streams :parent all :documentation "The streams layer (0.4.0): the generator against published vectors, streams and substreams, their uniformity, and every function that draws from one.")
 (defsuite matrices :parent all :documentation "The matrices layer (M2): the complex matrix core, Householder QR, unitarity checks and Haar-random unitaries.")
 (defsuite meshes :parent all :documentation "The meshes layer (M3): cell conventions, mesh structure and layouts, rebuilding unitaries, the Clements and Reck decompositions, permutations and hostile arguments.")
 (defsuite permanents :parent all :documentation "The permanents layer (M4): Ryser's and Glynn's formulas against the naive permanent, their symmetries, the photon limit and hostile arguments.")
@@ -66,13 +67,13 @@ that symbols print without a package prefix and no report breaks a line."
 (defparameter +conditions-package+ (find-package '#:cl-photonic/conditions))
 
 (defparameter +layer-packages+
-  (mapcar #'find-package '(#:cl-photonic/matrices #:cl-photonic/meshes #:cl-photonic/permanents
+  (mapcar #'find-package '(#:cl-photonic/streams #:cl-photonic/matrices #:cl-photonic/meshes #:cl-photonic/permanents
                            #:cl-photonic/hafnians #:cl-photonic/photons #:cl-photonic/gaussian
                            #:cl-photonic/sampling #:cl-photonic/hardware #:cl-photonic/devices
                            #:cl-photonic/reports))
   "The layer packages: the eight of notes/BUILD-PLAN.md in its order, with
 the two layers of 0.3.0 (ROADMAP.md), hafnians after permanents and
-Gaussian states after photons.")
+Gaussian states after photons, and the streams of 0.4.0 before them all.")
 
 (defparameter +top-package+ (find-package '#:cl-photonic))
 

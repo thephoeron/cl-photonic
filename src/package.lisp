@@ -9,8 +9,8 @@
 ;;;; exports every symbol the others export (see src/cl-photonic.lisp).
 ;;;; Each layer package uses only CL and the conditions package.  A layer
 ;;;; that builds on another imports just the symbols it needs with
-;;;; :IMPORT-FROM (meshes and permanents from matrices, photons from
-;;;; matrices and permanents), so that no layer
+;;;; :IMPORT-FROM (the layers that draw from streams, meshes and permanents from
+;;;; matrices, photons from matrices and permanents), so that no layer
 ;;;; inherits all of another's exports, and a layer exports only its own
 ;;;; symbols.  Layers gained their exports milestone by milestone, as
 ;;;; notes/BUILD-PLAN.md lays out.
@@ -51,8 +51,25 @@
 (setf (documentation (find-package '#:cl-photonic/conditions) t)
       "The condition hierarchy of cl-photonic, shared by every layer.")
 
+(defpackage #:cl-photonic/streams
+  (:use #:cl #:cl-photonic/conditions)
+  ;; For the layers that draw, which import them by name; not part of the
+  ;; interface.
+  (:intern #:uniform-source
+           #:sample-sources)
+  (:export #:random-stream
+           #:random-stream-p
+           #:make-random-stream
+           #:substream
+           #:stream-uniform))
+(setf (documentation (find-package '#:cl-photonic/streams) t)
+      "Streams of uniform random numbers with random access, the same on every
+Lisp, and the source of uniform numbers of every layer that draws.")
+
 (defpackage #:cl-photonic/matrices
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/streams
+                #:uniform-source)
   ;; Arithmetic for the kernels of the layers above, which import it by
   ;; name; it is not part of the interface.
   (:intern #:parts
@@ -233,6 +250,8 @@ ancillas, heralding and postselection.")
 
 (defpackage #:cl-photonic/gaussian
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/streams
+                #:sample-sources)
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
                 #:*unitarity-tolerance*)
@@ -273,6 +292,8 @@ quadrature moments.")
 
 (defpackage #:cl-photonic/sampling
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/streams
+                #:sample-sources)
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
                 #:ensure-unitary
@@ -300,6 +321,8 @@ loss and partial distinguishability.")
 
 (defpackage #:cl-photonic/hardware
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/streams
+                #:uniform-source)
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
                 #:make-complex-matrix
@@ -498,6 +521,7 @@ fidelity reports and exported phase settings.")
 (defpackage #:cl-photonic
   (:use #:cl
         #:cl-photonic/conditions
+        #:cl-photonic/streams
         #:cl-photonic/matrices
         #:cl-photonic/meshes
         #:cl-photonic/permanents
