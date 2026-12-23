@@ -205,6 +205,12 @@ patterns that the [roadmap](../ROADMAP.md#optimization-path-040-and-060) planned
   threads, compares every loop with 2, 3, 4 and 7 workers, bit for bit, with one
   thread, and checks errors, variables, and that the threads end. No test there
   passes or fails by how long something takes.
+- Under sb-cover every branch of `src/tasks.lisp` and of the two files of
+  `parallel/` is taken. Each of the 22 deliberate breaks of the two layers and of
+  the loops they run in `tests/tools/deliberate-breaks.lisp` is caught.
+- The rest of the library's suite also passes on SBCL when every test runs inside
+  `with-workers` and every loop, however small, goes to the threads. That run was
+  made once, for 0.6.0; CI doesn't repeat it.
 
 ```lisp
 (ql:quickload "cl-photonic/parallel-tests" :silent t)

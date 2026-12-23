@@ -471,7 +471,7 @@ with OLD replaced by NEW."
      ((:edit "photons" "(scaled-entry (aref gram l k) 0)" "(scaled-entry (complex (abs (aref gram l k)) 0d0) 0)"))
      (cl-photonic/tests::partial-distinguishability-matches-fock-space))
     ("the input's norm is prod s_i! whatever the Gram matrix"
-     ((:edit "photons" "(let ((norm (input-norm input gram)))" "(let ((norm (coerce (factorial-product input) (quote double-float))))"))
+     ((:edit "photons" "(norm (input-norm input gram))" "(norm (coerce (factorial-product input) (quote double-float)))"))
      (cl-photonic/tests::gram-extremes-known cl-photonic/tests::partial-distinguishability-matches-fock-space))
     ("the second photon's amplitude is not conjugated"
      ((:edit "photons" "(* (aref amplitudes r k) (conjugate (aref amplitudes r l)))" "(* (aref amplitudes r k) (aref amplitudes r l))"))
@@ -545,7 +545,7 @@ with OLD replaced by NEW."
      ((:edit "photons" "(* 1d-17 (+ (abs app) (abs aqq)))" "(* 1d-300 (+ (abs app) (abs aqq)))"))
      (cl-photonic/tests::loss-dilation-tiny-pivot))
     ("a lossy probability counts only patterns with no photon lost"
-     ((:edit "photons" "(loop for environment in (patterns-with modes lost)" "(loop for environment in (list (make-list modes :initial-element 0))"))
+     ((:edit "photons" "(patterns-with modes lost) work" "(list (make-list modes :initial-element 0)) work"))
      (cl-photonic/tests::lossy-known cl-photonic/tests::lossy-output-loss-matches-thinning))
     ("uniform loss swaps eta and 1 - eta"
      ((:edit "photons" "(* (expt efficiency k) (expt (- 1 efficiency) (- n k))" "(* (expt (- 1 efficiency) k) (expt efficiency (- n k))"))
@@ -1064,7 +1064,7 @@ with OLD replaced by NEW."
      ((:edit "gaussian" "(product (product (conjugated transmission) (%number-matrix state))" "(product (product transmission (%number-matrix state))"))
      (cl-photonic/tests::gaussian-operations cl-photonic/tests::lossy-probabilities-lie-in-the-fock-bounds))
     ("every inclusion-exclusion term is added"
-     ((:edit "gaussian" "(if (evenp (logcount z)) (incf total q) (decf total q))" "(incf total q)"))
+     ((:edit "gaussian" "(if (evenp clicking) (incf total q) (decf total q))" "(incf total q)"))
      (cl-photonic/tests::click-probabilities-lie-in-the-fock-bounds cl-photonic/tests::click-distribution-sums-photon-counts))
     ("every state counts as pure"
      ((:edit "gaussian" ":pure (<= cross (* *purity-tolerance* (max 1d0 (largest-entry a))))" ":pure t"))
@@ -1073,7 +1073,7 @@ with OLD replaced by NEW."
      ((:edit "gaussian" "(let ((target (* (funcall uniform) previous))" "(let ((target (* (funcall uniform) previous 1/2))"))
      (cl-photonic/tests::gaussian-samples-fit))
     ("click sampling makes a mode dark half as often"
-     ((:edit "gaussian" "(if (< (* (funcall uniform) previous) dark-here)" "(if (< (* (funcall uniform) previous) (* 1/2 dark-here))"))
+     ((:edit "gaussian" "(if (< (* (aref numbers (+ (* i modes) k)) before) dark)" "(if (< (* (aref numbers (+ (* i modes) k)) before) (* 1/2 dark))"))
      (cl-photonic/tests::gaussian-samples-fit))
     ("nothing is flushed in the Gaussian layer"
      ((:edit "gaussian" "(if (< (abs x) +negligible+) 0d0 x)" "x"))
@@ -1180,7 +1180,7 @@ with OLD replaced by NEW."
      ((:edit "permanents" "(code (gray-code first))" "(code 0)"))
      (cl-photonic/tests::permanents-in-chunks cl-photonic/tests::permanents-of-several-chunks))
     ("the last chunk is left out"
-     ((:edit "matrices" "(floor terms chunk))))" "(1- (floor terms chunk)))))"))
+     ((:edit "matrices" "(floor terms chunk) (* work chunk)" "(1- (floor terms chunk)) (* work chunk)"))
      (cl-photonic/tests::permanents-of-several-chunks))
     ("chunks are added from one end, not along the tree"
      ((:edit "matrices" "(middle (ash (+ low high) -1))" "(middle (1+ low))"))
