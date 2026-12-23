@@ -396,12 +396,15 @@ level +SAMPLING-FAMILY-ALPHA+."
            (state (prepared-state '(0.4d0 0.25d0) '(0d0 1d0) '(#C(0.3d0 0.1d0) 0d0) (random-contraction prng 2)))
            (uniform (uniform-from (prng-below prng (expt 2 40)))))
       ;; Samples past the cap of 7 photons share one bin, of the probability
-      ;; the cap leaves out.
+      ;; the cap leaves out.  About once in a thousand runs one sample passes
+      ;; the default limit of 13 photons from lossy light, so it is raised to
+      ;; 20: without that sample the rest wouldn't fit.
       (multiple-value-bind (counts left) (gaussian-distribution state :photons 7)
         (expect (< left 1d-3) "the photon cap leaves little out")
         (check-gaussian-chi-squared :counts
                                     (mapcar (lambda (s) (if (> (reduce #'+ s) 7) :beyond s))
-                                            (gaussian-samples state 4000 :uniform uniform))
+                                            (let ((*hafnian-limit* 40))
+                                              (gaussian-samples state 4000 :uniform uniform)))
                                     (append counts (list (cons :beyond left)))))
       (check-gaussian-chi-squared :clicks (gaussian-samples state 4000 :detection :threshold :uniform uniform)
                                   (gaussian-distribution state :detection :threshold)))))
