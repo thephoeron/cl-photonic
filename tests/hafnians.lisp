@@ -245,14 +245,18 @@ N without loops, the telephone numbers with them."
               (check-chunks (lambda (first count) (cl-photonic/hafnians::pairs-chunk re im order loops first count))
                             (ash 1 (floor order 2)) 8)))))))
 
+;;; 0.3.0's rounding by :PAIRS follows the numbers it subtracts on the way,
+;;; not the hafnian's terms: with a zero row every term is 0, and it can
+;;; still return 1e-12 where the hafnian is 0.  So its share of the tolerance
+;;; is the :SIGNS one, which follows the size of the entries.
 (deftest hafnians-match-0.3.0
     (:suite hafnians :trials 60 :evidence (:max-failure-rate 1/20)
-     :claim "The hafnians and loop hafnians of random symmetric matrices of 0 to 9 indices, by both methods, are those of 0.3.0 within twice HAFNIAN-TOLERANCE")
+     :claim "The hafnians and loop hafnians of random symmetric matrices of 0 to 9 indices, by both methods, are those of 0.3.0 within HAFNIAN-TOLERANCE for this version and its :SIGNS bound for 0.3.0")
   (with-factors ((n (integers 0 9)) (seed (seeds)) (loops (booleans)) (method (one-of '(:pairs :signs))))
     (let ((a (random-symmetric seed n)))
       (expect (close-number-p (if loops (loop-hafnian a :method method) (hafnian a :method method))
                               (cl-photonic/tests/reference::hafnian-by a n method loops)
-                              (* 2 (hafnian-tolerance a loops method)))))))
+                              (+ (hafnian-tolerance a loops method) (hafnian-tolerance a loops :signs)))))))
 
 (deftest hafnians-scale-exactly
     (:suite hafnians :trials 60 :evidence (:max-failure-rate 1/20)
