@@ -333,18 +333,18 @@ CI runs the test suite on GitHub Actions for every push and pull request
 that changes Lisp code, a system definition or the CI itself, on Ubuntu
 24.04 (x86-64), with each Lisp installed from its most recent binary
 release. Only SBCL has to pass for a run to pass; every implementation's
-result is shown. Results as of the CI runs of 2026-12-23 for 0.4.0 (each push
+result is shown. Results as of the CI runs of 2026-12-23 for 0.5.0 (each push
 runs twice, once for the push and once for the pull request):
 
 | Implementation | Version | Result |
 |----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 241 tests, 10847 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 241 tests, 10847 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 241 tests, 10847 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 241 tests, 10847 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 241 tests, 10847 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 241 tests, 10847 trials |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 241 tests, 10847 trials |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 277 tests, 11563 trials |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 277 tests, 11563 trials |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 277 tests, 11563 trials |
+| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 277 tests, 11563 trials |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 277 tests, 11563 trials |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 277 tests, 11563 trials |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 277 tests, 11563 trials |
 
 ## About this library
 

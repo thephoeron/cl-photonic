@@ -831,7 +831,7 @@ with OLD replaced by NEW."
      ((:edit "devices" ":pattern (detect-pattern pattern detection)" ":pattern pattern"))
      (cl-photonic/tests::devices-threshold-records cl-photonic/tests::devices-samples-fit-exact-distribution))
     ("DETECT ignores the Gram matrix"
-     ((:edit "devices" "input count :gram (%gram device)" "input count :gram nil"))
+     ((:edit "devices" ":gram (%gram device) :random-state random-state" ":gram nil :random-state random-state"))
      (cl-photonic/tests::devices-samples-fit-exact-distribution cl-photonic/tests::devices-detect-matches-sampling))
     ("every record has its own timestamp"
      ((:edit "devices" ":timestamp time
