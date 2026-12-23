@@ -250,7 +250,14 @@ them.")
   ;; Shared with the sources layer, and not part of the interface.
   (:intern #:hermitian-functions
            #:lost-light
-           #:interference-distribution)
+           #:interference-distribution
+           ;; and with the adaptive layer
+           #:hermitian-eigensystem
+           #:check-photons
+           #:check-gram
+           #:probability
+           #:input-norm
+           #:interference-probability)
   (:export #:fock-state-p
            #:make-fock-state
            #:occupied-modes
@@ -358,7 +365,15 @@ quadrature moments.")
   ;; Shared with the sources layer, and not part of the interface.
   (:intern #:clifford-clifford-sample
            #:sample-work
-           #:minors-chunks)
+           #:minors-chunks
+           ;; and with the adaptive layer
+           #:photon-modes
+           #:orthonormal-modes-p
+           #:internal-states
+           #:column-parts
+           #:clifford-clifford
+           #:draw-index
+           #:table-sampler)
   (:export #:sampling-methods
            #:boson-samples
            #:lossy-boson-samples
@@ -415,6 +430,14 @@ loss and partial distinguishability.")
                 #:clifford-clifford-sample
                 #:sample-work
                 #:minors-chunks)
+  ;; Shared with the adaptive layer, and not part of the interface.
+  (:intern #:without-common-loss
+           #:light-path
+           #:most-photons
+           #:kept-chance
+           #:check-kept
+           #:pattern-chances
+           #:run-drawer)
   (:export #:photon-source
            #:photon-source-p
            #:make-photon-source
@@ -468,6 +491,96 @@ behind lossless and lossy networks, and the runs that hold enough photons.")
       "Heralded sources: photon pairs, one photon of each announcing the other,
 with their purity and efficiencies; what a heralded pulse holds; and one pulse
 kept among many tries.")
+
+(defpackage #:cl-photonic/adaptive
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:list-tasks
+                #:mapcar-tasks)
+  (:import-from #:cl-photonic/streams
+                #:sample-sources)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:copy-matrix
+                #:matrix*
+                #:adjoint
+                #:qr-decomposition
+                #:unitarity-deviation
+                #:*unitarity-tolerance*
+                #:scaled-back)          ; internal
+  (:import-from #:cl-photonic/meshes
+                #:clements-decomposition
+                #:cell-matrix
+                #:mesh-cells
+                #:mesh-phases
+                #:mesh-cell-mode
+                #:mesh-cell-theta
+                #:mesh-cell-phi)
+  (:import-from #:cl-photonic/permanents
+                #:permanent)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:output-patterns
+                #:detection-types
+                #:detect-pattern
+                #:detect-distribution
+                #:pattern-probability
+                #:loss-dilation
+                #:uniform-gram-matrix
+                #:*distinguishability-limit*
+                ;; internal: eigenvectors, checks, and one outcome
+                #:hermitian-eigensystem
+                #:check-photons
+                #:check-gram
+                #:probability
+                #:lost-light
+                #:input-norm
+                #:interference-probability)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state-p
+                #:gaussian-modes
+                #:apply-network
+                #:gaussian-probability)
+  (:import-from #:cl-photonic/sampling
+                ;; internal: photons with internal states, and draws
+                #:photon-modes
+                #:orthonormal-modes-p
+                #:internal-states
+                #:column-parts
+                #:clifford-clifford
+                #:draw-index
+                #:table-sampler
+                #:sample-work)
+  (:import-from #:cl-photonic/sources
+                #:photon-source-p
+                #:photon-source-modes
+                #:photon-source-inputs
+                #:photon-source-mean-photons
+                #:photon-source-fewest-photons
+                ;; internal: loss taken out of a network, a list of outcomes,
+                ;; and the photons of one run
+                #:without-common-loss
+                #:light-path
+                #:most-photons
+                #:kept-chance
+                #:check-kept
+                #:pattern-chances
+                #:run-drawer)
+  (:export #:adaptive-program
+           #:adaptive-program-p
+           #:make-adaptive-program
+           #:adaptive-program-modes
+           #:adaptive-program-network
+           #:adaptive-program-steps
+           #:adaptive-program-detection
+           #:adaptive-network
+           #:adaptive-probability
+           #:adaptive-distribution
+           #:adaptive-samples))
+(setf (documentation (find-package '#:cl-photonic/adaptive) t)
+      "Feed-forward: networks that depend on what detectors read while the light
+is on its way, with exact probabilities, distributions and samples.")
 
 (defpackage #:cl-photonic/hardware
   (:use #:cl #:cl-photonic/conditions)
@@ -719,6 +832,7 @@ fidelity reports and exported phase settings.")
         #:cl-photonic/sampling
         #:cl-photonic/sources
         #:cl-photonic/heralding
+        #:cl-photonic/adaptive
         #:cl-photonic/hardware
         #:cl-photonic/devices
         #:cl-photonic/reports)

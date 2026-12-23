@@ -75,7 +75,7 @@
                      bins)
                (list :seeds (loop for i below 12800 collect (bin (stream-uniform (make-random-stream (+ seed i))))) bins)))))))
 
-(deftest streams-drive-every-random-function (:suite streams :claim "Each of the ten functions that take :RANDOM-STATE accepts a random stream: the same seed gives the same result, another seed another, and a second call with the same stream moves on")
+(deftest streams-drive-every-random-function (:suite streams :claim "Each of the eleven functions that take :RANDOM-STATE accepts a random stream: the same seed gives the same result, another seed another, and a second call with the same stream moves on")
   (let* ((u (haar 3 4))
          (input '(1 1 1 0))
          (p (make-processor 3 :facet-loss 1))
@@ -96,6 +96,11 @@
                            (lambda (s) (lossy-boson-samples (scaled u 9/10) input 20 :random-state s)))
                      (list 'gaussian-samples (lambda (s) (gaussian-samples squeezed 40 :random-state s)))
                      (list 'source-samples (lambda (s) (source-samples u dots 20 :random-state s)))
+                     (list 'adaptive-samples
+                           (lambda (s)
+                             (adaptive-samples (make-adaptive-program u (list (list :read '(0) :to '(1 2)
+                                                                                    :network (constantly (balanced)))))
+                                               input 20 :random-state s)))
                      (list 'detect (lambda (s) (mapcar #'sample-record-pattern (detect device 20 :random-state s))))
                      (list 'characterise-device (lambda (s) (characterise-device device :photons 1d4 :random-state s))))
           do (let* ((stream (make-random-stream 11))
@@ -109,7 +114,7 @@
 
 (deftest samples-have-their-own-substreams
     (:suite streams :trials 40 :evidence (:max-failure-rate 1/10)
-     :claim "Drawn with a random stream, sample i is a function of the stream and of i alone: asking for fewer samples gives the first of them, by both methods, with and without loss, and for Gaussian states and photon sources")
+     :claim "Drawn with a random stream, sample i is a function of the stream and of i alone: asking for fewer samples gives the first of them, by both methods, with and without loss, for Gaussian states and photon sources, and through a program that chooses its networks")
   (with-factors ((seed (seeds)) (few (integers 0 6)) (method (one-of '(:clifford-clifford :table))))
     (let* ((u (haar (mod seed (expt 2 40)) 4))
            (state (squeezed-vacuum '(0.4d0 0.6d0)))
@@ -117,7 +122,12 @@
       (dolist (function (list (lambda (count s) (source-samples u dots count :random-state s))
                               (lambda (count s) (boson-samples u '(1 1 0 0) count :method method :random-state s))
                               (lambda (count s) (lossy-boson-samples (scaled u 9/10) '(1 0 1 0) count :method method :random-state s))
-                              (lambda (count s) (gaussian-samples state count :random-state s))))
+                              (lambda (count s) (gaussian-samples state count :random-state s))
+                              (lambda (count s)
+                                (adaptive-samples (make-adaptive-program (scaled u 9/10)
+                                                                         (list (list :read '(1) :transmission 1/2 :to '(0 3)
+                                                                                     :network (lambda (record) (and (equal record '(1)) (balanced))))))
+                                                  dots count :random-state s))))
         (expect-equal (subseq (funcall function 6 (make-random-stream seed)) 0 few)
                       (funcall function few (make-random-stream seed)))))))
 
@@ -189,7 +199,7 @@
     (dolist (layer +layer-packages+)
       (expect-equal (cond ((member (package-name layer) '("CL-PHOTONIC/MATRICES" "CL-PHOTONIC/HARDWARE") :test #'string=)
                            (list "UNIFORM-SOURCE"))
-                          ((member (package-name layer) '("CL-PHOTONIC/SAMPLING" "CL-PHOTONIC/GAUSSIAN" "CL-PHOTONIC/SOURCES")
+                          ((member (package-name layer) '("CL-PHOTONIC/SAMPLING" "CL-PHOTONIC/GAUSSIAN" "CL-PHOTONIC/SOURCES" "CL-PHOTONIC/ADAPTIVE")
                                    :test #'string=)
                            (list "SAMPLE-SOURCES"))
                           (t '()))

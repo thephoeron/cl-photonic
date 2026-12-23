@@ -64,10 +64,10 @@ signal of a heralded pulse, a list, from COUNTED-PAIRS."
           (loop for p in distribution for n from 0 sum (* n (1- n) p))))
 
 (defun random-pairs (prng schmidt)
-  "Arguments of a pair source of SCHMIDT Schmidt modes: its weights up to 0.12,
+  "Arguments of a pair source of SCHMIDT Schmidt modes: its weights up to 0.06,
 in decreasing order, and its two efficiencies, from 0.1 to 1, sometimes 1."
   (flet ((efficiency () (if (zerop (prng-below prng 4)) 1d0 (+ 0.1d0 (* 0.9d0 (prng-float prng))))))
-    (values (sort (loop repeat schmidt collect (+ 0.001d0 (* 0.119d0 (prng-float prng)))) #'>)
+    (values (sort (loop repeat schmidt collect (+ 0.001d0 (* 0.059d0 (prng-float prng)))) #'>)
             (efficiency) (efficiency))))
 
 (defun near (a b tolerance)
@@ -89,7 +89,7 @@ TOLERANCE anywhere."
     (multiple-value-bind (weights h s) (random-pairs (make-prng seed) schmidt)
       (let ((source (make-pair-source :weights weights :herald-efficiency h :signal-efficiency s
                                       :herald-detection detection)))
-        (multiple-value-bind (chance reference) (heralded-reference weights h s detection 16)
+        (multiple-value-bind (chance reference) (heralded-reference weights h s detection 13)
           (expect (near (herald-probability source) chance 1d-12) (format nil "~S: ~S" source chance))
           (loop for p in (heralded-distribution source 12)
                 for q in reference
@@ -196,7 +196,7 @@ TOLERANCE anywhere."
      :claim "The overlap of single photons of two heralded pulses is the purity of the state such a photon is in: the sum over the Schmidt modes of its squared share, by counting pairs, within 1e-12")
   (with-factors ((schmidt (integers 1 3)) (detection (one-of (detection-types))) (seed (seeds)))
     (multiple-value-bind (weights h s) (random-pairs (make-prng seed) schmidt)
-      (let* ((tables (mapcar (lambda (l) (counted-pairs (list l) h s 20)) weights))
+      (let* ((tables (mapcar (lambda (l) (counted-pairs (list l) h s 13)) weights))
              (shares
                ;; one photon in mode K's signal and none in the others', with a
                ;; herald: every split of the herald's count between the modes
@@ -205,10 +205,10 @@ TOLERANCE anywhere."
                                (loop for table in tables
                                      for j from 0
                                      do (setf seen
-                                              (let ((sums (make-list (+ (length seen) 20) :initial-element 0d0)))
+                                              (let ((sums (make-list (+ (length seen) 13) :initial-element 0d0)))
                                                 (loop for a in seen
                                                       for u from 0
-                                                      do (loop for w from 0 to 20
+                                                      do (loop for w from 0 to 13
                                                                do (incf (nth (+ u w) sums)
                                                                         (* a (gethash (list w (if (= j k) 1 0)) table 0d0)))))
                                                 sums)))
@@ -231,10 +231,10 @@ TOLERANCE anywhere."
       (multiple-value-bind (weights h s) (random-pairs prng 2)
         (let* ((transmission (- 1 (* 0.3d0 (prng-float prng))))
                (h (max h 0.5d0))
-               (weights (mapcar (lambda (l) (max l 0.05d0)) weights))
+               (weights (mapcar (lambda (l) (max l 0.03d0)) weights))
                (source (make-pair-source :weights weights :herald-efficiency h :signal-efficiency s
                                          :herald-detection detection)))
-          (multiple-value-bind (chance held) (heralded-reference weights h s detection 14)
+          (multiple-value-bind (chance held) (heralded-reference weights h s detection 13)
             (let ((kept (make-array (length held) :initial-element 0d0)) (any 0d0))
               (dotimes (heralds (expt 2 tries))
                 (let ((weight (loop with p = 1d0

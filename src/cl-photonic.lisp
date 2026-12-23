@@ -24,6 +24,7 @@
                   #:cl-photonic/sampling
                   #:cl-photonic/sources
                   #:cl-photonic/heralding
+                  #:cl-photonic/adaptive
                   #:cl-photonic/hardware
                   #:cl-photonic/devices
                   #:cl-photonic/reports))
