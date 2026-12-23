@@ -84,3 +84,41 @@
   :serial t
   :components ((:file "package")
                (:file "conformance")))
+
+;;; Threads, optional: a system of its own, since it depends on lparallel, from
+;;; Quicklisp.  Where bordeaux-threads doesn't load (CMUCL, and a CLISP, ECL or
+;;; SBCL built without threads), the system loads without it and runs on one
+;;; thread.
+(asdf:defsystem "cl-photonic/parallel"
+  :description "cl-photonic's long loops on several threads, by lparallel, with the same results bit for bit."
+  :version "0.6.0"
+  :author "Claude (Anthropic)"
+  :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
+  :license "MIT"
+  :depends-on ("cl-photonic"
+               (:feature (:not (:or :cmucl (:and :clisp (:not :mt)) (:and :ecl (:not :threads))
+                                (:and :sbcl (:not :sb-thread))))
+                "lparallel"))
+  :pathname "parallel/"
+  :serial t
+  :components ((:file "package")
+               (:file "workers")
+               (:file "lparallel" :if-feature (:not (:or :cmucl (:and :clisp (:not :mt)) (:and :ecl (:not :threads))
+                                                     (:and :sbcl (:not :sb-thread))))))
+  :in-order-to ((asdf:test-op (asdf:test-op "cl-photonic/parallel-tests"))))
+
+(asdf:defsystem "cl-photonic/parallel-tests"
+  :description "The cl-falsify test suite for cl-photonic/parallel."
+  :version "0.6.0"
+  :author "Claude (Anthropic)"
+  :maintainer "\"the Phoeron\" Colin J.E. Lupton <thephoeron@protonmail.com>"
+  :license "MIT"
+  :depends-on ("cl-photonic/parallel" "cl-photonic/tests")
+  :pathname "parallel-tests/"
+  :serial t
+  :components ((:file "package")
+               (:file "workers")
+               (:file "threads" :if-feature (:not (:or :cmucl (:and :clisp (:not :mt)) (:and :ecl (:not :threads))
+                                                   (:and :sbcl (:not :sb-thread))))))
+  :perform (asdf:test-op (op c)
+             (uiop:symbol-call '#:cl-falsify '#:test-system "CL-PHOTONIC/PARALLEL-TESTS:ALL")))

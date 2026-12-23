@@ -700,7 +700,9 @@ residual R, which isn't empty: what a least-squares step solves."
          (p (floor (length jac) m))
          (jtj (make-array (list p p) :element-type 'double-float))
          (jtr (make-parts p)))
-    (declare (type (integer 0 (#.array-dimension-limit)) p))
+    (declare (type (integer 0 (#.array-dimension-limit)) p)
+             ;; without this, Clozure CL 1.14 takes the sum below for the array
+             (type (simple-array double-float (* *)) jtj))
     ;; one task a row, from the diagonal on, and its mirror: each entry is one
     ;; whole sum, so that its rounding doesn't depend on who computes it
     (map-tasks (lambda (a)
