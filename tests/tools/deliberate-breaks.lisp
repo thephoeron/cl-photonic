@@ -1073,7 +1073,7 @@ with OLD replaced by NEW."
      ((:edit "gaussian" "(let ((target (* (funcall uniform) previous))" "(let ((target (* (funcall uniform) previous 1/2))"))
      (cl-photonic/tests::gaussian-samples-fit))
     ("click sampling makes a mode dark half as often"
-     ((:edit "gaussian" "(if (< (* (aref numbers (+ (* i modes) k)) before) dark)" "(if (< (* (aref numbers (+ (* i modes) k)) before) (* 1/2 dark))"))
+     ((:edit "gaussian" "(if (< (* (svref (svref numbers i) k) before) dark)" "(if (< (* (svref (svref numbers i) k) before) (* 1/2 dark))"))
      (cl-photonic/tests::gaussian-samples-fit))
     ("nothing is flushed in the Gaussian layer"
      ((:edit "gaussian" "(if (< (abs x) +negligible+) 0d0 x)" "x"))
@@ -1419,7 +1419,12 @@ with OLD replaced by NEW."
      ((:edit "hardware" "(let* ((d (copy-seq drives))" "(let* ((d drives)"))
      (cl-photonic/tests::any-order-gives-the-same-bits))
     ("click samples draw their numbers mode by mode"
-     ((:edit "gaussian" "(aref numbers (+ (* i modes) k)) before)" "(aref numbers (+ (* k count) i)) before)"))
+     ((:edit "gaussian" "(dotimes (i count numbers)
+      (let ((uniform (funcall source i)) (row (make-array modes)))
+        (dotimes (k modes) (setf (svref row k) (funcall uniform)))
+        (setf (svref numbers i) row)))" "(dotimes (i count) (setf (svref numbers i) (make-array modes)))
+    (dotimes (k modes numbers)
+      (dotimes (i count) (setf (svref (svref numbers i) k) (funcall (funcall source i)))))"))
      (cl-photonic/tests::click-samples-in-turn))
     ("click samples leave one probability of the table uncomputed"
      ((:edit "gaussian" "(setf (gethash mask table) q))" "(setf (gethash mask table) (if (= mask 3) 1d0 q)))"))

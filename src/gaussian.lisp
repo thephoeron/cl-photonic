@@ -849,13 +849,13 @@ of the marginal of the first k + 1 modes for each mode k."
                      (return))))))))
 
 (defun drawn-numbers (count modes source)
-  "MODES uniform numbers for each of COUNT samples, sample after sample in one
-vector, from SOURCE, the function of SAMPLE-SOURCES."
-  (let ((numbers (make-array (* count modes))))
+  "A vector of COUNT vectors, one for each sample, of MODES uniform numbers,
+drawn sample after sample from SOURCE, the function of SAMPLE-SOURCES."
+  (let ((numbers (make-array count)))
     (dotimes (i count numbers)
-      (let ((uniform (funcall source i)))
-        (dotimes (k modes)
-          (setf (aref numbers (+ (* i modes) k)) (funcall uniform)))))))
+      (let ((uniform (funcall source i)) (row (make-array modes)))
+        (dotimes (k modes) (setf (svref row k) (funcall uniform)))
+        (setf (svref numbers i) row)))))
 
 (defun dark-here-table (state table mode seen)
   "For each bit mask of clicks in the vector SEEN, among the modes below MODE of
@@ -900,7 +900,7 @@ needs can be computed at the same time."
       (let ((dark-here (dark-here-table state table k clicks)))
         (dotimes (i count)
           (let ((dark (gethash (aref clicks i) dark-here)) (before (aref previous i)))
-            (if (< (* (aref numbers (+ (* i modes) k)) before) dark)
+            (if (< (* (svref (svref numbers i) k) before) dark)
                 (setf (aref previous i) dark)
                 (setf (aref clicks i) (logior (aref clicks i) (ash 1 k))
                       (aref previous i) (max 0d0 (- before dark))))))))
