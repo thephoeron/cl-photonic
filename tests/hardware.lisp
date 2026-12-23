@@ -322,6 +322,20 @@ D(PHI) e^(i PSI/2) R(theta), or e^(i PSI/2) R(theta) D(PHI), theta = (pi - PSI)/
 ;;; ------------------------------------------------------------------
 ;;; F7.2  Presets
 
+(deftest hardware-programming-keeps-its-bits
+    (:suite hardware :trials 60 :evidence (:max-failure-rate 1/20)
+     :claim "The typed loops of the programming search give exactly the numbers of 0.3.0's: the transfer matrix, and the drives after 1 to 3 steps, for processors of 2 to 5 modes in every layout and convention, with coupler errors, crosstalk and loss")
+  (with-factors ((n (integers 2 5)) (iterations (integers 1 3)) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (p (random-processor prng n :errors 1/20 :crosstalk 1/50))
+           (u (haar (prng-below prng (expt 2 40)) n))
+           (start (mesh-drives p (mesh-for p u)))
+           (scaled (cl-photonic/hardware::loss-scaled-target p u))
+           (drives (program-unitary p u :iterations iterations)))
+      (expect-equal (cl-photonic/tests/reference::refine p (copy-seq start) scaled iterations) drives :test #'equalp)
+      (expect-equal (cl-photonic/tests/reference::transfer-from-phases p (element-phases p drives))
+                    (transfer-matrix p drives) :test #'equalp))))
+
 (deftest hardware-quix-preset-published-figures (:suite hardware :claim "The QuiX 20-mode preset has the published architecture (20 modes, 190 cells, 380 elements, a Clements mesh of TBS-then-PS cells) and reproduces the published losses: 0.9 dB per facet, 0.07 dB/cm and 2.9 dB insertion loss, nominally and from its transfer matrix")
   (let ((q (quix-20-mode-processor)))
     (expect-equal 20 (processor-modes q))
@@ -734,7 +748,7 @@ something else."
                        when (eq (symbol-package s) (find-package layer))
                          collect (symbol-name s))
                  #'string<)))
-    (expect-equal (list "COMPLEX-MATRIX-P" "ENSURE-UNITARY" "MAKE-COMPLEX-MATRIX") (imported-from '#:cl-photonic/matrices))
+    (expect-equal (list "COMPLEX-MATRIX-P" "ENSURE-UNITARY" "MAKE-COMPLEX-MATRIX" "MAKE-PARTS" "PARTS") (imported-from '#:cl-photonic/matrices))
     (expect-equal (list "CELL-CONVENTIONS" "CLEMENTS-DECOMPOSITION" "LAYOUT-MODES" "MESH-CELL-MODE" "MESH-CELL-PHI"
                         "MESH-CELL-THETA" "MESH-CELLS" "MESH-CONVENTION" "MESH-MODES" "MESH-P" "RECK-DECOMPOSITION")
                   (imported-from '#:cl-photonic/meshes))))

@@ -289,7 +289,9 @@ loss and partial distinguishability.")
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
                 #:make-complex-matrix
-                #:ensure-unitary)
+                #:ensure-unitary
+                #:parts
+                #:make-parts)
   (:import-from #:cl-photonic/meshes
                 #:cell-conventions
                 #:mesh-p
