@@ -796,6 +796,64 @@ the wrong kind and NOT-UNITARY when TARGET isn't unitary."
       (values (copy-seq drives) (distance drives) (distance start)))))
 
 ;;; ------------------------------------------------------------------
+;;; Control units: what decides mid-run (ROADMAP.md, 0.7.0)
+
+(defstruct (control-unit (:constructor %make-control-unit) (:copier nil))
+  "What reads detectors and sets phase shifters while the light waits.  See
+MAKE-CONTROL-UNIT."
+  (name "" :type string :read-only t)
+  (inputs nil :type (or null (integer 0)) :read-only t)
+  (outputs nil :type (or null (integer 0)) :read-only t)
+  (delay 0d0 :type double-float :read-only t)
+  (line-loss 0.2d0 :type double-float :read-only t)
+  (line-index 1.468d0 :type double-float :read-only t)
+  (sources '() :type list :read-only t))
+
+(setf (documentation 'control-unit-p 'function) "True when the argument is a control unit."
+      (documentation 'control-unit-name 'function) "The control unit's name, a string."
+      (documentation 'control-unit-inputs 'function) "How many detectors the control unit can read, or NIL for any number."
+      (documentation 'control-unit-outputs 'function) "How many phase shifters the control unit can set, or NIL for any number."
+      (documentation 'control-unit-delay 'function) "The time from a detector's signal to settled phase shifters, in ns."
+      (documentation 'control-unit-line-loss 'function) "The loss of the line the light waits in, in dB per km."
+      (documentation 'control-unit-line-index 'function) "The group index of the line the light waits in."
+      (documentation 'control-unit-sources 'function) "Where each of the control unit's figures comes from, a list as PROCESSOR-SOURCES gives.")
+
+(defun make-control-unit (&key (name "") inputs outputs (delay 0) (line-loss 0.2d0) (line-index 1.468d0) sources)
+  "The electronics of a feed-forward device: it reads up to INPUTS detectors
+and sets up to OUTPUTS phase shifters, each a non-negative integer or NIL, the
+default, for any number, DELAY after the detectors fire (ns, from 0, the
+default, to 1e9).  The light spends the delay in a line of LINE-LOSS (dB per
+km, from 0 to 1e6) and the group index LINE-INDEX (from 1 to 10); the defaults,
+0.2 dB per km and 1.468, are typical of telecom fibre and assumptions.  NAME is
+a string, and SOURCES a list of (parameter value status source) entries, as the
+presets give.
+
+Phase noise while the light waits is not modelled.  Signals ARGUMENT-ERROR for
+anything else."
+  (flet ((fail (name value expected) (argument-fail 'make-control-unit name value expected)))
+    (unless (stringp name) (fail 'name name "a string"))
+    (unless (typep inputs '(or null (integer 0))) (fail 'inputs inputs "NIL or a non-negative integer"))
+    (unless (typep outputs '(or null (integer 0))) (fail 'outputs outputs "NIL or a non-negative integer"))
+    (unless (proper-list-p sources) (fail 'sources sources "a list"))
+    (%make-control-unit :name (copy-seq name) :inputs inputs :outputs outputs
+                        :delay (check-real 'make-control-unit 'delay delay 0 1000000000)
+                        :line-loss (check-real 'make-control-unit 'line-loss line-loss 0 1000000)
+                        :line-index (check-real 'make-control-unit 'line-index line-index 1 10)
+                        :sources (copy-tree sources))))
+
+(defun control-unit-transmission (control)
+  "The probability that a photon outlives waiting for the control unit CONTROL
+once: exactly 1 without a delay, and 0 when it is below 1e-120."
+  (unless (control-unit-p control)
+    (argument-fail 'control-unit-transmission 'control control "a control unit (MAKE-CONTROL-UNIT)"))
+  ;; light covers 0.299792458 m in a ns
+  (let* ((kilometres (/ (* 0.299792458d-3 (control-unit-delay control)) (control-unit-line-index control)))
+         (loss (* kilometres (control-unit-line-loss control))))
+    (cond ((< loss 1d-30) 1d0)
+          ((> loss 1200) 0d0)
+          (t (expt 10 (- (/ loss 10)))))))
+
+;;; ------------------------------------------------------------------
 ;;; F7.4  Simulated characterisation
 
 (defun log-factorial (k)
@@ -1050,6 +1108,23 @@ the identity), as MAKE-PROCESSOR takes them."
                 (list :phase-responses (if (eq phase-responses +identity-response+) :identity :set) :assumption
                       "not published; the paper says each element's phase-voltage relation is characterised and tunes over more than 2 pi")
                 (list :tbs-model :mach-zehnder :assumption "not published whether the TBS is a Mach-Zehnder of two couplers"))))))
+
+(defun quix-control-unit (&key (line-loss 0.2d0) (line-index 1.468d0))
+  "QuiX's control unit for feed-forward, as the company announced it in 2026:
+32 inputs, 32 outputs and about 150 ns from a detector's signal to a settled
+phase.  Those figures come from a press release, not a paper.  What the light
+waits in isn't said, so LINE-LOSS and LINE-INDEX, as MAKE-CONTROL-UNIT takes
+them, are assumptions: with the defaults 150 ns are 30.6 m of fibre and cost
+0.006 dB."
+  (let ((release "QuiX Quantum's press release of June 2026, as The Quantum Insider reproduced it on 2026-06-03"))
+    (make-control-unit
+     :name "QuiX control unit" :inputs 32 :outputs 32 :delay 150
+     :line-loss line-loss :line-index line-index
+     :sources (list (list :inputs 32 :published release)
+                    (list :outputs 32 :published release)
+                    (list :delay-ns 150 :published (joined release ": about 150 ns"))
+                    (list :line-loss-db-per-km line-loss :assumption "not published; the default is typical of telecom fibre")
+                    (list :line-index line-index :assumption "not published; the default is typical of telecom fibre")))))
 
 (defun alquor-processor (modes &key (insertion-loss 4) (path-length 3) coupler-errors crosstalk
                                  (phase-responses +identity-response+))

@@ -707,17 +707,36 @@ from photon counts.")
            #:alquor-processor
            #:quandela-processor
            #:quandela-source
-           #:random-coupler-errors))
+           #:random-coupler-errors
+           #:control-unit
+           #:make-control-unit
+           #:control-unit-p
+           #:control-unit-name
+           #:control-unit-inputs
+           #:control-unit-outputs
+           #:control-unit-delay
+           #:control-unit-line-loss
+           #:control-unit-line-index
+           #:control-unit-sources
+           #:control-unit-transmission
+           #:quix-control-unit))
 (setf (documentation (find-package '#:cl-photonic/hardware) t)
       "Models of programmable photonic processors: processor
 descriptions, QuiX Quantum and Quandela presets from their published figures,
-programming under imperfections and simulated characterisation.")
+programming under imperfections, simulated characterisation and the control
+units that feed-forward needs.")
 
 (defpackage #:cl-photonic/devices
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/matrices
+                #:copy-matrix
+                #:identity-matrix
+                #:complex-matrix-p
+                #:ensure-unitary)
   (:import-from #:cl-photonic/meshes
                 #:mesh-p
-                #:mesh-unitary)
+                #:mesh-unitary
+                #:clements-decomposition)
   (:import-from #:cl-photonic/permanents
                 #:*photon-limit*)
   (:import-from #:cl-photonic/photons
@@ -743,7 +762,19 @@ programming under imperfections and simulated characterisation.")
                 #:photon-source-modes
                 #:source-distribution
                 #:source-samples)
+  (:import-from #:cl-photonic/adaptive
+                #:make-adaptive-program
+                #:adaptive-program-steps
+                #:adaptive-distribution
+                #:adaptive-samples)
   (:import-from #:cl-photonic/hardware
+                #:make-processor
+                #:processor-convention
+                #:control-unit-p
+                #:control-unit-inputs
+                #:control-unit-outputs
+                #:control-unit-transmission
+                #:make-control-unit
                 #:processor-p
                 #:processor-name
                 #:processor-modes
@@ -766,6 +797,7 @@ programming under imperfections and simulated characterisation.")
            #:device-calibration
            #:set-phases
            #:program-device
+           #:program-feed-forward
            #:inject
            #:detect
            #:characterise-device
@@ -780,6 +812,9 @@ programming under imperfections and simulated characterisation.")
            #:make-simulated-device
            #:make-quix-device
            #:make-quandela-device
+           #:feed-forward-device
+           #:feed-forward-device-control
+           #:make-feed-forward-device
            #:sample-record
            #:make-sample-record
            #:sample-record-p

@@ -30,11 +30,14 @@
                 #:make-complex-matrix
                 #:identity-matrix
                 #:permutation-matrix
-                #:random-unitary)
+                #:random-unitary
+                #:adjoint
+                #:matrix*)
   (:import-from #:cl-photonic/photons
                 #:fock-state-p
                 #:make-fock-state
                 #:photon-count
+                #:embed-unitary
                 #:detection-types
                 #:uniform-gram-matrix)
   (:import-from #:cl-photonic/devices
@@ -47,6 +50,7 @@
                 #:device-calibration
                 #:set-phases
                 #:program-device
+                #:program-feed-forward
                 #:inject
                 #:detect
                 #:characterise-device

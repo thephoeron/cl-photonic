@@ -186,6 +186,13 @@ many trials, drawn from the stream of SEED."
                (let ((device (make-simulated-device processor :clock (constantly 0))))
                  (inject device input)
                  (mapcar #'sample-record-pattern (detect device 9 :random-state (draws))))))
+       (cons :records-of-feed-forward
+             (lambda ()
+               (let ((device (make-feed-forward-device processor :clock (constantly 0) :control (quix-control-unit))))
+                 (program-feed-forward device (adaptive-program-steps program))
+                 (inject device input)
+                 (mapcar (lambda (record) (list (sample-record-pattern record) (sample-record-phases record)))
+                         (detect device 9 :random-state (draws))))))
        (cons :table (lambda () (output-distribution u input)))
        (cons :table-of-differing-photons (lambda () (output-distribution u input :gram gram)))
        (cons :table-with-loss (lambda () (lossy-output-distribution lossy input)))

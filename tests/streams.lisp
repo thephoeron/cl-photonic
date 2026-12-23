@@ -102,6 +102,13 @@
                                                                                     :network (constantly (balanced)))))
                                                input 20 :random-state s)))
                      (list 'detect (lambda (s) (mapcar #'sample-record-pattern (detect device 20 :random-state s))))
+                     (list 'detect-with-feed-forward
+                           (lambda (s)
+                             (let ((device (make-feed-forward-device (make-processor 4))))
+                               (program-device device u)
+                               (program-feed-forward device (list (list :read '(0) :to '(1 2) :network (constantly (balanced)))))
+                               (inject device input)
+                               (mapcar #'sample-record-pattern (detect device 20 :random-state s)))))
                      (list 'characterise-device (lambda (s) (characterise-device device :photons 1d4 :random-state s))))
           do (let* ((stream (make-random-stream 11))
                     (first (funcall function stream))

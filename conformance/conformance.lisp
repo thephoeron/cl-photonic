@@ -36,7 +36,7 @@ for a device whose samples follow its exact distribution.")
 
 (defparameter *operations*
   '(device-modes device-detection device-simulated-p device-phases device-calibration set-phases
-    program-device inject detect characterise-device exact-distribution)
+    program-device program-feed-forward inject detect characterise-device exact-distribution)
   "Every operation of the protocol that a device may leave out, in the
 order the suite calls them: INJECT comes before what needs an input.")
 
@@ -137,6 +137,7 @@ a random input.  Returns the input."
      (funcall operation device))
     (set-phases (set-phases device (if (%supports-p device 'device-phases) (device-phases device) #())))
     (program-device (program-device device (identity-matrix modes)))
+    (program-feed-forward (program-feed-forward device '()))
     (inject (inject device (make-fock-state modes)))
     (detect (detect device 1))))
 
@@ -625,6 +626,142 @@ photon.  Returns the source."
         (expect-equal 0 (hash-table-count counts) :description "no pattern outside the distribution")))))
 
 ;;; ------------------------------------------------------------------
+;;; Feed-forward (ROADMAP.md, 0.7.0)
+
+(defun %feed-forward-device (&rest operations)
+  "A new device under test with feed-forward, which supports every one of
+OPERATIONS.  Skips the current test for any other, and for one of fewer than
+three modes: one to read and two to change."
+  (let ((device (apply #'%fresh-device 'device-modes 'program-feed-forward 'inject operations)))
+    (when (< (device-modes device) 3)
+      (%skip "the device has fewer than three modes"))
+    device))
+
+(defun %set-steps (device steps)
+  "Set the feed-forward STEPS of DEVICE.  Skips the current test when they are
+more than the device can do."
+  (handler-bind ((photonic-error (lambda (c) (%skip "the device refused the steps: ~A" c))))
+    (program-feed-forward device steps)))
+
+(defun %prepare-feed-forward (device prng)
+  "Program DEVICE and inject light as %PREPARE does, and set one step: it reads
+one mode, and sends two others through one of two Haar-random networks, the
+first when it reads nothing.  Returns the input and the mode read."
+  (destructuring-bind (read a b . rest) (%random-permutation prng (device-modes device))
+    (declare (ignore rest))
+    (let ((input (%prepare device prng))
+          (dark (random-unitary 2 :uniform (%uniform prng)))
+          (bright (random-unitary 2 :uniform (%uniform prng))))
+      (%set-steps device (list (list :read (list read) :to (list a b)
+                                     :network (lambda (record) (if (zerop (first record)) dark bright)))))
+      (values input read))))
+
+(deftest feed-forward-follows-the-reading
+    (:suite device-conformance
+     :claim "On a universal device, a photon meets a balanced beam splitter and another a random network W on one of its outputs and a third mode; with W undone when the other output shows the first photon, the second always comes out where it went in or is lost, and with W undone and a balanced beam splitter after it otherwise, two photons left never part: the exact probability of anything else is at most ten times the tolerance squared times the number of modes")
+  (with-factors ((seed (%seeds)))
+    (let* ((device (%feed-forward-device 'program-device 'exact-distribution))
+           (modes (device-modes device))
+           (prng (make-prng seed))
+           (half (sqrt 0.5d0))
+           (splitter (make-complex-matrix 2 2 :initial-contents (list (list half half) (list half (- half)))))
+           (scrambler (random-unitary 2 :uniform (%uniform prng)))
+           (undone (adjoint scrambler)))
+      (unless (device-universal-p device)
+        (%skip "the device isn't universal"))
+      (when (< (%photons device) 2)
+        (%skip "fewer than two photons"))
+      (destructuring-bind (read a b . rest) (%random-permutation prng modes)
+        (declare (ignore rest))
+        (program-device device (matrix* (embed-unitary scrambler (list a b) modes)
+                                        (embed-unitary splitter (list read a) modes)))
+        (inject device (make-fock-state modes (list read b)))
+        (%set-steps device (list (list :read (list read) :to (list a b)
+                                       :network (lambda (record)
+                                                  (if (plusp (first record)) undone (matrix* splitter undone))))))
+        (let ((stray (loop for (pattern . probability) in (exact-distribution device)
+                           when (and (plusp (nth a pattern))
+                                     (or (plusp (nth read pattern)) (plusp (nth b pattern))))
+                             sum probability)))
+          (observe :stray stray)
+          (expect (<= stray (+ (* 10 modes (expt *tolerance* 2)) 1d-12))
+                  (format nil "probability ~A of going elsewhere" stray)))))))
+
+(deftest feed-forward-records-are-complete
+    (:suite device-conformance
+     :claim "With a step set, DETECT returns as many sample records as asked, each a pattern of the device's modes with the device's name and the injected input, and records with the same reading have the same phases")
+  (with-factors ((seed (%seeds)) (count (integers 0 9)))
+    (let* ((device (%feed-forward-device 'detect))
+           (prng (make-prng seed)))
+      (multiple-value-bind (input read) (%prepare-feed-forward device prng)
+        (let ((records (%detect device count prng))
+              (phases (make-hash-table)))
+          (expect-equal count (length records))
+          (expect (every #'sample-record-p records) "all sample records")
+          (dolist (record records)
+            (let ((pattern (sample-record-pattern record)))
+              (expect-equal (device-modes device) (length pattern) :description "a count for each mode")
+              (expect-equal input (sample-record-input record))
+              (expect-equal (device-name device) (sample-record-device record))
+              (let ((dark (zerop (nth read pattern))))
+                (expect (equalp (sample-record-phases record)
+                                (or (gethash dark phases) (setf (gethash dark phases) (sample-record-phases record))))
+                        "the same reading, the same phases")))))))))
+
+(deftest feed-forward-distribution-is-one
+    (:suite device-conformance
+     :claim "With a step set, EXACT-DISTRIBUTION gives each pattern of the device's modes at most once, none with more photons than were injected, with probabilities of at least 0 that sum to 1 within 1e-9")
+  (with-factors ((seed (%seeds)))
+    (let* ((device (%feed-forward-device 'exact-distribution))
+           (input (%prepare-feed-forward device (make-prng seed)))
+           (distribution (exact-distribution device))
+           (patterns (mapcar #'car distribution)))
+      (expect (every (lambda (p) (and (fock-state-p p) (= (length p) (device-modes device)))) patterns)
+              "patterns of the device's modes")
+      (expect (every (lambda (p) (<= (photon-count p) (photon-count input))) patterns) "no photons from nowhere")
+      (expect-equal (length patterns) (length (remove-duplicates patterns :test #'equal)) :description "each once")
+      (expect (every (lambda (entry) (typep (cdr entry) '(real 0))) distribution) "no negative probability")
+      (expect (< (abs (- 1 (reduce #'+ distribution :key #'cdr))) 1d-9) "they sum to 1"))))
+
+(deftest feed-forward-samples-fit-the-distribution
+    (:suite device-conformance
+     :claim "With a step set, how often each pattern occurs among the device's samples is consistent with its exact probability, by the exact binomial test with a chance of a false alarm of at most 1e-6 a trial, and no pattern outside the distribution occurs")
+  (with-factors ((seed (%seeds)))
+    (let* ((device (%feed-forward-device 'detect 'exact-distribution))
+           (prng (make-prng seed)))
+      (%prepare-feed-forward device prng)
+      (let* ((distribution (exact-distribution device))
+             (alpha (/ *false-alarm-rate* (* 2 (length distribution))))
+             (logs (%log-factorials *runs*))
+             (counts (%tally (mapcar #'sample-record-pattern (%detect device *runs* prng)))))
+        (loop for (pattern . probability) in distribution
+              do (let ((count (gethash pattern counts 0)))
+                   (expect (%consistent-p count probability alpha logs)
+                           (format nil "~S: ~D of ~D runs, probability ~A" pattern count *runs* probability))
+                   (remhash pattern counts)))
+        (expect-equal 0 (hash-table-count counts) :description "no pattern outside the distribution")))))
+
+(deftest feed-forward-can-be-taken-back
+    (:suite device-conformance
+     :claim "With its steps set to none, a device is as it was before it had any: its records have the device's phases, and its exact distribution is the same")
+  (with-factors ((seed (%seeds)))
+    (let* ((device (%feed-forward-device))
+           (prng (make-prng seed))
+           (exact (%supports-p device 'exact-distribution)))
+      (%prepare device prng)
+      (let ((before (and exact (exact-distribution device))))
+        (destructuring-bind (read a b . rest) (%random-permutation prng (device-modes device))
+          (declare (ignore rest))
+          (%set-steps device (list (list :read (list read) :to (list a b)
+                                         :network (constantly (random-unitary 2 :uniform (%uniform prng)))))))
+        (expect-equal '() (program-feed-forward device '()) :description "no steps")
+        (when exact
+          (expect-equal before (exact-distribution device)))
+        (when (and (%supports-p device 'detect) (%supports-p device 'device-phases))
+          (dolist (record (%detect device 3 prng))
+            (expect (equalp (device-phases device) (sample-record-phases record)) "the device's phases")))))))
+
+;;; ------------------------------------------------------------------
 ;;; Characterisation and bad arguments
 
 (deftest characterisation-is-recorded
@@ -653,6 +790,13 @@ arguments."
               (lambda () (program-device device (identity-matrix (1+ modes)))))
         (list 'program-device "a target that isn't unitary"
               (lambda () (program-device device (make-complex-matrix modes modes :initial-element 2))))
+        (list 'program-feed-forward "steps that aren't a list" (lambda () (program-feed-forward device :steps)))
+        (list 'program-feed-forward "a step that reads a mode the device doesn't have"
+              (lambda () (program-feed-forward device (list (list :read (list modes))))))
+        (list 'program-feed-forward "a mode read twice"
+              (lambda () (program-feed-forward device (list (list :read '(0)) (list :read '(0))))))
+        (list 'program-feed-forward "a network without a function"
+              (lambda () (program-feed-forward device (list (list :read '(0) :to '(1) :network :network)))))
         (list 'inject "an input that isn't a Fock state" (lambda () (inject device :light)))
         (list 'inject "an input of too many modes" (lambda () (inject device (make-fock-state (1+ modes)))))
         (list 'inject "a negative photon count"
@@ -662,7 +806,7 @@ arguments."
 
 (deftest bad-arguments-are-refused
     (:suite device-conformance
-     :claim "Phases, targets, inputs and run counts that no device can take signal a PHOTONIC-ERROR")
+     :claim "Phases, targets, feed-forward steps, inputs and run counts that no device can take signal a PHOTONIC-ERROR")
   (let* ((device (%fresh-device 'device-modes))
          (modes (device-modes device)))
     (when (%supports-p device 'inject)
