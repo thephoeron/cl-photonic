@@ -11,7 +11,8 @@ probabilities, distributions and samples. It uses `common-lisp` and
 `*unitarity-tolerance*` from [`cl-photonic/matrices`](matrices.md),
 `loop-hafnian` and `*hafnian-limit*` from [`cl-photonic/hafnians`](hafnians.md),
 and `fock-state-p`, `detection-types` and `output-patterns` from
-[`cl-photonic/photons`](photons.md).
+[`cl-photonic/photons`](photons.md). One internal function, the source of
+uniform numbers, comes from [`cl-photonic/streams`](streams.md).
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them.
@@ -350,7 +351,8 @@ value the probability left out.
 *count* samples of what detectors of the type *detection* report, as a fresh
 list of patterns, drawn as described above. Uniform numbers come from
 *uniform*, a function of no arguments returning reals in [0, 1), when given,
-and otherwise from *random-state*.
+and otherwise from *random-state*, a random state or a [random
+stream](streams.md), which gives each sample a substream of its own.
 
 ## Limits and underflow
 

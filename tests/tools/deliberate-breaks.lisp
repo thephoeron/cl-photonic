@@ -43,7 +43,7 @@ only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/permanents:*photon-limit*)
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
+    (dolist (name '("package" "conditions" "streams" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
                     "sampling" "hardware" "devices" "reports" "cl-photonic" "conformance/conformance"
                     "tests/statistics" "tests/permanents" "tests/hafnians" "tests/photons" "tests/sampling"
                     "tests/gaussian" "tests/hardware" "tests/devices" "tests/reports"))
@@ -247,10 +247,10 @@ with OLD replaced by NEW."
      ((:edit "matrices" "(radius (sqrt (- (log u1))))" "(radius (sqrt u1))"))
      (cl-photonic/tests::haar-distribution))
     ("RANDOM-UNITARY ignores its uniforms"
-     ((:edit "matrices" "(cond (uniform" "(cond (nil"))
+     ((:edit "streams" "(cond (uniform" "(cond (nil"))
      (cl-photonic/tests::random-unitary-known))
     ("a uniform outside [0, 1) is accepted"
-     ((:edit "matrices" "(unless (and (realp u) (<= 0 u) (< u 1))" "(unless (realp u)"))
+     ((:edit "streams" "(unless (and (realp u) (<= 0 u) (< u 1))" "(unless (realp u)"))
      (cl-photonic/tests::random-unitary-known))
     ("dotted lists pass the matrices layer's sequence check"
      ((:edit "matrices" "((atom (cdr fast)) (return nil))" "((atom (cdr fast)) (return t))"))
@@ -353,34 +353,42 @@ with OLD replaced by NEW."
     ("the meshes package exports a stray symbol"
      ((export (intern "STRAY-MESH" '#:cl-photonic/meshes) '#:cl-photonic/meshes))
      (cl-photonic/tests::every-meshes-export-is-covered))
-    ("Ryser's sign starts at + for one column"
-     ((:edit "permanents" "(sign -1))" "(sign 1))"))
-     (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
+    ("a chunk of Ryser's sum starts with the sign + wherever it starts"
+     ((:edit "permanents" "(sign (if (evenp first) 1d0 -1d0)))" "(sign 1d0))"))
+     (cl-photonic/tests::permanents-in-chunks cl-photonic/tests::permanents-of-several-chunks))
     ("Ryser drops the factor (-1)^N"
-     ((:edit "permanents" "(if (oddp n)" "(if nil"))
+     ((:edit "permanents" "(when (and ryser (oddp n))" "(when nil"))
      (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
     ("Ryser adds a column back when it leaves the subset"
-     ((:edit "permanents" "(decf (aref sum-re i) (aref re (+ base i)))" "(incf (aref sum-re i) (aref re (+ base i)))"))
+     ((:edit "permanents" "(term base (if (logbitp j code) 1d0 -1d0))" "(term base 1d0)"))
      (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
     ("Ryser leaves -0.0 in a zero part"
-     ((:edit "permanents" "(complex (- 0d0 total-re) (- 0d0 total-im))" "(complex (- total-re) (- total-im))"))
+     ((:edit "permanents" "(setf total-re (- 0d0 total-re) total-im (- 0d0 total-im))" "(setf total-re (- total-re) total-im (- total-im))"))
      (cl-photonic/tests::permanent-known))
     ("the Gray code flips the highest bit, not the lowest"
      ((:edit "permanents" "`(1- (integer-length (logand ,k (- ,k))))" "`(1- (integer-length ,k))"))
      (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
     ("Glynn's sign never alternates"
-     ((:edit "permanents" "(setf sign (- sign))
-               (if (zerop (aref minus i))" "(if (zerop (aref minus i))"))
+     ((:edit "permanents" "(twice (if (logbitp bit code) 2d0 -2d0)))
+                 (declare (type (integer 0 61) bit) (type fixnum base) (type double-float twice))
+                 (setf sign (- sign)
+                       code"
+                         "(twice (if (logbitp bit code) 2d0 -2d0)))
+                 (declare (type (integer 0 61) bit) (type fixnum base) (type double-float twice))
+                 (setf code"))
      (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
     ("Glynn changes a column sum by once a row, not twice"
-     ((:edit "permanents" "(decf (aref sum-re j) (* 2d0 (aref re (+ base j))))" "(decf (aref sum-re j) (aref re (+ base j)))"))
+     ((:edit "permanents" "(twice (if (logbitp bit code) 2d0 -2d0))" "(twice (if (logbitp bit code) 1d0 -1d0))"))
      (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
     ("Glynn leaves out the all-plus term"
-     ((:edit "permanents" "(accumulate-product n sum-re sum-im total-re total-im sign)
-    (loop" "(loop"))
+     ((:edit "permanents" "(term 0 0d0)
+      (loop for k of-type (unsigned-byte 62) from (1+ first) below (+ first count)
+            do (let* ((bit"
+                         "(loop for k of-type (unsigned-byte 62) from (1+ first) below (+ first count)
+            do (let* ((bit"))
      (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
     ("Glynn divides by 2^N, not 2^(N-1)"
-     ((:edit "permanents" "(scale-float 1d0 (- 1 n))" "(scale-float 1d0 (- n))"))
+     ((:edit "permanents" "(if ryser exponent (- exponent (1- n)))" "(if ryser exponent (- exponent n))"))
      (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
     ("the product of the sums conjugates as it goes"
      ((:edit "permanents" "pq (+ (* pr b) (* pq a))" "pq (- (* pr b) (* pq a))"))
@@ -453,16 +461,19 @@ with OLD replaced by NEW."
       #C(0d0 0d0)"))
      (cl-photonic/tests::two-photon-known))
     ("the probability ignores the Gram matrix"
-     ((:edit "photons" "(gram (partially-distinguishable-probability unitary input output gram))" "(nil nil)"))
+     ((:edit "photons" "(if gram
+        (cdr (first (interference-distribution unitary nil input (list output) gram)))"
+                      "(if nil
+        nil"))
      (cl-photonic/tests::gram-extremes-known cl-photonic/tests::hom-dip-visibility))
     ("the Gram weights drop their phases"
-     ((:edit "photons" "(setf weight (* weight (aref gram (aref sigma k) k)))" "(setf weight (* weight (abs (aref gram (aref sigma k) k))))"))
+     ((:edit "photons" "(scaled-entry (aref gram l k) 0)" "(scaled-entry (complex (abs (aref gram l k)) 0d0) 0)"))
      (cl-photonic/tests::partial-distinguishability-matches-fock-space))
     ("the input's norm is prod s_i! whatever the Gram matrix"
-     ((:edit "photons" "(* norm (coerce (factorial-product output) 'double-float))" "(* (factorial-product input) (coerce (factorial-product output) 'double-float))"))
+     ((:edit "photons" "(let ((norm (input-norm input gram)))" "(let ((norm (coerce (factorial-product input) (quote double-float))))"))
      (cl-photonic/tests::gram-extremes-known cl-photonic/tests::partial-distinguishability-matches-fock-space))
-    ("the permuted transfer matrix is not conjugated"
-     ((:edit "photons" "(conjugate (aref m l (aref sigma k)))" "(aref m l (aref sigma k))"))
+    ("the second photon's amplitude is not conjugated"
+     ((:edit "photons" "(* (aref amplitudes r k) (conjugate (aref amplitudes r l)))" "(* (aref amplitudes r k) (aref amplitudes r l))"))
      (cl-photonic/tests::gram-extremes-known cl-photonic/tests::partial-distinguishability-matches-fock-space))
     ("GRAM-MATRIX doesn't normalise the states"
      ((:edit "photons" "(map 'vector (lambda (x) (/ x norm)) v)" "v"))
@@ -539,12 +550,13 @@ with OLD replaced by NEW."
      ((:edit "photons" "(* (expt efficiency k) (expt (- 1 efficiency) (- n k))" "(* (expt (- 1 efficiency) k) (expt efficiency (- n k))"))
      (cl-photonic/tests::uniform-loss-known cl-photonic/tests::uniform-loss-matches-dilation))
     ("the uniform-loss shortcut ignores the Gram matrix"
-     ((:edit "photons" "(cond ((> k n) 0d0)
-          (gram" "(cond ((> k n) 0d0)
-          (nil"))
+     ((:edit "photons" "(if gram
+      (multiple-value-bind (transmission lost-light)"
+                      "(if nil
+      (multiple-value-bind (transmission lost-light)"))
      (cl-photonic/tests::uniform-loss-matches-dilation cl-photonic/tests::bunched-loss-interferes))
     ("the uniform dilation loses photons with probability eta"
-     ((:edit "photons" "(lose (sqrt (- 1 efficiency)))" "(lose (sqrt efficiency))"))
+     ((:edit "photons" "(lose (complex (sqrt (- 1 efficiency)) 0d0))" "(lose (complex (sqrt efficiency) 0d0))"))
      (cl-photonic/tests::uniform-loss-matches-dilation))
     ("the tests' Fock-space model forgets the factorials"
      ((:edit "tests/photons" "(* (expt (abs c) 2) (reduce #'* (mapcar #'factorial key)))" "(expt (abs c) 2)"))
@@ -564,15 +576,15 @@ with OLD replaced by NEW."
              "(order (let ((v (make-array n))) (dotimes (k n v) (setf (aref v k) k))))"))
      (cl-photonic/tests::clifford-clifford-matches-exact))
     ("the column-deleted minors drop Ryser's sign (-1)^|S|"
-     ((:edit "sampling" "(when (oddp size)
-                   (setf pr (- pr) pi* (- pi*)))" ""))
+     ((:edit "sampling" "(when (oddp g)
+                 (setf pr (- pr) pq (- pq)))" ""))
      (cl-photonic/tests::clifford-clifford-matches-exact cl-photonic/tests::sampling-known))
     ("the internal states are the Cholesky factor's rows, unconjugated"
      ((:edit "sampling" "(complex (aref (car c) k) (- (aref (cdr c) k)))" "(complex (aref (car c) k) (aref (cdr c) k))"))
      (cl-photonic/tests::distinguishable-sampling-matches-exact))
     ("Clifford-Clifford sampling ignores the Gram matrix"
-     ((:edit "sampling" "(clifford-clifford-sample unitary input-modes states uniform modes)"
-             "(clifford-clifford-sample unitary input-modes nil uniform modes)"))
+     ((:edit "sampling" "(clifford-clifford-sample unitary input-modes states (funcall source i) modes)"
+                      "(clifford-clifford-sample unitary input-modes nil (funcall source i) modes)"))
      (cl-photonic/tests::distinguishable-sampling-matches-exact cl-photonic/tests::sampling-known))
     ("lossy samples count the loss modes' photons in the network's modes"
      ((:edit "sampling" "(let ((mode (floor row d)))" "(let ((mode (mod (floor row d) modes)))"))
@@ -594,7 +606,7 @@ with OLD replaced by NEW."
      ((:edit "sampling" "(argument-fail operator 'gram gram \"a Gram matrix, which is positive semidefinite\")" "nil"))
      (cl-photonic/tests::sampling-argument-errors))
     ("a uniform source's numbers aren't checked"
-     ((:edit "sampling" "(argument-fail operator 'uniform u \"a real in [0, 1)\")" "nil"))
+     ((:edit "streams" "(argument-fail operator 'uniform u \"a real in [0, 1)\")" "nil"))
      (cl-photonic/tests::sampling-argument-errors))
     ("SAMPLE-DISTRIBUTION gives counts, not frequencies"
      ((:edit "sampling" "(/ (coerce n 'double-float) total)" "(coerce n 'double-float)"))
@@ -815,9 +827,9 @@ with OLD replaced by NEW."
      ((:edit "devices" "(list :id (incf (%calibrations device)) :method :characterised" "(list :id 1 :method :characterised"))
      (cl-photonic/tests::devices-characterise-known))
     ("the exact distribution ignores the detectors"
-     ((:edit "devices" "(detect-distribution (lossy-output-distribution (device-matrix device) input :gram (%gram device))
-                           (%detection device))" "(detect-distribution (lossy-output-distribution (device-matrix device) input :gram (%gram device))
-                           :number-resolving)"))
+     ((:edit "devices" ":gram (%gram device))
+                                  (%detection device))" ":gram (%gram device))
+                                  :number-resolving)"))
      (cl-photonic/tests::devices-samples-fit-exact-distribution))
     ("a threshold record may count two photons"
      ((:edit "devices" "(notevery (lambda (n) (<= n 1)) pattern)" "(notevery (lambda (n) (<= n 2)) pattern)"))
@@ -1008,16 +1020,16 @@ with OLD replaced by NEW."
      (cl-photonic/tests::every-reports-export-is-covered))
     ;; 0.3.0: hafnians
     ("a removal's factor leaves out its loops"
-     ((:edit "hafnians" "(add-shifted-product factor (aref g p) (aref g q) n)" ""))
+     ((:edit "hafnians" "(add-shifted-product re im factor (at p p) (at q q) degree n)" "nil"))
      (cl-photonic/tests::methods-agree-with-the-enumeration))
     ("the loop update forgets the path through q"
-     ((:edit "hafnians" "(add-shifted-product (aref g j) (aref g q) (aref pairs p j) n)" ""))
+     ((:edit "hafnians" "(add-shifted-product re im (at j j) (at q q) (at p j) degree n)" "nil"))
      (cl-photonic/tests::methods-agree-with-the-enumeration))
     (":SIGNS divides by twice too much"
-     ((:edit "hafnians" "(/ total (scale-float 1d0 (1- size)))" "(/ total (scale-float 1d0 size))"))
+     ((:edit "hafnians" "(if signs (1- size) 0)" "(if signs size 0)"))
      (cl-photonic/tests::hafnian-known cl-photonic/tests::methods-agree-with-the-enumeration))
-    ("the scale's power is off by a half"
-     ((:edit "hafnians" "(expt scale (/ size 2d0))" "(expt scale (/ (1+ size) 2d0))"))
+    ("the scale's power is one too many"
+     ((:edit "hafnians" "(- (* size e)" "(- (* (1+ size) e)"))
      (cl-photonic/tests::hafnian-known))
     ("the hafnian limit lets one more index through"
      ((:edit "hafnians" "(when (> size limit)" "(when (> size (1+ limit))"))
@@ -1096,6 +1108,104 @@ with OLD replaced by NEW."
 ;;; ------------------------------------------------------------------
 ;;; Characterisation"))
      (cl-photonic/tests::broken-devices-are-caught))
+    ;; 0.4.0: streams, exact scaling, chunks and the double sum.
+    ("one of Threefry's rotations is off by one"
+     ((:edit "streams" "(four-rounds 6 20 17 11 25 10 18 20)" "(four-rounds 6 20 17 11 25 10 18 21)"))
+     (cl-photonic/tests::threefry-vectors))
+    ("Threefry leaves out its last key"
+     ((:edit "streams" "(add-key 5 k0 k1 k2 k3)" "nil"))
+     (cl-photonic/tests::threefry-vectors))
+    ("substreams share their blocks with the stream's own numbers"
+     ((:edit "streams" "(derived-stream stream index 1)" "(derived-stream stream index 0)"))
+     (cl-photonic/tests::stream-numbers-known))
+    ("a substream depends on what was drawn before"
+     ((:edit "streams" "(derived-stream stream index 1)" "(derived-stream stream (+ index (%stream-block stream)) 1)"))
+     (cl-photonic/tests::streams-are-functions-of-key-and-position))
+    ("a block's second number is dropped"
+     ((:edit "streams" "(setf (%stream-waiting stream) (word-pair-uniform c d))" "nil"))
+     (cl-photonic/tests::stream-numbers-known))
+    ("a stream's numbers favour the low half"
+     ((:edit "streams" "(word-pair-uniform a b)))))" "(* 0.9d0 (word-pair-uniform a b))))))"))
+     (cl-photonic/tests::stream-numbers-are-uniform))
+    ("a sampler's call leaves the stream where it was"
+     ((:edit "streams" "(derived-stream stream (next-block stream) 2)" "(derived-stream stream (%stream-block stream) 2)"))
+     (cl-photonic/tests::streams-drive-every-random-function))
+    ("every sample draws from one source in turn"
+     ((:edit "streams" "(lambda (i) (uniform-source operator (substream fork i) nil))"
+             "(constantly (uniform-source operator fork nil))"))
+     (cl-photonic/tests::samples-known-on-every-lisp))
+    ("neighbouring samples share a substream"
+     ((:edit "streams" "(substream fork i)" "(substream fork (floor i 40))"))
+     (cl-photonic/tests::stream-samples-fit))
+    ("a stream is drawn from although :UNIFORM is given"
+     ((:edit "streams" "(cond (uniform
+         (unless" "(cond ((and uniform (not (random-stream-p random-state)))
+         (unless"))
+     (cl-photonic/tests::streams-argument-errors))
+    ("the streams package exports a stray symbol"
+     ((export (intern "STRAY-STREAM" '#:cl-photonic/streams) '#:cl-photonic/streams))
+     (cl-photonic/tests::every-streams-export-is-covered))
+    ("products are never floored"
+     ((:edit "permanents" "(setf pr (floored pr) pq (floored pq))" "nil"))
+     (cl-photonic/tests::permanents-do-not-underflow))
+    ("a permanent isn't scaled back"
+     ((:edit "permanents" "(complex (scaled-back total-re exponent) (scaled-back total-im exponent))" "(complex total-re total-im)"))
+     (cl-photonic/tests::permanent-known cl-photonic/tests::permanents-keep-their-bits))
+    ("a dark line of the sum is scaled as if the brightest were 1"
+     ((:edit "permanents" "(- e brightest))" "e)"))
+     (cl-photonic/tests::permanents-of-dark-matrices cl-photonic/tests::permanents-do-not-underflow))
+    ("a chunk of Ryser's sum starts from the empty subset"
+     ((:edit "permanents" "(code (gray-code first))" "(code 0)"))
+     (cl-photonic/tests::permanents-in-chunks cl-photonic/tests::permanents-of-several-chunks))
+    ("the last chunk is left out"
+     ((:edit "matrices" "(floor terms chunk))))" "(1- (floor terms chunk)))))"))
+     (cl-photonic/tests::permanents-of-several-chunks))
+    ("chunks are added from one end, not along the tree"
+     ((:edit "matrices" "(middle (ash (+ low high) -1))" "(middle (1+ low))"))
+     (cl-photonic/tests::minors-of-several-chunks))
+    ("a chunk of the sampler's sum starts from the empty subset"
+     ((:edit "sampling" "(when (logbitp l code) (add-column l 1d0))" "nil"))
+     (cl-photonic/tests::minors-in-chunks cl-photonic/tests::minors-of-several-chunks))
+    ("the sampler flushes from 1e-60 up"
+     ((:edit "sampling" "(if (< (abs x) +negligible+) 0d0 x)" "(if (< (abs x) 1d-60) 0d0 x)"))
+     (cl-photonic/tests::sampler-keeps-its-bits))
+    ("a pair of different sign vectors is counted once"
+     ((:edit "photons" "(+ sum (* 2d0 sign product))" "(+ sum (* sign product))"))
+     (cl-photonic/tests::sign-pairs-match-the-permutation-sum cl-photonic/tests::sign-pairs-reach-the-limits))
+    ("a chunk of the double sum starts from the vector of ones"
+     ((:edit "photons" "(if (and (plusp k) (logbitp (1- k) code)) -1d0 1d0)" "1d0"))
+     (cl-photonic/tests::sign-pairs-in-chunks))
+    ("lost photons are counted as if they could be told apart"
+     ((:edit "photons" "(* (factorial-product output) (factorial-product (list lost)))" "(factorial-product output)"))
+     (cl-photonic/tests::sign-pairs-match-the-permutation-sum))
+    ("only one lost photon has a factor"
+     ((:edit "photons" "for to from (1+ from) below (* (1+ kl) n)" "for to from (1+ from) below (1+ from)"))
+     (cl-photonic/tests::sign-pairs-match-the-permutation-sum))
+    ("the lost light's scale is left out"
+     ((:edit "photons" "(if sink (* lost sink) 0)" "0"))
+     (cl-photonic/tests::sign-pairs-match-the-permutation-sum cl-photonic/tests::sign-pairs-do-not-underflow))
+    ("a slice's lower half isn't conjugated"
+     ((:edit "photons" "(aref im below) (if (= k l) 0d0 (- (imagpart w)))" "(aref im below) (if (= k l) 0d0 (imagpart w))"))
+     (cl-photonic/tests::sign-pairs-match-exact-arithmetic cl-photonic/tests::sign-pairs-match-the-permutation-sum))
+    ("the workspace of the pairs keeps the last subset's polynomials"
+     ((:edit "hafnians" "(fill re 0d0)
+      (fill im 0d0)" "nil"))
+     (cl-photonic/tests::methods-agree-with-the-enumeration cl-photonic/tests::hafnians-in-chunks))
+    ("a chunk of the hafnian's signs starts from the vector of ones"
+     ((:edit "hafnians" "(add-line i (if (logbitp i code) -1d0 1d0))" "(add-line i 1d0)"))
+     (cl-photonic/tests::hafnians-in-chunks))
+    ("a hafnian's pairs are scaled by 2^e, not 4^e"
+     ((:edit "hafnians" "(set-entry i j (aref matrix i j) (* -2 e))" "(set-entry i j (aref matrix i j) (- e))"))
+     (cl-photonic/tests::hafnians-scale-exactly cl-photonic/tests::methods-agree-with-the-enumeration))
+    ("the polynomials' degree stops growing"
+     ((:edit "hafnians" "(setf degree (min n (1+ (* 2 degree))))" "nil"))
+     (cl-photonic/tests::methods-agree-with-the-enumeration))
+    ("the Jacobian has the wrong sign"
+     ((:edit "hardware" "(flush (/ (- (aref rk i) (aref r i)) h))" "(flush (/ (- (aref r i) (aref rk i)) h))"))
+     (cl-photonic/tests::hardware-programming-keeps-its-bits))
+    ("the normal equations leave out the diagonal"
+     ((:edit "hardware" "(loop for b of-type fixnum from a below p" "(loop for b of-type fixnum from (1+ a) below p"))
+     (cl-photonic/tests::hardware-programming-keeps-its-bits))
 ))
 
 (defun undo-package-breaks ()
@@ -1105,7 +1215,7 @@ with OLD replaced by NEW."
                     ("TOP-ONLY" #:cl-photonic) ("STRAY-MATRIX" #:cl-photonic/matrices) ("STRAY-MESH" #:cl-photonic/meshes)
                     ("STRAY-PERMANENT" #:cl-photonic/permanents) ("STRAY-PHOTON" #:cl-photonic/photons)
                     ("STRAY-SAMPLE" #:cl-photonic/sampling) ("STRAY-HARDWARE" #:cl-photonic/hardware)
-                    ("STRAY-DEVICE" #:cl-photonic/devices) ("STRAY-REPORT" #:cl-photonic/reports)))
+                    ("STRAY-DEVICE" #:cl-photonic/devices) ("STRAY-STREAM" #:cl-photonic/streams) ("STRAY-REPORT" #:cl-photonic/reports)))
       (destructuring-bind (name package) spec
         (let ((s (find-symbol name package)))
           (when s

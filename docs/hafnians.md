@@ -7,8 +7,10 @@ The layer computes exact hafnians and loop hafnians, by two methods, and sets
 the matrix size past which the library refuses them. The
 [Gaussian layer](gaussian.md) uses them for photon-counting probabilities. It
 is pure Common Lisp. It uses `common-lisp` and `cl-photonic/conditions`, and
-imports one symbol, `complex-matrix-p`, from
-[`cl-photonic/matrices`](matrices.md).
+imports `complex-matrix-p` from [`cl-photonic/matrices`](matrices.md), with
+nine internal helpers of the matrices and permanents layers for the
+[arithmetic](permanents.md#arithmetic-scaling-and-chunks) that the kernels
+share.
 
 ## What is computed
 
@@ -84,20 +86,19 @@ behind *q* change by one column a step, and *d* and −*d* give the same term:
 
 ### Accuracy and the choice of default
 
-Both methods first scale the matrix, the pairs by 1/*s* and the loops by
-1/√*s*, with *s* the largest |*a*ᵢⱼ| or |*a*ᵢᵢ|², and multiply the result by
-*s*^(*M*/2): every term has *M*/2 such factors. Parts below 10⁻¹²⁰ are set to
-zero before they are multiplied, as in the [sampling layer](sampling.md), so
-that CLISP and ABCL don't trap underflow; a test runs both methods with
-underflow trapped, on entries of 10⁻¹⁰⁰ and a pair of 10⁻²⁰⁰ among ones. The
-scaling also makes the last digit differ between Lisps: CI showed CCL and
-Clasp giving 6.999999999999999 for the hafnian 7 below, so the tests compare
-known values within 10⁻¹². Under sb-cover 47 of the 54 branches of
-`src/hafnians.lisp` are taken: the ones left are cases of the inline flush
-whose parts come in combinations the tests don't produce, and an odd size
-without loops in the `:signs` sum, which `hafnian` answers with 0 before it
-gets there. Each of the 5 deliberate breaks of the layer in
-`tests/tools/deliberate-breaks.lisp` is caught.
+Both methods first scale the matrix by powers of two, the pairs by 4^−*e* and
+the loops by 2^−*e*, with *e* the smallest integer that leaves every part
+below 1, and multiply the result by 2^(*e* *M*): every term has *M*/2 factors
+of 4^*e*. That scaling is exact, where 0.3.0 divided by the largest entry and
+so rounded each one. Parts below 2⁻³⁹⁹, about 10⁻¹²⁰, are set to zero before
+they are multiplied, as in the [sampling layer](sampling.md), so that CLISP
+and ABCL don't trap underflow; a test runs both methods with underflow
+trapped, on entries of 10⁻¹⁰⁰ and a pair of 10⁻²⁰⁰ among ones. The terms are
+added in fixed chunks along a fixed tree, 8 subsets a chunk for `:pairs` and
+2¹² sign vectors for `:signs`, as
+[permanents](permanents.md#arithmetic-scaling-and-chunks) are, so the order in
+which chunks are computed changes no bit. COVERAGE-HAF Each of the deliberate
+breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
 The tests measure each method's error against the exact enumeration, relative
 to a bound on the terms it adds up. Over 1500 random matrices of 0 to 11
@@ -164,22 +165,23 @@ past 26 photons from a pure state and past 13 from a mixed one.
 
 One loop hafnian of a random symmetric complex matrix with entries in the unit
 square, in seconds of wall-clock time, on SBCL 2.6.11 on one core of an
-Intel Xeon at 2.10 GHz in a shared cloud workspace, one run each, so the
+Intel Xeon at 2.10 GHz in a shared cloud workspace, so the
 times wander by tens of per cent. `tests/tools/timing.lisp` remakes the table.
 
 | Indices | Pairs (s) | Signs (s) |
-|---------|-----------|-----------|
-| 8 | 0.00006 | 0.00002 |
-| 12 | 0.00052 | 0.00052 |
-| 16 | 0.0058 | 0.011 |
-| 20 | 0.061 | 0.20 |
-| 22 | 0.16 | 0.84 |
-| 24 | 0.47 | 3.5 |
-| 26 | 1.3 | – |
-| 28 | 4.4 | – |
+|---|---|---|
+| 8 | 0.00003 | 0.00002 |
+| 12 | 0.00026 | 0.00051 |
+| 16 | 0.0028 | 0.01 |
+| 20 | 0.03 | 0.20 |
+| 22 | 0.095 | 0.89 |
+| 24 | 0.30 | 3.94 |
+| 26 | 0.90 | 17 |
+| 28 | 2.58 | – |
 
-`:pairs` takes about *M*⁵ 2^(*M*/2) operations, `:signs` about *M* 2^*M*; both
-use boxed complex arithmetic, which 0.4.0 plans to remove.
+`:pairs` takes about *M*⁵ 2^(*M*/2) operations, `:signs` about *M* 2^*M*. Both
+work on typed vectors of real and imaginary parts, and `:pairs` reuses one
+workspace for each chunk.
 
 ## Sources
 

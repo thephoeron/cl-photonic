@@ -5,8 +5,9 @@ Package: `cl-photonic/permanents`, also exported from `cl-photonic`.
 The layer computes exact matrix permanents by Ryser's and Glynn's
 formulas, both in Gray-code order, and sets the photon count past which
 the library refuses an exact permanent. It is pure Common Lisp. It uses
-`common-lisp` and `cl-photonic/conditions`, and imports one symbol,
-`complex-matrix-p`, from [`cl-photonic/matrices`](matrices.md).
+`common-lisp` and `cl-photonic/conditions`, and imports `complex-matrix-p`
+from [`cl-photonic/matrices`](matrices.md), with eight internal helpers for
+the [arithmetic](#arithmetic-scaling-and-chunks) that the kernels share.
 
 The permanent of an *n*×*n* matrix *A* is the sum, over the permutations
 σ of 0 … *n*−1, of the products *a*₀,σ(0) *a*₁,σ(1) ⋯ *a*ₙ₋₁,σ(n−1): the
@@ -47,6 +48,34 @@ The naive permanent, the sum over all *n*! permutations, lives only in
 the tests (`tests/permanents.lisp`). There it is computed exactly, in
 rational arithmetic, as the reference both formulas are checked against.
 The library doesn't export it.
+
+## Arithmetic: scaling and chunks
+
+Both methods work on the real and imaginary parts, in typed vectors, and
+guard them in three ways:
+
+- **Exact scaling.** Each factor of the products, a column of the matrix for
+  Glynn's formula and a row for Ryser's, is scaled by a power of two before
+  the sum, so that its largest part lies between 1/2 and 1, and the result is
+  scaled back at the end. Powers of two change no bit of a double-float, so on
+  matrices of ordinary size the permanent is the number it was before. A line
+  in the direction summed over is scaled up only when it is more than 2⁸ times
+  darker than the brightest one.
+- **Floors.** After scaling, a part below 2⁻¹⁰⁰ counts as 0, and so does a part
+  of a running product below 2⁻¹⁵⁰, looked at after every fourth factor. Every
+  number met on the way is then 0 or at least 2⁻⁹⁶⁶, clear of the 2⁻¹⁰²² where
+  CLISP and ABCL signal `floating-point-underflow`
+  (`src/matrices.lisp` has the count). A permanent below 2⁻¹⁰²² comes out as
+  0. A row or column of zeros gives exactly 0.
+- **Fixed chunks.** The terms are added in chunks of 2¹², each starting from
+  sums computed directly, and the chunks' sums are added along the binary tree
+  that halves their range. Neither depends on anything but *n*, so the chunks
+  can be computed in any order and give the same bits: what a parallel run
+  (0.6.0 in the [roadmap](../ROADMAP.md)) will need.
+
+The scaling is one pass over the lines, which is enough for matrices without
+zeros. A matrix that mixes zeros with entries many orders of magnitude apart
+may still lose digits, as it did before.
 
 ### `permanent` *matrix* `&key` *method limit*
 
@@ -131,36 +160,34 @@ the one asked for.
 One permanent of a Haar-random unitary, in seconds of wall-clock time,
 on SBCL 2.6.11 on one core of an Intel Xeon at 2.10 GHz in a shared
 cloud workspace, so the times wander by tens of per cent from run to
-run. Below 20 photons each time is the fastest of three batches of at
-least 0.2 s; from 20 photons on, it is one run.
-`tests/tools/timing.lisp` remakes the table on any machine (it uses
-SBCL's `seed-random-state`, so it runs on SBCL only):
+run. `tests/tools/timing.lisp` remakes the table on any machine and on any Lisp,
+from the same matrices, and says how it measures:
 
 ```
 sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp
 ```
 
 | Photons | Glynn (s) | Ryser (s) |
-|---------|-----------|-----------|
-| 10 | 0.00002 | 0.00003 |
-| 12 | 0.00008 | 0.00018 |
-| 14 | 0.00034 | 0.00059 |
-| 16 | 0.0022 | 0.0026 |
-| 18 | 0.0069 | 0.016 |
-| 20 | 0.044 | 0.072 |
-| 21 | 0.062 | 0.18 |
-| 22 | 0.25 | 0.34 |
-| 23 | 0.26 | 0.59 |
-| 24 | 0.76 | 1.5 |
-| 25 | 1.5 | 3.1 |
-| 26 | 4.2 | 6.5 |
-| 27 | 7.0 | 12 |
-| 28 | 14 | 23 |
+|---|---|---|
+| 10 | 0.00004 | 0.00005 |
+| 12 | 0.00010 | 0.00016 |
+| 14 | 0.00032 | 0.00059 |
+| 16 | 0.0014 | 0.0027 |
+| 18 | 0.0057 | 0.011 |
+| 20 | 0.025 | 0.051 |
+| 21 | 0.052 | 0.11 |
+| 22 | 0.11 | 0.22 |
+| 23 | 0.23 | 0.46 |
+| 24 | 0.49 | 0.95 |
+| 25 | 0.99 | 2.03 |
+| 26 | 2.08 | 4.18 |
+| 27 | 4.32 | 8.53 |
+| 28 | 9.31 | 18 |
 
 Each photon more roughly doubles the time. The default limit, 25, is
-where one permanent by Glynn's formula takes a second or two on SBCL.
-The other Lisps in CI run the tests but aren't timed, and are likely to
-be slower.
+where one permanent by Glynn's formula takes about a second on SBCL. CI times
+every Lisp for the sizes it finishes in about a second; interpreted byte code
+is far slower, CLISP's by some 500 times at 14 photons.
 
 See also: [the documentation index](README.md), [matrices](matrices.md),
 [conditions](conditions.md).

@@ -17,7 +17,9 @@ from [`cl-photonic/matrices`](matrices.md) (`complex-matrix-p`,
 `make-complex-matrix`, `identity-matrix`, `matrix*`, `adjoint`,
 `ensure-unitary`, `*unitarity-tolerance*`) and two from
 [`cl-photonic/permanents`](permanents.md) (`permanent`,
-`*photon-limit*`).
+`*photon-limit*`), with eleven internal helpers of those two layers for the
+[arithmetic](permanents.md#arithmetic-scaling-and-chunks) that the kernels
+share.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them. The examples use a balanced beam
@@ -267,10 +269,9 @@ input mode and are neither identical nor orthogonal leave one lost
 photon in a superposition of their two internal states, so the sets of
 survivors interfere and the plain sum gives the wrong answer. The
 library found this in its own tests, which compare the shortcut with an
-independent Fock-space model. With *gram*, the shortcut sums instead
-over the patterns *L* ≤ *s* of photons lost from each input mode, on the
-dilation of √η *U* whose extra mode *i* holds only photons lost from
-input mode *i*. Loss at the outputs (thinning each output mode
+independent Fock-space model. With *gram*, the probability comes instead from
+the double sum [below](#partial-distinguishability), which takes in the lost
+photons and costs no more for them. Loss at the outputs (thinning each output mode
 binomially) is not affected, and stays binomial with partial
 distinguishability.
 
@@ -319,8 +320,52 @@ sharing a mode are identical). A Gram matrix of all ones gives the
 indistinguishable probability, and the identity gives the classical one,
 perm(|*M*|²) / ∏ *t*ⱼ!.
 
-The sum has *N*! terms, so partial distinguishability has a photon
-limit of its own, `*distinguishability-limit*`.
+### How it is computed
+
+Summed as it stands, that is *N*! permanents. Since 0.4.0 the library uses
+inclusion and exclusion over both permutations at once, as Tichy's Eqs. 29 and
+30 do, in the form that Glynn's formula has for one. The probability is a sum
+over pairs of permutations,
+
+    μ P(t) = Σ_σ Σ_ρ ∏ⱼ Wⱼ[σ(j), ρ(j)],   Wⱼ[k, l] = M[j, k] conj(M[j, l]) S[l, k],
+
+with one factor for each detected photon *j*. Take two sign vectors *d* and
+*e*, each of *N* signs, and let *f*ⱼ(*d*, *e*) = Σₖₗ *d*ₖ *e*ₗ *W*ⱼ[*k*, *l*].
+Multiplied out, ∏ⱼ *f*ⱼ picks an entry (*k*ⱼ, *l*ⱼ) from every factor. Averaged
+over all *d* with the weight ∏ *d*ₖ, a choice survives only when every *k*
+appears an odd number of times, and with *N* choices for *N* values that makes
+it a permutation; the same goes for *e* and *l*. Turning the sign of a whole
+vector changes nothing, so the first sign of each can stay +1:
+
+    μ P(t) = 4^(1−N) Σ_d Σ_e (∏ₖ dₖ) (∏ₗ eₗ) ∏ⱼ fⱼ(d, e).
+
+Each *W*ⱼ is Hermitian, so exchanging *d* and *e* gives the complex conjugate,
+and half the pairs are enough. Both vectors run in Gray-code order, so a step
+changes one line of sums: about *N* · 4^*N* / 8 steps in all, where the *N*!
+permanents took about *N*! · *N* · 2^(*N*−1).
+
+**Lost photons are more factors of the same kind.** Let *V* hold the
+amplitudes from each input mode to the modes the lost light goes to, with
+*V*†*V* = *I* − *T*†*T*; it is the lower left block of the
+[dilation](#loss). Summing over where each lost photon went puts the sum
+inside its factor,
+
+    E[k, l] = Σᵣ V[r, k] conj(V[r, l]) S[l, k],
+
+the same for every lost photon, and *L* lost photons give *L* factors *E* and a
+division by *L*!, since they are not told apart. So no pattern of lost photons
+is ever listed, and a lossy probability costs what a lossless one of as many
+photons does.
+
+The tests compare the double sum with the *N*! sum, kept as reference code, for
+up to 5 photons with and without loss; with the same sum in exact integer
+arithmetic for up to 6; with the Fock-space model; and with the two limits
+above, one permanent each, for up to 9. Measured apart from the tests, the
+limits still agreed within 10⁻¹⁸ at 13 photons, on Haar-random networks whose
+probabilities there are about 10⁻⁷.
+
+Partial distinguishability keeps a photon limit of its own,
+`*distinguishability-limit*`.
 
 A *gram* argument must be a square complex matrix of the input's photon
 count, Hermitian, with ones on its diagonal, and positive semidefinite,
@@ -363,14 +408,15 @@ distinguishable ones do half the time, and photons of overlap 1/2 do
 (output-probability *bs* '(1 1) '(1 1) :gram (uniform-gram-matrix 2 0))
 ; => 0.5000000000000002d0
 (output-distribution *bs* '(1 1) :gram (uniform-gram-matrix 2 0.5))
-; => (((2 0) . 0.3125000000000001d0) ((1 1) . 0.37500000000000017d0)
-;     ((0 2) . 0.3125000000000001d0))
+; => (((2 0) . 0.31250000000000017d0) ((1 1) . 0.3750000000000002d0)
+;     ((0 2) . 0.31250000000000017d0))
 ```
 
 ### Variable `*distinguishability-limit*`
 
 The largest number of partially distinguishable photons for which the
-library computes a probability, an integer from 0 to 20; 8 by default.
+library computes a probability, an integer from 0 to 20; 13 by default (8
+before 0.4.0).
 Past it, every function given a *gram* signals `photon-limit-exceeded`
 before doing any work. A limit outside 0 to 20 signals `argument-error`.
 
@@ -384,37 +430,40 @@ before doing any work. A limit outside 0 to 20 signals `argument-error`.
 
 ### Timing
 
-One `output-probability` with a Gram matrix, in seconds of wall-clock
-time, on SBCL 2.6.11 on an Intel Xeon at 2.30 GHz in a shared cloud
-workspace, so the times wander by tens of per cent from run to run. Each
-row is one run, on a 2*N*-mode Haar-random unitary, from the pattern of
-one photon in each of the first *N* modes to itself, with every pair of
-photons overlapping by 1/2, so that no term of the sum vanishes.
-`tests/tools/timing.lisp` remakes the table for 2 to 9 photons after the
-permanent table (it uses SBCL's `seed-random-state`, so it runs on SBCL
-only); the 10-photon row was run once by hand, since it takes minutes:
+One probability with a Gram matrix, in seconds of wall-clock time, on SBCL
+2.6.11 on an Intel Xeon at 2.10 GHz in a shared cloud workspace, so the times
+wander by tens of per cent from run to run. The first column is
+`output-probability` on a 2*N*-mode Haar-random unitary, from one photon in
+each of the first *N* modes to itself, with every pair of photons overlapping
+by 1/2. The second is `uniform-loss-output-probability` with 10 % loss and one
+photon lost. `tests/tools/timing.lisp` remakes the table on any Lisp:
 
 ```
 sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp
 ```
 
-| Photons | Partially distinguishable (s) |
-|---------|-------------------------------|
-| 2 | 0.00005 |
-| 3 | 0.00014 |
-| 4 | 0.00052 |
-| 5 | 0.0020 |
-| 6 | 0.013 |
-| 7 | 0.13 |
-| 8 | 1.3 |
-| 9 | 14 |
-| 10 | 187 |
+| Photons | No loss (s) | One photon lost (s) |
+|---|---|---|
+| 2 | 0.00003 | 0.00003 |
+| 4 | 0.00015 | 0.00017 |
+| 6 | 0.00048 | 0.00056 |
+| 7 | 0.00078 | 0.00088 |
+| 8 | 0.0013 | 0.0014 |
+| 9 | 0.0024 | 0.0025 |
+| 10 | 0.0056 | 0.0057 |
+| 11 | 0.017 | 0.018 |
+| 12 | 0.068 | 0.069 |
+| 13 | 0.29 | 0.29 |
+| 14 | 1.09 | 1.09 |
 
-Each photon more multiplies the time by about ten, as *N*! · *N* · 2^*N*
-predicts. The default limit, 8, is where one probability takes about a
-second on SBCL. A whole distribution costs this for every output
-pattern. Indistinguishable photons (no *gram*) need one permanent per
-pattern and go up to `*photon-limit*`.
+Each photon more multiplies the time by about four, as *N* · 4^*N* predicts;
+below about 9 photons, preparing the factors takes most of it. The default
+limit, 13, is the last size where one probability takes less than a second on
+SBCL, the rule that set it at 8 when the *N*! sum took 1.3 s there and 187 s at
+10 photons. A whole distribution costs this for every output pattern, and
+there are many: 13 photons in 26 modes leave in about 5 · 10⁹ patterns.
+Indistinguishable photons (no *gram*) need one permanent per pattern and go up
+to `*photon-limit*`.
 
 ## Ancillas, heralding and postselection
 
@@ -505,7 +554,11 @@ arXiv abstract pages and Crossref.
   over permutations of products of Gram-matrix entries times the
   permanent of an entrywise product, normalised by ∏ *s*ᵢ! *t*ⱼ!. This
   page sums over σ where Tichy sums over ρ = σ⁻¹, which gives the same
-  terms.
+  terms. Eqs. 29 and 30, read in v3 on 2026-12-22, are the inclusion-exclusion
+  over both permutations, over subsets as in Ryser's formula; the form with
+  signs, the use of its symmetry and the treatment of loss are derived above.
+  v3 is dated a day after the journal's publication, and the two texts were
+  not compared.
 - V. S. Shchesnovich, "Partial indistinguishability theory for
   multiphoton experiments in multiport devices", *Phys. Rev. A* 91,
   013844 (2015-01-29), doi:10.1103/PhysRevA.91.013844; arXiv:1410.1506

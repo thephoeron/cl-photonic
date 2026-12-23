@@ -353,7 +353,7 @@ give their exact distribution.
 25
 
 (device-photon-limit *device* :gram (uniform-gram-matrix 2 1/2))
-8
+13
 ```
 
 ### `device-time-limit` *device*
@@ -491,12 +491,12 @@ limits of the photons and sampling layers, and the hardware layer's
 bounds on its figures. With underflow trapped (CLISP and ABCL trap it
 where SBCL flushes to zero), a device on the darkest processor the
 hardware layer allows still programs, detects, characterises and gives
-its exact distribution: the photons layer sets parts of a loss dilation
-below 1e-120 to zero, and parts of an amplitude below 1e-150 before
-squaring it (both added when this layer's tests found the
-underflows). For partly distinguishable photons through such a
-processor, the photons layer can still underflow on those Lisps, because
-it does not flush the products inside a Gram-weighted permanent.
+its exact distribution, with partly distinguishable photons too: the photons
+layer sets parts of a loss dilation below 1e-120 to zero, and parts of an
+amplitude below 1e-150 before squaring it (both added when this layer's tests
+found the underflows), and since 0.4.0 the kernels scale their input so that
+no product comes near the smallest double-float
+([permanents](permanents.md#arithmetic-scaling-and-chunks)).
 
 ## How the layer is tested
 

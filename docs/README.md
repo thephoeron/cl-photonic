@@ -5,23 +5,14 @@ the top-level package `cl-photonic`, which exports every symbol the others
 export. The conformance suite is a system and a package of its own. The
 [README](../README.md#stable-surface) lists the symbols that are stable.
 Each layer uses only `common-lisp` and `cl-photonic/conditions`. A
-layer that builds on another imports just the symbols it needs from it (the
-meshes layer imports seven from the matrices layer, the permanents layer
-imports one, the photons layer imports seven from the matrices layer
-and two from the permanents layer, the sampling layer imports three
-from the matrices layer, one from the permanents layer and five from the
-photons layer, and the hardware layer imports three from the matrices
-layer and eleven from the meshes layer, and the devices layer imports two
-from the meshes layer, one from the permanents layer, six from the photons
-layer, two from the sampling
-layer and ten from the hardware layer, and the reports layer imports
-five from the matrices layer, four from the photons layer, nine from the
-hardware layer and nine from the devices layer), so each layer is usable
-alone or with the layers it builds on.
+layer that builds on another imports just the symbols it needs from it, as
+the [README](../README.md#packages) counts them, so each layer is usable alone
+or with the layers it builds on.
 
 | Page | Package |
 |------|---------|
 | [Conditions](conditions.md) | `cl-photonic/conditions` |
+| [Random streams](streams.md) | `cl-photonic/streams` |
 | [Matrices](matrices.md) | `cl-photonic/matrices` |
 | [Meshes](meshes.md) | `cl-photonic/meshes` |
 | [Permanents](permanents.md) | `cl-photonic/permanents` |
@@ -41,5 +32,5 @@ of its own or, for readers, predicates and type names, in the section of
 the constructor or class it belongs to; `tests/tools/exports.lisp`
 checks this. Every example on these pages was run in a fresh SBCL 2.6.11
 by `tests/tools/examples.lisp`, which compares each result with the
-page. The physics and hardware references were checked on 2026-12-18; each
-page's Sources section says what was read.
+page. The physics and hardware references were checked on 2026-12-18 unless a
+page gives another date; each page's Sources section says what was read.
