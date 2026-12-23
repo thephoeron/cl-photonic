@@ -224,6 +224,38 @@ the variable LIST, as (operator requested used), and muffling it."
                              (boson-samples u input +chi-squared-samples+ :uniform (lambda () (prng-float prng)))
                              (output-distribution u input))))))))
 
+(defun random-parts (prng rows columns)
+  "A ROWS x COLUMNS array of double-floats in [-1, 1), one in eight of them
+0 and one in eight times 1e-70 or 1e-130, below which products are set to
+zero."
+  (let ((parts (make-array (list rows columns) :element-type 'double-float)))
+    (dotimes (i (* rows columns) parts)
+      (let ((x (- (* 2 (prng-float prng)) 1)))
+        (setf (row-major-aref parts i)
+              (case (prng-below prng 16) ((0 1) 0d0) (2 (* x 1d-70)) (3 (* x 1d-130)) (t x)))))))
+
+(deftest sampler-keeps-its-bits
+    (:suite sampling :trials 150 :evidence (:max-failure-rate 1/50)
+     :claim "The typed loops of the sampler give exactly the numbers of 0.3.0's, for 1 to 9 photons in as many modes or more: the column-deleted minors, and the rows drawn from the same uniform numbers, for amplitudes of any size, those set to zero included")
+  (with-factors ((n (integers 1 9)) (spare (integers 0 6)) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (m (+ n spare))
+           (re (random-parts prng m n))
+           (im (random-parts prng m n))
+           (rows (make-array n :element-type 'fixnum)))
+      (dotimes (i n) (setf (aref rows i) (prng-below prng m)))
+      (flet ((minors (function)
+               (let ((a (make-array n :element-type 'double-float))
+                     (b (make-array n :element-type 'double-float)))
+                 (funcall function re im rows n a b)
+                 (list (coerce a 'list) (coerce b 'list)))))
+        (expect-equal (minors #'cl-photonic/tests/reference::column-deleted-minors)
+                      (minors #'cl-photonic/sampling::column-deleted-minors)
+                      :test #'equalp))
+      (let ((draw-seed (prng-below prng (expt 2 40))))
+        (expect-equal (cl-photonic/tests/reference::clifford-clifford re im (uniform-from draw-seed))
+                      (cl-photonic/sampling::clifford-clifford re im (uniform-from draw-seed)))))))
+
 (deftest table-method-matches-exact
     (:suite sampling :trials 1
      :claim "Bunched inputs are sampled by the :TABLE method, with METHOD-SUBSTITUTED signalled from the sampler, and :TABLE samples fit the exact distributions by Pearson's test, 4000 samples a case, 6 cases, family-wise alpha 10^-6 (Bonferroni)")
@@ -515,8 +547,8 @@ something else."
                        when (eq (symbol-package s) (find-package layer))
                          collect (symbol-name s))
                  #'string<)))
-    (expect-equal (list "*UNITARITY-TOLERANCE*" "COMPLEX-MATRIX-P" "ENSURE-UNITARY") (imported-from '#:cl-photonic/matrices))
-    (expect-equal (list "*PHOTON-LIMIT*") (imported-from '#:cl-photonic/permanents))
+    (expect-equal (list "*UNITARITY-TOLERANCE*" "COMPLEX-MATRIX-P" "ENSURE-UNITARY" "MAKE-PARTS" "PARTS") (imported-from '#:cl-photonic/matrices))
+    (expect-equal (list "*PHOTON-LIMIT*" "GRAY-CODE" "LOWEST-BIT") (imported-from '#:cl-photonic/permanents))
     (expect-equal (list "*DISTINGUISHABILITY-LIMIT*" "FOCK-STATE-P" "LOSS-DILATION"
                         "LOSSY-OUTPUT-DISTRIBUTION" "OUTPUT-DISTRIBUTION")
                   (imported-from '#:cl-photonic/photons))))

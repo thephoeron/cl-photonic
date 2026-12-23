@@ -263,9 +263,13 @@ quadrature moments.")
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
                 #:ensure-unitary
-                #:*unitarity-tolerance*)
+                #:*unitarity-tolerance*
+                #:parts
+                #:make-parts)
   (:import-from #:cl-photonic/permanents
-                #:*photon-limit*)
+                #:*photon-limit*
+                #:gray-code
+                #:lowest-bit)
   (:import-from #:cl-photonic/photons
                 #:fock-state-p
                 #:output-distribution
