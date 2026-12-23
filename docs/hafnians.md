@@ -97,8 +97,12 @@ trapped, on entries of 10⁻¹⁰⁰ and a pair of 10⁻²⁰⁰ among ones. The
 added in fixed chunks along a fixed tree, 8 subsets a chunk for `:pairs` and
 2¹² sign vectors for `:signs`, as
 [permanents](permanents.md#arithmetic-scaling-and-chunks) are, so the order in
-which chunks are computed changes no bit. COVERAGE-HAF Each of the deliberate
-breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
+which chunks are computed changes no bit. Under sb-cover 48 of the 54 branches
+of `src/hafnians.lisp` are taken. The six left belong to two inline
+functions, `flush` and `add-shifted-product`: sb-cover counts the separate
+copy of each that nothing calls, and not the copies inlined where they are
+used. Each of the deliberate breaks of the layer in
+`tests/tools/deliberate-breaks.lisp` is caught.
 
 The tests measure each method's error against the exact enumeration, relative
 to a bound on the terms it adds up. Over 1500 random matrices of 0 to 11

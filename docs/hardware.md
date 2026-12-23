@@ -398,9 +398,10 @@ presets against the published figures; characterisation and
 reconstruction, exact and with noise; chi-squared tests of the Poisson
 and Gaussian samplers; every argument error; hostile arguments; strict
 float traps; and a check that every export is tested. Under sb-cover
-every branch of `src/hardware.lisp` is taken, and each of the 39
-deliberate breaks of the layer in `tests/tools/deliberate-breaks.lisp`
-is caught.
+186 of the 190 branches of `src/hardware.lisp` are taken; the four left are in
+the separate copy of the inline function `flush`, which nothing calls. Each of
+the deliberate breaks of the layer in
+`tests/tools/deliberate-breaks.lisp` is caught.
 
 ## Sources
 

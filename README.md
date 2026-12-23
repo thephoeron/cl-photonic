@@ -13,7 +13,7 @@ Lisp, and a fix for the underflow that CLISP met in 0.3.0; built on 0.3.0's [Gau
 states](docs/gaussian.md) and 0.2.0's [stable surface](#stable-surface) for
 open-blackfire and [conformance suite](docs/conformance.md).** Every layer below is
 documented page by page in [docs/](docs/README.md), tested with
-cl-falsify, and covered branch by branch on SBCL. What it does, layer by
+cl-falsify, and measured for branch coverage on SBCL. What it does, layer by
 layer:
 
 - **Random streams**: uniform random numbers with random access, the same on
