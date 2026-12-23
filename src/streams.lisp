@@ -98,7 +98,7 @@ the counter (X0 .. X3)."
 
 (defstruct (random-stream (:constructor %make-random-stream (k0 k1 k2 k3))
                           (:conc-name %stream-)
-                          (:predicate random-stream-p)
+                          (:predicate nil)
                           (:copier nil))
   "A stream of uniform random numbers with random access: a key and a
 position.  Made by MAKE-RANDOM-STREAM or SUBSTREAM."
@@ -110,8 +110,9 @@ position.  Made by MAKE-RANDOM-STREAM or SUBSTREAM."
   (block 0 :type (unsigned-byte 64))
   (waiting nil :type (or null double-float)))
 
-(setf (documentation 'random-stream-p 'function)
-      "True when the argument is a random stream (MAKE-RANDOM-STREAM).")
+(defun random-stream-p (object)
+  "True when OBJECT is a random stream (MAKE-RANDOM-STREAM)."
+  (typep object 'random-stream))
 
 (defmethod print-object ((stream random-stream) output)
   "Print STREAM unreadably, with its key and the numbers it has given."
