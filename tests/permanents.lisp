@@ -248,7 +248,7 @@ size, with random signs."
 
 (deftest permanents-of-dark-matrices
     (:suite permanents :trials 150 :evidence (:max-failure-rate 1/50)
-     :claim "With underflow trapped, scaling the rows and columns of a random matrix of 1 to 6 rows with no zero entry by powers of two between 2^-40 and 2^-300 scales its permanent, by both methods, by their product, within the rounding bound; a part that would fall below 2^-1022 comes out as zero")
+     :claim "With underflow trapped, scaling the rows and columns of a random matrix of 1 to 6 rows with no zero entry by powers of two between 2^-40 and 2^-300 scales its permanent, by both methods, by their product, within the rounding bound, or within 2^9 times it when two of the lines summed over differ by a factor from 2 to 2^10, since a line up to 2^8 darker than the brightest is left as it is; a part that would fall below 2^-1022 comes out as zero")
   (with-factors ((n (integers 1 6)) (seed (seeds)) (method (one-of '(:glynn :ryser))))
     (let* ((prng (make-prng seed))
            (a (dense-matrix prng n))
@@ -257,7 +257,9 @@ size, with random signs."
            (dark (shifted-matrix a rows columns))
            (factor (expt 2 (+ (reduce #'+ rows) (reduce #'+ columns))))
            (exact (* factor (naive-permanent a)))
-           (bound (+ (* factor (rational (permanent-tolerance a))) (expt 2 -1022)))
+           (summed (if (eq method :ryser) columns rows))
+           (slack (if (loop for x in summed thereis (loop for y in summed thereis (<= 1 (- x y) 10))) 512 1))
+           (bound (+ (* factor slack (rational (permanent-tolerance a))) (expt 2 -1022)))
            (value (with-strict-float-traps (permanent dark :method method))))
       (flet ((close-p (part exact) (<= (abs (- (rational part) exact)) bound)))
         (expect (close-p (realpart value) (realpart exact)) (format nil "real part ~S" (realpart value)))

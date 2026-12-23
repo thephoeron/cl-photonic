@@ -60,7 +60,8 @@ guard them in three ways:
   scaled back at the end. Powers of two change no bit of a double-float, so on
   matrices of ordinary size the permanent is the number it was before. A line
   in the direction summed over is scaled up only when it is more than 2⁸ times
-  darker than the brightest one.
+  darker than the brightest one; a line less dark than that can still cost up
+  to eight bits, as it could before.
 - **Floors.** After scaling, a part below 2⁻¹⁰⁰ counts as 0, and so does a part
   of a running product below 2⁻¹⁵⁰, looked at after every fourth factor. Every
   number met on the way is then 0 or at least 2⁻⁹⁶⁶, clear of the 2⁻¹⁰²² where
