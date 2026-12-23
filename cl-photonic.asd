@@ -18,6 +18,7 @@
                 :serial t
                 :components ((:file "package")
                              (:file "conditions")
+                             (:file "tasks")
                              (:file "streams")
                              (:file "matrices")
                              (:file "meshes")
@@ -48,6 +49,7 @@
   :components ((:file "package")
                (:file "reference")
                (:file "suite")
+               (:file "tasks")
                (:file "conditions")
                (:file "packages")
                (:file "statistics")

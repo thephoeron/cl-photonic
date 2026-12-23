@@ -51,6 +51,20 @@
 (setf (documentation (find-package '#:cl-photonic/conditions) t)
       "The condition hierarchy of cl-photonic, shared by every layer.")
 
+(defpackage #:cl-photonic/tasks
+  (:use #:cl)
+  (:export #:*runner*
+           #:*least-work*
+           #:runner-workers
+           #:run-tasks
+           #:spread-p
+           #:map-tasks
+           #:list-tasks
+           #:fold-tasks))
+(setf (documentation (find-package '#:cl-photonic/tasks) t)
+      "Numbered tasks: how the layers say which parts of a loop may be computed
+in any order.  Internal to the library, and used by cl-photonic/parallel.")
+
 (defpackage #:cl-photonic/streams
   (:use #:cl #:cl-photonic/conditions)
   ;; For the layers that draw, which import them by name; not part of the
