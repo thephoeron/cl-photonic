@@ -265,6 +265,29 @@ from PRNG."
     (inject device '(1 0 0))
     (expect-equal 2 (getf (sample-record-calibration (first (detect device 1 :uniform (uniform-from 5)))) :id))))
 
+(deftest reals-beyond-range (:suite devices :claim "A sample record's phases, a distribution's probabilities and a Gaussian state report's numbers too large for a double-float are argument errors, whether or not overflow is trapped")
+  (expect-range-error (phases make-sample-record) (x) (make-sample-record :phases (list 0 x)))
+  (expect-range-error (distribution marginal-distribution) (x)
+                      (marginal-distribution (list (cons '(1 0) (abs x))) '(0)))
+  (expect-range-error (report import-gaussian-state) (x)
+                      (import-gaussian-state (list :gaussian-state :modes 1 :mean (list (list 0 x))
+                                                   :number-matrix '(((0 0))) :pair-matrix '(((0 0)))))))
+
+(deftest devices-names-any-character (:suite devices :claim "A processor's name may hold any character, and a simulated device on it, its records and its errors carry the name whole")
+  (let* ((name (coerce (list (code-char 955) #\Space (code-char 8364)) '(simple-array character (*))))
+         (whole (concatenate '(simple-array character (*)) "Simulated " name))
+         (device (make-simulated-device (make-processor 2 :name name))))
+    (expect-equal whole (device-name device))
+    (inject device '(1 0))
+    (expect-equal whole (sample-record-device (first (detect device 1 :uniform (uniform-from 1)))))
+    (expect-equal (list :report :device whole) (round-trip (list :report :device whole))
+                  :description "a report keeps it")
+    (inject device (vacuum-state 2))
+    (expect (contains (handler-case (exact-distribution device)
+                        (unsupported-operation (c) (report-of c)))
+                      whole)
+            "so does an error's report")))
+
 (deftest devices-quix-device-known (:suite devices :claim "MAKE-QUIX-DEVICE is a simulated device of 20 modes on the hardware layer's QuiX preset, named for it, with number-resolving detection unless told otherwise, and programs a 20-mode Clements mesh within 1e-9")
   (let ((device (make-quix-device))
         (clicks (make-quix-device :detection :threshold)))
@@ -705,7 +728,7 @@ state allows (CI on CMUCL drew 14 against a limit of 13)."
     (expect-equal (list "APPLY-NETWORK" "GAUSSIAN-DISTRIBUTION" "GAUSSIAN-MODES" "GAUSSIAN-SAMPLES" "GAUSSIAN-STATE"
                         "GAUSSIAN-STATE-P")
                   (imported-from '#:cl-photonic/gaussian))
-    (expect-equal (list "CHARACTERISE" "MESH-DRIVES" "PROCESSOR-ELEMENT-COUNT" "PROCESSOR-MODES" "PROCESSOR-NAME"
+    (expect-equal (list "CHARACTERISE" "JOINED" "MESH-DRIVES" "PROCESSOR-ELEMENT-COUNT" "PROCESSOR-MODES" "PROCESSOR-NAME"
                         "PROCESSOR-P" "PROCESSOR-SOURCES" "PROGRAM-UNITARY" "PROGRAMMING-DISTANCE" "QUANDELA-PROCESSOR"
                         "QUIX-20-MODE-PROCESSOR" "TRANSFER-MATRIX")
                   (imported-from '#:cl-photonic/hardware))))

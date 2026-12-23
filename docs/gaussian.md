@@ -12,7 +12,9 @@ probabilities, distributions and samples. It uses `common-lisp` and
 `loop-hafnian` and `*hafnian-limit*` from [`cl-photonic/hafnians`](hafnians.md),
 and `fock-state-p`, `detection-types` and `output-patterns` from
 [`cl-photonic/photons`](photons.md). One internal function, the source of
-uniform numbers, comes from [`cl-photonic/streams`](streams.md).
+uniform numbers, comes from [`cl-photonic/streams`](streams.md), and two that
+estimate a hafnian's work from the hafnians layer. Tables and samples can use
+several [threads](parallel.md), with the same results.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them.
@@ -177,7 +179,10 @@ samples. For clicks, the probability that mode *k* is dark comes from the
 formula above, and a click is everything else.
 
 Each sample takes one uniform number a mode, so the same uniform sequence
-gives the same samples. The marginal states are mixed in general, so each
+gives the same samples. Samples of clicks draw all their numbers first, sample
+after sample, and then go through the modes together, so that each probability
+that a set of modes is dark is computed once for all of them. When one of them
+passes the limit on clicks, all the numbers have been drawn by then. The marginal states are mixed in general, so each
 probability needs a loop hafnian of twice the photon count.
 
 The tests compare 4000 samples of each kind with the exact distribution by
@@ -383,7 +388,7 @@ moments; the physicality check; quadratures, known and round trips; samples
 of both detector types against the exact tables by Pearson's χ² test, and
 their replay from the same uniform numbers; photon limits; argument errors;
 hostile arguments; strict float traps; and a check that every export is
-tested. Under sb-cover 142 of the 144 branches of `src/gaussian.lisp` are
+tested. Under sb-cover 146 of the 148 branches of `src/gaussian.lisp` are
 taken. The two left are a Cholesky pivot that isn't positive, which no
 state gives, since *Q* = *G* + [[0, 0], [0, *I*]] is positive definite
 whenever *G* is positive semidefinite, and the

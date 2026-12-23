@@ -46,8 +46,8 @@ A *rows* × *columns* matrix. Every entry is *initial-element* (a number,
 default 0), unless *initial-contents* is given: a two-dimensional array,
 or a sequence of *rows* sequences of *columns* numbers each. Real and
 rational numbers become complex double-floats. Contents of the wrong
-dimensions signal `dimension-mismatch`; a negative size or a non-number
-signals `argument-error`.
+dimensions signal `dimension-mismatch`; a negative size, a non-number or a
+number too large for a double-float signals `argument-error`.
 
 ```lisp
 (make-complex-matrix 2 2 :initial-contents '((1 #C(0 1)) (0 2)))

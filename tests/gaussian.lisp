@@ -396,12 +396,15 @@ level +SAMPLING-FAMILY-ALPHA+."
            (state (prepared-state '(0.4d0 0.25d0) '(0d0 1d0) '(#C(0.3d0 0.1d0) 0d0) (random-contraction prng 2)))
            (uniform (uniform-from (prng-below prng (expt 2 40)))))
       ;; Samples past the cap of 7 photons share one bin, of the probability
-      ;; the cap leaves out.
+      ;; the cap leaves out.  About once in a thousand runs one sample passes
+      ;; the default limit of 13 photons from lossy light, so it is raised to
+      ;; 20: without that sample the rest wouldn't fit.
       (multiple-value-bind (counts left) (gaussian-distribution state :photons 7)
         (expect (< left 1d-3) "the photon cap leaves little out")
         (check-gaussian-chi-squared :counts
                                     (mapcar (lambda (s) (if (> (reduce #'+ s) 7) :beyond s))
-                                            (gaussian-samples state 4000 :uniform uniform))
+                                            (let ((*hafnian-limit* 40))
+                                              (gaussian-samples state 4000 :uniform uniform)))
                                     (append counts (list (cons :beyond left)))))
       (check-gaussian-chi-squared :clicks (gaussian-samples state 4000 :detection :threshold :uniform uniform)
                                   (gaussian-distribution state :detection :threshold)))))
@@ -416,6 +419,20 @@ level +SAMPLING-FAMILY-ALPHA+."
         (when (eq detection :threshold)
           (expect (every (lambda (s) (every (lambda (n) (<= n 1)) s)) a)))))
     (expect-equal '() (gaussian-samples state 0))))
+
+(deftest click-samples-in-turn
+    (:suite gaussian :trials 20
+     :claim "Samples of clicks, which go through the modes together, are the ones drawn one after another from the same uniform numbers, a number a mode: bit for bit the same decisions, in the same order")
+  (with-factors ((seed (seeds)) (modes (integers 1 5)) (count (integers 1 12)))
+    (let* ((prng (make-prng seed)) (numbers (prng-below prng (expt 2 40))) (drawn 0)
+           (state (prepared-state (loop repeat modes collect (/ (prng-below prng 10) 10d0))
+                                  (make-list modes :initial-element 0d0) (make-list modes :initial-element #C(0.3d0 0.1d0))
+                                  (random-contraction prng modes)))
+           (together (uniform-from numbers)) (alone (uniform-from numbers)))
+      (expect-equal (loop repeat count append (gaussian-samples state 1 :detection :threshold :uniform alone))
+                    (gaussian-samples state count :detection :threshold
+                                                  :uniform (lambda () (incf drawn) (funcall together))))
+      (expect-equal (* modes count) drawn :description "numbers drawn"))))
 
 ;;; ------------------------------------------------------------------
 ;;; Limits and hostile arguments
@@ -447,6 +464,13 @@ level +SAMPLING-FAMILY-ALPHA+."
       (expect-argument-error (*hafnian-limit* gaussian-probability) (gaussian-probability s '(1 0)))
       (expect-argument-error (*hafnian-limit* gaussian-probability)
                              (gaussian-probability s '(1 0) :detection :threshold)))))
+
+(deftest gaussian-numbers-beyond-range (:suite gaussian :claim "Displacements, squeezings and moments too large for a double-float are argument errors, whether or not overflow is trapped")
+  (let ((s (vacuum-state 1)))
+    (expect-range-error (amount displace) (x) (displace s 0 x))
+    (expect-range-error (amount displace) (x) (displace s 0 (complex 0 x)))
+    (expect-range-error (squeezing squeeze) (x) (squeeze s 0 x))
+    (expect-range-error (mean make-gaussian-state) (x) (make-gaussian-state 1 :mean (list x)))))
 
 (defun attenuator (transmission modes)
   "The network that keeps the amplitude TRANSMISSION of each of MODES modes."
@@ -521,9 +545,11 @@ level +SAMPLING-FAMILY-ALPHA+."
   (let ((imported (loop for s being the present-symbols of '#:cl-photonic/gaussian
                         unless (member (symbol-package s) (list (find-package '#:cl-photonic/gaussian)
                                                                 (find-package '#:cl-photonic/conditions)
+                                                                (find-package '#:cl-photonic/tasks)
                                                                 (find-package '#:common-lisp)))
                           collect (symbol-name s))))
-    (expect-equal (sort (list "COMPLEX-MATRIX-P" "*UNITARITY-TOLERANCE*" "LOOP-HAFNIAN" "*HAFNIAN-LIMIT*"
+    (expect-equal (sort (list "COMPLEX-MATRIX-P" "*UNITARITY-TOLERANCE*" "FINITE-DOUBLE" "LOOP-HAFNIAN" "*HAFNIAN-LIMIT*"
+                              "PAIRS-WORK" "PAIRS-CHUNKS"
                               "FOCK-STATE-P" "DETECTION-TYPES" "OUTPUT-PATTERNS" "SAMPLE-SOURCES")
                         #'string<)
                   (sort imported #'string<))))

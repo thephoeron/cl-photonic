@@ -73,15 +73,29 @@ elements are all complex double-floats."
   (unless (and (realp value) (>= value 0))
     (argument-fail operator 'tolerance value "a non-negative real")))
 
+(defun finite-double (value)
+  "VALUE, a real, as a double-float, or NIL when it is beyond the range of
+double-floats.  Lisps differ there: some signal FLOATING-POINT-OVERFLOW,
+ABCL a TYPE-ERROR, and where overflow isn't trapped COERCE returns an
+infinity, so any error counts, and so does a result that isn't finite."
+  (handler-case (let ((x (coerce value 'double-float)))
+                  (and (<= (- most-positive-double-float) x most-positive-double-float) x))
+    (error () nil)))
+
 (defun to-complex-double (operator name value)
-  "VALUE, a number, as a complex double-float; ARGUMENT-ERROR otherwise.
-Unlike COERCE, this returns a complex even when the imaginary part is zero."
+  "VALUE, a number, as a complex double-float; ARGUMENT-ERROR otherwise,
+and for a number too large for one.  Unlike COERCE, this returns a complex
+even when the imaginary part is zero."
   (unless (numberp value)
     (argument-fail operator name value "a number"))
-  (if (realp value)
-      (complex (coerce value 'double-float) 0d0)  ; IMAGPART of -3.5 may be -0.0
-      (complex (coerce (realpart value) 'double-float)
-               (coerce (imagpart value) 'double-float))))
+  (flet ((part (x)
+           (if (typep x 'double-float)
+               x
+               (or (finite-double x)
+                   (argument-fail operator name value "a number of double-float range")))))
+    (if (realp value)
+        (complex (part value) 0d0)      ; IMAGPART of -3.5 may be -0.0
+        (complex (part (realpart value)) (part (imagpart value))))))
 
 ;;; ------------------------------------------------------------------
 ;;; F2.1  The complex matrix core
@@ -476,11 +490,12 @@ double-float, 2^-1022."
   (let ((e (part-exponent x)))
     (if (or (null e) (< (+ e exponent) -1021)) 0d0 (shifted x exponent))))
 
-(defun sum-chunks (function count)
+(defun sum-chunks (function count &optional (work 0))
   "The sum of the two values of FUNCTION, double-floats, over the chunk
 numbers from 0 below COUNT, as two values.  The sums are added along the
 binary tree that halves the range, so their rounding depends on COUNT
-alone, and not on the order in which the chunks are computed."
+alone, and not on the order in which the chunks are computed.  A chunk is
+about WORK steps (src/tasks.lisp)."
   (labels ((walk (low high)
              (if (= 1 (- high low))
                  (funcall function low)
@@ -489,17 +504,25 @@ alone, and not on the order in which the chunks are computed."
                      (multiple-value-bind (c d) (walk middle high)
                        (declare (type double-float a b c d))
                        (values (+ a c) (+ b d))))))))
-    (walk 0 count)))
+    (if (spread-p count work)
+        (let ((sum (fold-tasks (lambda (low high) (multiple-value-call #'cons (walk low high)))
+                               (lambda (left right)
+                                 (cons (+ (the double-float (car left)) (the double-float (car right)))
+                                       (+ (the double-float (cdr left)) (the double-float (cdr right)))))
+                               count)))
+          (values (car sum) (cdr sum)))
+        (walk 0 count))))
 
 (defconstant +chunk-terms+ 4096
   "The terms in a chunk of a kernel's sum.  Starting a chunk costs a few
 terms' work, so chunks of this size add little.")
 
-(defun sum-terms (function terms &optional (chunk +chunk-terms+))
+(defun sum-terms (function terms work &optional (chunk +chunk-terms+))
   "The sum of the two values of FUNCTION, called with a first term and a count
 of terms, over chunks of CHUNK terms that cover the terms from 0 below TERMS
 (both powers of two), by SUM-CHUNKS.  The chunks depend on TERMS alone, so
-any order of computing them gives the same bits."
+any order of computing them gives the same bits.  A term is about WORK steps
+(src/tasks.lisp)."
   (if (<= terms chunk)
       (funcall function 0 terms)
-      (sum-chunks (lambda (i) (funcall function (* i chunk) chunk)) (floor terms chunk))))
+      (sum-chunks (lambda (i) (funcall function (* i chunk) chunk)) (floor terms chunk) (* work chunk))))

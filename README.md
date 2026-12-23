@@ -5,13 +5,14 @@ programmable linear-optical processors, hardware models (QuiX Quantum's
 and Quandela's published processors), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: version 0.5.0: Quandela's processors and their light. A [photon
-source](docs/sources.md) with partly overlapping photons, extra photons and
-loss; [presets](docs/hardware.md#presets) and simulated devices for Ascella,
-Altair, Belenos and MosaiQ-24; and [a comparison](docs/ascella.md) with
-Ascella's published results, which the model matches in part. Built on 0.4.0's
-[random streams](docs/streams.md) and speed, 0.3.0's [Gaussian
-states](docs/gaussian.md), and 0.2.0's [stable surface](#stable-surface) for
+**Status: version 0.6.0: [threads](docs/parallel.md), in an optional system.
+Inside `(with-workers (4) ...)` the long loops run on four threads, 1.8 to 4 times
+faster on a four-core machine with SBCL, and every result has the same bits as on one
+thread. Built on 0.5.0's [photon sources](docs/sources.md) and Quandela
+[presets](docs/hardware.md#presets), [compared](docs/ascella.md) with Ascella's
+published results, which the model matches in part; 0.4.0's
+[random streams](docs/streams.md) and speed; 0.3.0's [Gaussian
+states](docs/gaussian.md); and 0.2.0's [stable surface](#stable-surface) for
 open-blackfire and [conformance suite](docs/conformance.md).** Every layer below is
 documented page by page in [docs/](docs/README.md), tested with
 cl-falsify, and measured for branch coverage on SBCL. What it does, layer by
@@ -69,9 +70,12 @@ layer:
   written, read back without evaluation and compared.
 - **Conformance**: a separate system, `cl-photonic/conformance`, that runs
   any device through cl-falsify tests of what the protocol promises.
+- **Threads**: a separate system, `cl-photonic/parallel`, that runs sums,
+  tables, samples and the programming of a processor on several threads by
+  lparallel, with the same results bit for bit.
 
 - [docs/](docs/README.md): the API documentation, one page per layer.
-- [ROADMAP.md](ROADMAP.md): the plan from 0.6 on, how each new result will
+- [ROADMAP.md](ROADMAP.md): the plan from 0.7 on, how each new result will
   be derived and checked by brute force, vendor support, and the decisions
   behind it.
 - [notes/](notes/): how the library was planned and built: the approved
@@ -117,8 +121,8 @@ values that the table leaves out. Provisional exports include `device-operations
 `device-universal-p`, `device-photon-limit` and `device-time-limit`, new in
 0.2.0, `device-input-types` and the hafnians and Gaussian layers, new in
 0.3.0, the streams layer, new in 0.4.0, the sources layer and the Quandela
-presets, new in 0.5.0, and the conformance suite, until
-open-blackfire's back end calls them. 0.3.0 widened two stable calls without breaking them: `inject` and
+presets, new in 0.5.0, the parallel system, new in 0.6.0, and the conformance
+suite, until open-blackfire's back end calls them. 0.3.0 widened two stable calls without breaking them: `inject` and
 `make-sample-record` also take a Gaussian state as the input, and
 `exact-distribution` may return a rounding bound as a second value for one.
 0.4.0 widened one more: `detect` also takes a random stream for
@@ -145,6 +149,7 @@ table and checks what it promises.
 | `cl-photonic/devices` | the device protocol and sample records |
 | `cl-photonic/reports` | experiments and plain-data reports |
 | `cl-photonic/conformance` | the conformance suite, in its own system and not re-exported |
+| `cl-photonic/parallel` | threads, in their own system and not re-exported |
 
 Each of the twelve layers uses only `common-lisp` and
 `cl-photonic/conditions`. A layer that builds on another imports just the
@@ -166,12 +171,16 @@ the hardware layer, and the reports layer imports
 five from the matrices layer, four from the photons layer, nine from the
 hardware layer, nine from the devices layer, six from the Gaussian layer and nine
 from the sources layer), so each layer is usable
-alone or with the layers it builds on. Two sets of internal functions are
+alone or with the layers it builds on. Three sets of internal functions are
 shared the same way, by name: the kernels' arithmetic, which lives in the
-matrices and permanents layers, and the source of uniform numbers, which the
+matrices and permanents layers; the source of uniform numbers, which the
 matrices, hardware, sampling, sources and Gaussian layers import from the
-streams layer. The sources layer also imports three helpers of the photons layer
-and Clifford and Clifford's sampler from the sampling layer. cl-photonic is pure Common Lisp, with no foreign libraries, and
+streams layer; and the numbered tasks of `cl-photonic/tasks`, an internal package
+that every layer with a long loop uses and that `cl-photonic/parallel` runs on
+threads. The sources layer also imports three helpers of the photons layer
+and, from the sampling layer, Clifford and Clifford's sampler and two estimates of
+its work; the Gaussian layer imports two estimates of a hafnian's work.
+cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 
 ## Limits
@@ -220,17 +229,17 @@ does not depend on open-blackfire or protocol-phi.
   of two first, so partly distinguishable photons through the darkest
   processors no longer underflow there
   ([permanents](docs/permanents.md#arithmetic-scaling-and-chunks)).
-- **Pure Common Lisp, one thread.** No foreign libraries and no parallel
-  computation, though every kernel already adds its terms in fixed chunks that
-  could be computed in any order.
+- **Pure Common Lisp, one thread by default.** No foreign libraries. Threads come
+  with the optional [parallel system](docs/parallel.md), where the Lisp has them:
+  not on CLISP or CMUCL as CI installs them. They have run on four cores at most.
 - **Reproducible on one Lisp.** The same call gives the same bits on the same
-  Lisp and machine type. Between Lisps, a random stream's numbers and the
+  Lisp and machine type, with any number of threads. Between Lisps, a random stream's numbers and the
   kernels' arithmetic are the same in CI, but `log`, `sin` and `cos` may differ
   in the last digit, and so then may a random unitary or a processor's
   transfer matrix. From one version to the next the last digits may change, as
   they did in 0.4.0. In 0.5.0 inputs with two photons in one mode, in identical or
   orthogonal states, give other samples than before for the same seed, since
-  they no longer need a table.
+  they no longer need a table. 0.6.0 gives the bits that 0.5.0 gave.
 
 ## Sources
 
@@ -281,7 +290,12 @@ ASDF finds it (for example in `~/quicklisp/local-projects/`):
 ```
 
 The conformance suite, `cl-photonic/conformance`, also needs
-[cl-falsify][], as the tests do.
+[cl-falsify][], as the tests do. The parallel system needs lparallel and
+bordeaux-threads, which Quicklisp fetches:
+
+```lisp
+(ql:quickload "cl-photonic/parallel")
+```
 
 ## Running the Tests
 
@@ -294,12 +308,19 @@ source. Then:
 (asdf:test-system "cl-photonic")
 ```
 
+The parallel system has a suite of its own:
+
+```lisp
+(ql:quickload "cl-photonic/parallel-tests")
+(asdf:test-system "cl-photonic/parallel")
+```
+
 Each test states the prediction it could falsify and records its seed, so
 any failure can be replayed. Passing results mean the predictions survived
 the trials run: they are corroborated, not proven.
 
-Five tools in `tests/tools/` run on SBCL from the repository root, the timing
-tool on every other Lisp too:
+Seven tools in `tests/tools/` run on SBCL from the repository root, the timing,
+workers and threads tools on every other Lisp too:
 
 - `sbcl --non-interactive --no-userinit --load tests/tools/coverage.lisp`
   measures coverage with sb-cover and writes an HTML report to `coverage/`.
@@ -316,6 +337,16 @@ tool on every other Lisp too:
   [docs/sampling.md](docs/sampling.md), [docs/hafnians.md](docs/hafnians.md),
   [docs/hardware.md](docs/hardware.md) and [docs/sources.md](docs/sources.md)). CI runs it on every Lisp for
   information.
+- `sbcl --non-interactive --no-userinit --load tests/tools/workers.lisp`
+  times eight long loops with one thread and with several workers, and checks that
+  every result has the same bits (see [docs/parallel.md](docs/parallel.md#times)). CI runs it at smaller sizes
+  where there are threads, for information.
+- `lw81.exe -build tests/tools/threads.lisp` runs both suites on a Lisp that CI
+  doesn't cover, here LispWorks, whose multiprocessing it starts, and writes the
+  report to `threads.log`.
+- `sbcl --script tests/tools/strings.lisp` checks that every string and character
+  stream the source makes can hold any character. LispWorks's hold only codes
+  below 256 unless told otherwise. CI runs it on every Lisp.
 - `sbcl --non-interactive --no-userinit --load tests/tools/examples.lisp`
   runs every example in `docs/`, each page in a fresh SBCL, and prints
   each one whose result differs from what the page shows.
@@ -333,18 +364,22 @@ CI runs the test suite on GitHub Actions for every push and pull request
 that changes Lisp code, a system definition or the CI itself, on Ubuntu
 24.04 (x86-64), with each Lisp installed from its most recent binary
 release. Only SBCL has to pass for a run to pass; every implementation's
-result is shown. Results as of the CI runs of 2026-12-23 for 0.5.0 (each push
-runs twice, once for the push and once for the pull request):
+result is shown. Results as of the CI runs of 2026-12-23 for 0.6.0 (each push
+runs twice, once for the push and once for the pull request), with the suite of
+the parallel system, which has 13 tests and 57 trials where there are threads
+and 4 tests where there are none. LispWorks isn't in CI; its row is a run by hand
+on Windows on 2026-12-23:
 
-| Implementation | Version | Result |
-|----------------|---------|--------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 277 tests, 11563 trials |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 277 tests, 11563 trials |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 277 tests, 11563 trials |
-| ABCL | 1.9.2 (abcl.org binary release), on the runner's Java | passes: 277 tests, 11563 trials |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 277 tests, 11563 trials |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 277 tests, 11563 trials |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 277 tests, 11563 trials |
+| Implementation | Version | Result | Threads |
+|----------------|---------|--------|---------|
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 293 tests, 12085 trials | passes |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 293 tests, 12085 trials | passes |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 293 tests, 12085 trials | passes |
+| ABCL | 1.10.0 (abcl.org binary release), on Java 25 | passes: 293 tests, 12085 trials | passes |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 293 tests, 12085 trials | passes |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 293 tests, 12085 trials | no: one thread, passes |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 293 tests, 12085 trials | no: one thread, passes |
+| LispWorks | 8.1.2, Windows, by hand | passes: 293 tests, 12085 trials | passes |
 
 ## About this library
 

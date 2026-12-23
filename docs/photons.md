@@ -19,7 +19,8 @@ from [`cl-photonic/matrices`](matrices.md) (`complex-matrix-p`,
 [`cl-photonic/permanents`](permanents.md) (`permanent`,
 `*photon-limit*`), with eleven internal helpers of those two layers for the
 [arithmetic](permanents.md#arithmetic-scaling-and-chunks) that the kernels
-share.
+share. Its sums and tables can use several [threads](parallel.md), with the same
+results.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them. The examples use a balanced beam
@@ -376,7 +377,10 @@ means indistinguishable photons.
 ### `gram-matrix` *states*
 
 The Gram matrix of the internal states *states*, a list of *N* vectors
-(sequences of numbers) of the same length, each normalised first.
+(sequences of numbers) of the same length, each normalised first, whatever
+its size. A part less than 2^-500 of a vector's largest counts as zero.
+Vectors of different lengths, a vector of zeros, and a number too large for a
+double-float signal `argument-error`.
 Photon *k* is the *k*-th photon of the input in the order of
 `occupied-modes`.
 

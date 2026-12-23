@@ -19,7 +19,9 @@ from [`cl-photonic/photons`](photons.md) (`fock-state-p`,
 `output-distribution`, `lossy-output-distribution`, `loss-dilation`,
 `*distinguishability-limit*`). Five internal helpers come from those
 layers, and the source of uniform numbers from
-[`cl-photonic/streams`](streams.md).
+[`cl-photonic/streams`](streams.md). Many samples from a random stream, and the
+sums inside a large one, can use several [threads](parallel.md), with the same
+results.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them. Most examples seed SBCL's random state

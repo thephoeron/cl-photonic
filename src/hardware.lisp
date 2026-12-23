@@ -76,6 +76,12 @@ circular list."
                  ((atom (cdr fast)) (return nil))
                  ((and (not first) (eq fast slow)) (return nil)))))
 
+(defun joined (&rest strings)
+  "STRINGS, one after another, as one string of any characters.  A result
+type of STRING would do in most Lisps, but LispWorks makes that a string of
+BASE-CHARs by default, which holds no character beyond code 255."
+  (apply #'concatenate '(simple-array character (*)) strings))
+
 (defun proper-sequence-p (object)
   "True when OBJECT is a vector or a proper list."
   (or (vectorp object) (proper-list-p object)))
@@ -677,16 +683,20 @@ drive that STEP would take past the largest is stepped down instead."
   (let* ((m (length r))
          (p (length drives))
          (jac (make-parts (* m p))))
-    (dotimes (k p jac)
-      (let* ((d (copy-seq drives))
-             (h (if (> (+ (aref d k) step) +largest-drive+) (- step) step))
-             (base (* k m)))
-        (declare (type fixnum base))
-        (incf (aref d k) h)
-        (let ((rk (residual processor d scaled)))
-          (declare (type parts rk))
-          (dotimes (i m)
-            (setf (aref jac (+ base i)) (flush (/ (- (aref rk i) (aref r i)) h)))))))))
+    ;; one task a drive, which sets only its own column
+    (map-tasks (lambda (k)
+                 (declare (type fixnum k))
+                 (let* ((d (copy-seq drives))
+                        (h (if (> (+ (aref d k) step) +largest-drive+) (- step) step))
+                        (base (* k m)))
+                   (declare (type parts d) (type fixnum base) (type double-float h))
+                   (incf (aref d k) h)
+                   (let ((rk (residual processor d scaled)))
+                     (declare (type parts rk))
+                     (dotimes (i m)
+                       (setf (aref jac (+ base i)) (flush (/ (- (aref rk i) (aref r i)) h)))))))
+               p (* 30 (expt (processor-modes processor) 3)))
+    jac))
 
 (defun normal-equations (jac r)
   "J^T J, a square array, and -J^T R, a vector, for the JACOBIAN JAC and the
@@ -696,20 +706,27 @@ residual R, which isn't empty: what a least-squares step solves."
          (p (floor (length jac) m))
          (jtj (make-array (list p p) :element-type 'double-float))
          (jtr (make-parts p)))
-    (declare (type (integer 0 (#.array-dimension-limit)) p))
-    (dotimes (a p (values jtj jtr))
-      (let ((base-a (* a m)))
-        (declare (type fixnum base-a))
-        (setf (aref jtr a)
-              (- (let ((s 0d0))
-                   (declare (type double-float s))
-                   (dotimes (i m s) (incf s (* (aref jac (+ base-a i)) (aref r i)))))))
-        (loop for b of-type fixnum from a below p
-              do (let ((base-b (* b m)) (s 0d0))
-                   (declare (type fixnum base-b) (type double-float s))
-                   (dotimes (i m)
-                     (incf s (* (aref jac (+ base-a i)) (aref jac (+ base-b i)))))
-                   (setf (aref jtj a b) s (aref jtj b a) s)))))))
+    (declare (type (integer 0 (#.array-dimension-limit)) p)
+             ;; without this, Clozure CL 1.14 takes the sum below for the array
+             (type (simple-array double-float (* *)) jtj))
+    ;; one task a row, from the diagonal on, and its mirror: each entry is one
+    ;; whole sum, so that its rounding doesn't depend on who computes it
+    (map-tasks (lambda (a)
+                 (declare (type (integer 0 (#.array-dimension-limit)) a))
+                 (let ((base-a (* a m)))
+                   (declare (type fixnum base-a))
+                   (setf (aref jtr a)
+                         (- (let ((s 0d0))
+                              (declare (type double-float s))
+                              (dotimes (i m s) (incf s (* (aref jac (+ base-a i)) (aref r i)))))))
+                   (loop for b of-type fixnum from a below p
+                         do (let ((base-b (* b m)) (s 0d0))
+                              (declare (type fixnum base-b) (type double-float s))
+                              (dotimes (i m)
+                                (incf s (* (aref jac (+ base-a i)) (aref jac (+ base-b i)))))
+                              (setf (aref jtj a b) s (aref jtj b a) s)))))
+               p (floor (* p m) 4))
+    (values jtj jtr)))
 
 (defun refine (processor drives scaled iterations)
   "Levenberg-Marquardt refinement of DRIVES toward SCALED, with a
@@ -1017,14 +1034,14 @@ the identity), as MAKE-PROCESSOR takes them."
           (list (list :modes 20 :published paper)
                 (list :cells 190 :published paper)
                 (list :elements 380 :published paper)
-                (list :layout :clements :published (concatenate 'string paper ": a universal square interferometer, citing Clements et al. 2016"))
-                (list :convention :tbs-then-ps :published (concatenate 'string paper ": a TBS followed by a PS"))
-                (list :insertion-loss-db 2.9d0 :published (concatenate 'string paper ": (2.9 +- 0.2) dB, averaged over all modes"))
+                (list :layout :clements :published (joined paper ": a universal square interferometer, citing Clements et al. 2016"))
+                (list :convention :tbs-then-ps :published (joined paper ": a TBS followed by a PS"))
+                (list :insertion-loss-db 2.9d0 :published (joined paper ": (2.9 +- 0.2) dB, averaged over all modes"))
                 (list :facet-loss-db 0.9d0 :published paper)
-                (list :propagation-loss-db-per-cm 0.07d0 :published (concatenate 'string paper ": at 1562 nm"))
-                (list :amplitude-fidelity-haar 0.974d0 :published (concatenate 'string paper ": 1000 Haar-random matrices; not reproduced by the model"))
-                (list :amplitude-fidelity-permutation 0.995d0 :published (concatenate 'string paper ": 190 permutation matrices; not reproduced by the model"))
-                (list :hom-visibility 0.98d0 :published (concatenate 'string paper "; not reproduced by the model"))
+                (list :propagation-loss-db-per-cm 0.07d0 :published (joined paper ": at 1562 nm"))
+                (list :amplitude-fidelity-haar 0.974d0 :published (joined paper ": 1000 Haar-random matrices; not reproduced by the model"))
+                (list :amplitude-fidelity-permutation 0.995d0 :published (joined paper ": 190 permutation matrices; not reproduced by the model"))
+                (list :hom-visibility 0.98d0 :published (joined paper "; not reproduced by the model"))
                 (list :path-length-cm length :assumption "not published; default 3 cm, the chip's longer side (30 mm)")
                 (list :excess-loss-db excess (if excess-loss :assumption :derived)
                       (if excess-loss "set by the user" "2.9 dB - 2 x 0.9 dB - 0.07 dB/cm x path length"))
@@ -1062,10 +1079,10 @@ QUIX-20-MODE-PROCESSOR."
            :facet-loss 0.9d0 :propagation-loss 0.07d0 :path-lengths length :excess-loss excess
            :sources
            (let ((page "QuiX Quantum, Alquor 2.0 product page (read 2026-12-17)"))
-             (list (list :modes modes :published (concatenate 'string page ": 8, 20 or 32 modes"))
-                   (list :insertion-loss-bound-db 4 :published (concatenate 'string page ": < 4 dB, one figure for all sizes"))
-                   (list :amplitude-fidelity-bound 0.9d0 :published (concatenate 'string page ": average > 90 %; not reproduced by the model"))
-                   (list :phase-shifters 1000 :published (concatenate 'string page ": its control unit drives up to 1,000"))
+             (list (list :modes modes :published (joined page ": 8, 20 or 32 modes"))
+                   (list :insertion-loss-bound-db 4 :published (joined page ": < 4 dB, one figure for all sizes"))
+                   (list :amplitude-fidelity-bound 0.9d0 :published (joined page ": average > 90 %; not reproduced by the model"))
+                   (list :phase-shifters 1000 :published (joined page ": its control unit drives up to 1,000"))
                    (list :insertion-loss-db loss :assumption "the envelope's bound by default")
                    (list :layout :clements :assumption "not published; the 20-mode paper's square mesh")
                    (list :convention :tbs-then-ps :assumption "not published; the 20-mode paper's cell")
@@ -1084,7 +1101,7 @@ QUIX-20-MODE-PROCESSOR."
         (belenos "Thomas et al., arXiv:2510.07240 v3, doi:10.1103/d6k4-4xrz; the published text was not compared")
         (mosaiq "Quandela's MosaiQ page (read 2026-12-23)")
         (result "; a result of the whole machine, not reproduced by the chip's model"))
-    (flet ((says (source &rest more) (apply #'concatenate 'string source more)))
+    (flet ((says (source &rest more) (apply #'joined source more)))
       `((:ascella
          :name "Quandela Ascella (Maring et al. 2024)" :modes 12
          :chip-transmission 0.45d0 :coupler-reflectivity 0.567d0
@@ -1202,7 +1219,7 @@ listed and not modelled."
         (lopez "Lopez Carreno et al., arXiv:2605.10471 v1")
         (tully "Tully et al., arXiv:2606.18408 v2")
         (july "Tully et al., arXiv:2608.18153 v1"))
-    (flet ((says (source &rest more) (apply #'concatenate 'string source more)))
+    (flet ((says (source &rest more) (apply #'joined source more)))
       `((:ascella
          :pulses 6 :mean-photons ,(/ 0.084d0 0.45d0) :g2 0.00732d0 :overlap 0.9438d0
          :figures

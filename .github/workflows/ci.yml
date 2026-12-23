@@ -50,6 +50,24 @@ jobs:
           repository: thephoeron/cl-falsify
           path: cl-falsify
 
+      # lparallel's later sources, at a fixed commit: the version number is
+      # that of Quicklisp's release of 2016, but the threads are made by the
+      # other of bordeaux-threads' two APIs.
+      - name: Check out the later lparallel
+        uses: actions/checkout@v4
+        with:
+          repository: sharplispers/lparallel
+          ref: 0cb11aada11f831b54593ce7848f87828421ddd6
+          path: newer-lparallel
+
+      # ABCL's current binary release is compiled for Java 25.
+      - name: Install Java 25
+        if: matrix.lisp == 'abcl'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
       - name: Install ${{ matrix.lisp }}
         # A stalled download or package mirror fails the job here rather
         # than at the job time limit.
@@ -74,6 +92,35 @@ jobs:
           run-lisp .github/ci/run-tests.lisp 2>&1 | tee test.log
           grep -qx 'CL-PHOTONIC-TESTS-PASSED' test.log
 
+      - name: Check the strings
+        # That every string and character stream the source makes can hold any
+        # character, which LispWorks, not in CI, doesn't take for granted.
+        timeout-minutes: 5
+        run: |
+          run-lisp tests/tools/strings.lisp 2>&1 | tee strings.log
+          grep -qx 'STRINGS-CHECKED' strings.log
+
+      - name: Run the tests with threads
+        # The parallel system and its suite; CLISP and CMUCL run it on one
+        # thread, since lparallel doesn't load there.
+        timeout-minutes: 20
+        run: |
+          run-lisp .github/ci/run-parallel-tests.lisp 2>&1 | tee parallel.log
+          grep -qx 'CL-PHOTONIC-PARALLEL-TESTS-PASSED' parallel.log
+
+      - name: Run them with the later lparallel
+        # Not on ABCL, which atomics, needed by it, doesn't support; nor on
+        # Clasp, whose compare-and-swap on vectors loses updates, so that it
+        # hung there (docs/parallel.md); nor where there are no threads.
+        if: contains(fromJSON('["sbcl", "ccl", "ecl"]'), matrix.lisp)
+        timeout-minutes: 20
+        env:
+          NEWER_LPARALLEL: ${{ github.workspace }}/newer-lparallel
+        run: |
+          run-lisp .github/ci/run-parallel-tests.lisp 2>&1 | tee newer.log
+          grep -q '^LPARALLEL: .*/newer-lparallel/$' newer.log
+          grep -qx 'CL-PHOTONIC-PARALLEL-TESTS-PASSED' newer.log
+
       - name: Time the kernels
         # The tables of tests/tools/timing.lisp, at the sizes this Lisp
         # finishes in about a second each.  For information: times on a
@@ -86,6 +133,19 @@ jobs:
           run-lisp tests/tools/timing.lisp 2>&1 | tee timing.log
           grep -qx 'TIMING-DONE' timing.log
 
+      - name: Time the workers
+        # The table of tests/tools/workers.lisp, at smaller sizes, where there
+        # are threads.  For information, like the kernels' times.
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          CL_PHOTONIC_SMALLER: 4
+        run: |
+          if grep -qx 'THREADS-USED' parallel.log; then
+            run-lisp tests/tools/workers.lisp 2>&1 | tee workers.log
+            grep -qx 'SAME-BITS' workers.log
+          fi
+
       - name: Summarize
         if: always()
         run: |
@@ -93,5 +153,10 @@ jobs:
             grep -m1 '^IMPLEMENTATION:' test.log 2>/dev/null || echo "IMPLEMENTATION: not reached"
             grep '^cl-falsify: ' test.log 2>/dev/null | tail -n 1 || true
             if grep -qx 'CL-PHOTONIC-TESTS-PASSED' test.log 2>/dev/null; then echo "Result: passed"; else echo "Result: failed"; fi
+            echo "Parallel system: $(grep -xE 'THREADS-USED|NO-THREADS' parallel.log 2>/dev/null || echo 'not loaded')"
+            grep '^cl-falsify: ' parallel.log 2>/dev/null | tail -n 1 || true
+            if grep -qx 'CL-PHOTONIC-PARALLEL-TESTS-PASSED' parallel.log 2>/dev/null; then echo "Parallel result: passed"; else echo "Parallel result: failed"; fi
+            if grep -qx 'CL-PHOTONIC-PARALLEL-TESTS-PASSED' newer.log 2>/dev/null; then echo "With the later lparallel: passed"; elif [ -e newer.log ]; then echo "With the later lparallel: failed"; else echo "With the later lparallel: not run"; fi
             grep -a '^###\|^|\|PHOTON-LIMIT' timing.log 2>/dev/null | sed 's/^###/\n&/' || true
+            grep -a '^|\|^SAME-BITS\|^DIFFERENT-BITS' workers.log 2>/dev/null | sed '1s/^/\n### Several workers\n\n/' || true
           } >> "$GITHUB_STEP_SUMMARY"

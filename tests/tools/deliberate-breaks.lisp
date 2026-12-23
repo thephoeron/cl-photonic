@@ -13,7 +13,7 @@
 
 (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))
 (push (uiop:getcwd) asdf:*central-registry*)
-(ql:quickload "cl-photonic/tests" :silent t)
+(ql:quickload "cl-photonic/parallel-tests" :silent t)
 
 (defpackage #:cl-photonic/breaks (:use #:cl))
 (in-package #:cl-photonic/breaks)
@@ -28,14 +28,17 @@ NAME.lisp of the system."
   "Load the source file NAME with the text OLD replaced by NEW, which must occur in it."
   (let* ((text (uiop:read-file-string (source name)))
          (at (or (search old text) (error "~S is not in ~A.lisp" old name))))
-    (with-input-from-string (in (concatenate 'string (subseq text 0 at) new (subseq text (+ at (length old)))))
+    (with-input-from-string (in (concatenate '(simple-array character (*)) (subseq text 0 at) new (subseq text (+ at (length old)))))
       (load in))))
 
 (defun restore ()
   "Load the real source again, over whatever a break changed.  The
 DEFVARs of *UNITARITY-TOLERANCE*, *CELL-CONVENTION*, *PHOTON-LIMIT*,
 *DISTINGUISHABILITY-LIMIT*, *HAFNIAN-LIMIT* and *PURITY-TOLERANCE* set them
-only when they are unbound, so they are made unbound first."
+only when they are unbound, so they are made unbound first, and so are the
+variables of the tasks layer."
+  (makunbound 'cl-photonic/tasks:*runner*)
+  (makunbound 'cl-photonic/tasks:*least-work*)
   (makunbound 'cl-photonic/matrices:*unitarity-tolerance*)
   (makunbound 'cl-photonic/hafnians:*hafnian-limit*)
   (makunbound 'cl-photonic/gaussian::*purity-tolerance*)
@@ -43,10 +46,11 @@ only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/permanents:*photon-limit*)
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "streams" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
+    (dolist (name '("package" "conditions" "tasks" "streams" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
                     "sampling" "sources" "hardware" "devices" "reports" "cl-photonic" "conformance/conformance"
                     "tests/statistics" "tests/permanents" "tests/hafnians" "tests/photons" "tests/sampling" "tests/sources"
-                    "tests/gaussian" "tests/hardware" "tests/devices" "tests/quandela" "tests/reports"))
+                    "tests/gaussian" "tests/hardware" "tests/devices" "tests/quandela" "tests/reports"
+                    "tests/tasks" "parallel/workers" "parallel/lparallel"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -145,10 +149,10 @@ with OLD replaced by NEW."
      ((:edit "matrices" "(unless (complex-double-p (row-major-aref object i))" "(unless t"))
      (cl-photonic/tests::complex-matrix-type))
     ("entries lose their imaginary parts"
-     ((:edit "matrices" "(coerce (imagpart value) 'double-float))" "0d0)"))
+     ((:edit "matrices" "(complex (part (realpart value)) (part (imagpart value)))" "(complex (part (realpart value)) 0d0)"))
      (cl-photonic/tests::construction-known cl-photonic/tests::product-known))
     ("a real entry gets the imaginary part -0.0"
-     ((:edit "matrices" "(complex (coerce value 'double-float) 0d0)" "(complex (coerce value 'double-float) -0d0)"))
+     ((:edit "matrices" "(complex (part value) 0d0)" "(complex (part value) -0d0)"))
      (cl-photonic/tests::construction-known))
     ("MAKE-COMPLEX-MATRIX ignores its initial element"
      ((:edit "matrices" "(setf (row-major-aref m i) value)" "(setf (row-major-aref m i) (* 0 value))"))
@@ -289,8 +293,18 @@ with OLD replaced by NEW."
      ((:edit "meshes" "((atom (cdr fast)) (return nil))" "((atom (cdr fast)) (return t))"))
      (cl-photonic/tests::hostile-arguments))
     ("CHECK-ANGLE lets an overflowing bignum through to COERCE"
-     ((:edit "meshes" "(handler-case (coerce value 'double-float) (error () nil))" "(coerce value 'double-float)"))
-     (cl-photonic/tests::hostile-arguments))
+     ((:edit "meshes" "(finite-double value)" "(coerce value 'double-float)"))
+     (cl-photonic/tests::hostile-arguments cl-photonic/tests::cell-matrix-known))
+    ("a number too large for a double-float becomes an infinity where overflow isn't trapped"
+     ((:edit "matrices" "(and (<= (- most-positive-double-float) x most-positive-double-float) x)" "x"))
+     (cl-photonic/tests::entries-beyond-range cl-photonic/tests::gram-matrices-known cl-photonic/tests::gaussian-numbers-beyond-range))
+    ("a number too large for a double-float is the Lisp's own error where overflow is trapped"
+     ((:edit "matrices" "(error () nil)))
+
+(defun to-complex-double" "(type-error () nil)))
+
+(defun to-complex-double"))
+     (cl-photonic/tests::entries-beyond-range cl-photonic/tests::gram-matrices-known cl-photonic/tests::gaussian-numbers-beyond-range))
     ("every cell goes one layer after the last cell on its lower mode only"
      ((:edit "meshes" "(let ((layer (1+ (max (gethash m last -1) (gethash (1+ m) last -1)))))"
              "(let ((layer (1+ (gethash m last -1))))"))
@@ -467,7 +481,7 @@ with OLD replaced by NEW."
      ((:edit "photons" "(scaled-entry (aref gram l k) 0)" "(scaled-entry (complex (abs (aref gram l k)) 0d0) 0)"))
      (cl-photonic/tests::partial-distinguishability-matches-fock-space))
     ("the input's norm is prod s_i! whatever the Gram matrix"
-     ((:edit "photons" "(let ((norm (input-norm input gram)))" "(let ((norm (coerce (factorial-product input) (quote double-float))))"))
+     ((:edit "photons" "(norm (input-norm input gram))" "(norm (coerce (factorial-product input) (quote double-float)))"))
      (cl-photonic/tests::gram-extremes-known cl-photonic/tests::partial-distinguishability-matches-fock-space))
     ("the second photon's amplitude is not conjugated"
      ((:edit "photons" "(* (aref amplitudes r k) (conjugate (aref amplitudes r l)))" "(* (aref amplitudes r k) (aref amplitudes r l))"))
@@ -475,6 +489,21 @@ with OLD replaced by NEW."
     ("GRAM-MATRIX doesn't normalise the states"
      ((:edit "photons" "(map 'vector (lambda (x) (/ x norm)) v)" "v"))
      (cl-photonic/tests::gram-matrices-known))
+    ("a probability too large for a double-float is accepted"
+     ((:edit "photons" "(<= 0 (cdr e) most-positive-double-float)" "(<= 0 (cdr e))"))
+     (cl-photonic/tests::reals-beyond-range))
+    ("a sample record accepts a phase too large for a double-float"
+     ((:edit "devices" "(and (realp p) (<= (- most-positive-double-float) p most-positive-double-float))" "(realp p)"))
+     (cl-photonic/tests::reals-beyond-range))
+    ("a Gaussian state report's numbers may be too large for a double-float"
+     ((:edit "reports" "(and (realp x) (<= (- most-positive-double-float) x most-positive-double-float))" "(realp x)"))
+     (cl-photonic/tests::reals-beyond-range))
+    ("GRAM-MATRIX squares the entries of a state as they are, whatever their size"
+     ((:edit "photons" "(let ((scale (- (exponent largest))))" "(let ((scale 0))"))
+     (cl-photonic/tests::gram-matrix-any-size))
+    ("GRAM-MATRIX keeps parts whose squares are below double-float range"
+     ((:edit "photons" "(if (or (zerop x) (< (+ (exponent x) scale) -500))" "(if (zerop x)"))
+     (cl-photonic/tests::gram-matrix-any-size))
     ("UNIFORM-GRAM-MATRIX leaves the overlap on the diagonal"
      ((:edit "photons" "(dotimes (i photons gram)
       (setf (aref gram i i) #C(1d0 0d0)))" "gram"))
@@ -541,7 +570,7 @@ with OLD replaced by NEW."
      ((:edit "photons" "(* 1d-17 (+ (abs app) (abs aqq)))" "(* 1d-300 (+ (abs app) (abs aqq)))"))
      (cl-photonic/tests::loss-dilation-tiny-pivot))
     ("a lossy probability counts only patterns with no photon lost"
-     ((:edit "photons" "(loop for environment in (patterns-with modes lost)" "(loop for environment in (list (make-list modes :initial-element 0))"))
+     ((:edit "photons" "(patterns-with modes lost) work" "(list (make-list modes :initial-element 0)) work"))
      (cl-photonic/tests::lossy-known cl-photonic/tests::lossy-output-loss-matches-thinning))
     ("uniform loss swaps eta and 1 - eta"
      ((:edit "photons" "(* (expt efficiency k) (expt (- 1 efficiency) (- n k))" "(* (expt (- 1 efficiency) k) (expt efficiency (- n k))"))
@@ -1060,7 +1089,7 @@ with OLD replaced by NEW."
      ((:edit "gaussian" "(product (product (conjugated transmission) (%number-matrix state))" "(product (product transmission (%number-matrix state))"))
      (cl-photonic/tests::gaussian-operations cl-photonic/tests::lossy-probabilities-lie-in-the-fock-bounds))
     ("every inclusion-exclusion term is added"
-     ((:edit "gaussian" "(if (evenp (logcount z)) (incf total q) (decf total q))" "(incf total q)"))
+     ((:edit "gaussian" "(if (evenp clicking) (incf total q) (decf total q))" "(incf total q)"))
      (cl-photonic/tests::click-probabilities-lie-in-the-fock-bounds cl-photonic/tests::click-distribution-sums-photon-counts))
     ("every state counts as pure"
      ((:edit "gaussian" ":pure (<= cross (* *purity-tolerance* (max 1d0 (largest-entry a))))" ":pure t"))
@@ -1069,7 +1098,7 @@ with OLD replaced by NEW."
      ((:edit "gaussian" "(let ((target (* (funcall uniform) previous))" "(let ((target (* (funcall uniform) previous 1/2))"))
      (cl-photonic/tests::gaussian-samples-fit))
     ("click sampling makes a mode dark half as often"
-     ((:edit "gaussian" "(if (< (* (funcall uniform) previous) dark-here)" "(if (< (* (funcall uniform) previous) (* 1/2 dark-here))"))
+     ((:edit "gaussian" "(if (< (* (svref (svref numbers i) k) before) dark)" "(if (< (* (svref (svref numbers i) k) before) (* 1/2 dark))"))
      (cl-photonic/tests::gaussian-samples-fit))
     ("nothing is flushed in the Gaussian layer"
      ((:edit "gaussian" "(if (< (abs x) +negligible+) 0d0 x)" "x"))
@@ -1176,7 +1205,7 @@ with OLD replaced by NEW."
      ((:edit "permanents" "(code (gray-code first))" "(code 0)"))
      (cl-photonic/tests::permanents-in-chunks cl-photonic/tests::permanents-of-several-chunks))
     ("the last chunk is left out"
-     ((:edit "matrices" "(floor terms chunk))))" "(1- (floor terms chunk)))))"))
+     ((:edit "matrices" "(floor terms chunk) (* work chunk)" "(1- (floor terms chunk)) (* work chunk)"))
      (cl-photonic/tests::permanents-of-several-chunks))
     ("chunks are added from one end, not along the tree"
      ((:edit "matrices" "(middle (ash (+ low high) -1))" "(middle (1+ low))"))
@@ -1381,6 +1410,96 @@ with OLD replaced by NEW."
     ("the conformance suite takes any source in a record for the injected one"
      ((:edit "conformance/conformance" "(expect (eq source (sample-record-input record)) \"the injected source\")" ""))
      (cl-photonic/tests::broken-devices-are-caught))
+    ;; 0.6.0: tasks and threads
+    ("a runner's results come back in reverse"
+     ((:edit "tasks" "      (run-tasks *runner* function count)" "      (reverse (run-tasks *runner* function count))"))
+     (cl-photonic/tests::map-tasks-keeps-the-order))
+    ("a loop that must stay in order is handed out"
+     ((:edit "tasks" "(if (and (not in-order) (spread-p count work inner))" "(if (and (or in-order t) (spread-p count work inner))"))
+     (cl-photonic/tests::map-tasks-keeps-the-order cl-photonic/tests::shared-numbers-stay-in-order))
+    ("loops too small to be worth it are handed out"
+     ((:edit "tasks" "(>= (* count work) *least-work*)" "t"))
+     (cl-photonic/tests::which-loop-is-handed-out))
+    ("an outer loop with fewer tasks than workers always keeps the inner ones from them"
+     ((:edit "tasks" "(>= count inner)" "t"))
+     (cl-photonic/tests::which-loop-is-handed-out cl-photonic/tests::one-level-of-tasks))
+    ("the parts of a cut tree are joined in the wrong places"
+     ((:edit "tasks" "(join-from 0 count +cut-depth+)" "(reduce join parts)"))
+     (cl-photonic/tests::trees-can-be-cut-anywhere cl-photonic/tests::any-order-gives-the-same-sums))
+    ("the two halves of a cut tree are swapped"
+     ((:edit "tasks" "(funcall join left right)" "(funcall join right left)"))
+     (cl-photonic/tests::trees-can-be-cut-anywhere))
+    ("the tree is cut unevenly, by the number of workers"
+     ((:edit "tasks" "(let ((middle (ash (+ low high) -1)))
+                     (cut low middle" "(let ((middle (min (1- high) (+ low (runner-workers *runner*)))))
+                     (cut low middle"))
+     (cl-photonic/tests::trees-can-be-cut-anywhere))
+    ("samples from a random stream take its numbers in turn"
+     ((:edit "streams" "(uniform-source operator (substream fork i) nil)" "(uniform-source operator (progn i fork) nil)"))
+     (cl-photonic/tests::any-order-gives-the-same-bits))
+    ("samples from a random state are said to come in any order"
+     ((:edit "streams" "(values (constantly (uniform-source operator random-state uniform)) nil)" "(values (constantly (uniform-source operator random-state uniform)) t)"))
+     (cl-photonic/tests::which-samples-can-be-in-any-order cl-photonic/tests::shared-numbers-stay-in-order))
+    ("the columns of the Jacobian share the drives they step"
+     ((:edit "hardware" "(let* ((d (copy-seq drives))" "(let* ((d drives)"))
+     (cl-photonic/tests::any-order-gives-the-same-bits))
+    ("click samples draw their numbers mode by mode"
+     ((:edit "gaussian" "(dotimes (i count numbers)
+      (let ((uniform (funcall source i)) (row (make-array modes)))
+        (dotimes (k modes) (setf (svref row k) (funcall uniform)))
+        (setf (svref numbers i) row)))" "(dotimes (i count) (setf (svref numbers i) (make-array modes)))
+    (dotimes (k modes numbers)
+      (dotimes (i count) (setf (svref (svref numbers i) k) (funcall (funcall source i)))))"))
+     (cl-photonic/tests::click-samples-in-turn))
+    ("click samples leave one probability of the table uncomputed"
+     ((:edit "gaussian" "(setf (gethash mask table) q))" "(setf (gethash mask table) (if (= mask 3) 1d0 q)))"))
+     (cl-photonic/tests::gaussian-samples-fit))
+    ("a worker doesn't see the caller's limits"
+     ((:edit "parallel/lparallel" "(progv *carried-variables* values" "(progn values"))
+     (cl-photonic/parallel-tests::workers-see-the-callers-variables cl-photonic/parallel-tests::a-samplers-errors))
+    ("one variable isn't carried to the workers"
+     ((:edit "parallel/lparallel" "    cl-photonic/hafnians:*hafnian-limit*
+" ""))
+     (cl-photonic/parallel-tests::no-variable-is-forgotten))
+    ("the caller gets the error of the highest task"
+     ((:edit "parallel/lparallel" "(< (car failure) (car failed)))" "(or (null condition) (> (car failure) (car failed))))"))
+     (cl-photonic/parallel-tests::threads-signal-the-first-error))
+    ("an error in a worker is lost"
+     ((:edit "parallel/lparallel" "    (when condition (error condition))" ""))
+     (cl-photonic/parallel-tests::threads-signal-the-first-error cl-photonic/parallel-tests::a-samplers-errors))
+    ("a block leaves out its last task"
+     ((:edit "parallel/lparallel" "(loop while (< i high)" "(loop while (< i (max (1+ low) (1- high)))"))
+     (cl-photonic/parallel-tests::threads-signal-the-first-error cl-photonic/parallel-tests::threads-give-the-same-bits))
+    ("a thread more than asked for"
+     ((:edit "parallel/lparallel" "(lparallel:make-kernel count" "(lparallel:make-kernel (1+ count)"))
+     (cl-photonic/parallel-tests::threads-end-with-the-body))
+    ("a thread of bordeaux-threads' second API is waited for by the first"
+     ((:edit "parallel/lparallel" "(if (typep thread 'bordeaux-threads-2:thread)
+      #-ccl" "(if nil
+      #-ccl"))
+     (cl-photonic/parallel-tests::threads-of-both-apis-are-waited-for))
+    ("a condition nothing handled in a worker is signalled when it is waited for"
+     ((:edit "parallel/lparallel" "(bordeaux-threads-2:abnormal-exit () nil)" "(type-error () nil)"))
+     (cl-photonic/parallel-tests::threads-of-both-apis-are-waited-for))
+    ("a thread isn't waited for"
+     ((:edit "parallel/lparallel" "      (bordeaux-threads:join-thread thread))
+  (loop repeat 10000" "      thread)
+  (loop repeat 0"))
+     (cl-photonic/parallel-tests::threads-of-both-apis-are-waited-for))
+    ("lparallel's own kernel is replaced"
+     ((:edit "parallel/lparallel" "(let ((kernel (lparallel:make-kernel count :name \"cl-photonic\")))"
+             "(let ((kernel (setf lparallel:*kernel* (lparallel:make-kernel count :name \"cl-photonic\"))))"))
+     (cl-photonic/parallel-tests::threads-end-with-the-body))
+    ("one worker keeps the ones around it"
+     ((:edit "parallel/workers" "(cond ((= count 1)
+         (let ((*runner* nil)) (funcall function)))" "(cond ((= count 1) (funcall function))"))
+     (cl-photonic/parallel-tests::workers-and-values))
+    ("no workers are taken for one"
+     ((:edit "parallel/workers" "`(integer 1 ,+most-workers+)" "`(integer 0 ,+most-workers+)"))
+     (cl-photonic/parallel-tests::workers-errors))
+    ("a Lisp without threads doesn't say so"
+     ((:edit "parallel/workers" "(warn 'method-substituted " "(list 'method-substituted "))
+     (cl-photonic/parallel-tests::a-lisp-without-threads))
 ))
 
 (defun undo-package-breaks ()
@@ -1434,10 +1553,13 @@ with OLD replaced by NEW."
         (unless falsified (incf unnoticed)))
       (undo-package-breaks)
       (restore)))
-  (let ((report (cl-falsify:run 'cl-photonic/tests:all :print nil)))
-    (format t "~&After restoring: ~:[the suite FAILS~;the whole suite passes~]~@[ (~{~(~A~)~^, ~})~].~%"
-            (cl-falsify:report-passed-p report)
-            (mapcar #'cl-falsify:result-name
-                    (remove-if-not (lambda (r) (member (cl-falsify:result-status r) '(:failed :errored)))
-                                   (cl-falsify:report-results report))))
-    (uiop:quit (if (and (zerop unnoticed) (cl-falsify:report-passed-p report)) 0 1))))
+  (let* ((reports (list (cl-falsify:run 'cl-photonic/tests:all :print nil)
+                        (cl-falsify:run 'cl-photonic/parallel-tests:all :print nil)))
+         (passed (every #'cl-falsify:report-passed-p reports)))
+    (format t "~&After restoring: ~:[a suite FAILS~;both whole suites pass~]~@[ (~{~(~A~)~^, ~})~].~%"
+            passed
+            (loop for report in reports
+                  append (mapcar #'cl-falsify:result-name
+                                 (remove-if-not (lambda (r) (member (cl-falsify:result-status r) '(:failed :errored)))
+                                                (cl-falsify:report-results report)))))
+    (uiop:quit (if (and (zerop unnoticed) passed) 0 1))))

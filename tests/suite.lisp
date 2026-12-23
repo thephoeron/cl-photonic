@@ -18,6 +18,7 @@
 (defsuite conditions :parent all :documentation "The condition hierarchy: classes, slots, readers, reports and signalling.")
 (defsuite packages :parent all :documentation "The conditions package, the layer packages and the top-level package.")
 (defsuite streams :parent all :documentation "The streams layer (0.4.0): the generator against published vectors, streams and substreams, their uniformity, and every function that draws from one.")
+(defsuite tasks :parent all :documentation "Numbered tasks (0.6.0): which loops are handed out, in what order the results come back, trees cut anywhere, errors, and every loop of the library done in a drawn order.")
 (defsuite matrices :parent all :documentation "The matrices layer (M2): the complex matrix core, Householder QR, unitarity checks and Haar-random unitaries.")
 (defsuite meshes :parent all :documentation "The meshes layer (M3): cell conventions, mesh structure and layouts, rebuilding unitaries, the Clements and Reck decompositions, permutations and hostile arguments.")
 (defsuite permanents :parent all :documentation "The permanents layer (M4): Ryser's and Glynn's formulas against the naive permanent, their symmetries, the photon limit and hostile arguments.")
@@ -48,7 +49,7 @@ lists, NIL and strings with characters outside ASCII."
                       (3 (draw (string-of :alphabet "abcXYZ -" :min-length 0 :max-length 8) prng))
                       (4 (draw (one-of '(ryser glynn clifford-clifford :threshold :number-resolving)) prng))
                       (5 (list (prng-below prng 64) (prng-below prng 64)))
-                      (t (coerce (list (code-char 955) (code-char 8364) #\x) 'string))))
+                      (t (coerce (list (code-char 955) (code-char 8364) #\x) '(simple-array character (*))))))
                   "slot values"))
 
 (defmacro with-plain-printing (&body body)
@@ -116,5 +117,5 @@ exactly."
             do (setf (aref values i) (multiple-value-list (funcall kernel (* i chunk) (min chunk terms)))))
       (expect-equal (multiple-value-list
                      (cl-photonic/matrices::sum-chunks (lambda (i) (values-list (aref values i))) chunks))
-                    (multiple-value-list (cl-photonic/matrices::sum-terms kernel terms chunk))
+                    (multiple-value-list (cl-photonic/matrices::sum-terms kernel terms 1 chunk))
                     :description (format nil "~D chunks from the last" chunks)))))

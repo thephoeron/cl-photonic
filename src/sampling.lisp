@@ -300,6 +300,13 @@ BLOCK-IM are ROWS-OF's.  The subset itself is the Gray code."
                  (add-column l (if (logbitp l code) 1d0 -1d0))
                  (add-term g))))))
 
+(defun minors-chunks (k)
+  "The chunks of the sum over the subsets of K columns."
+  (max 1 (floor (ash 1 (min k 62)) +chunk-terms+)))
+
+(defconstant +subset-work+ 5
+  "The steps (src/tasks.lisp) one subset takes for each of its columns.")
+
 (defun column-deleted-minors (re im rows k minor-re minor-im)
   "Set MINOR-RE and MINOR-IM [l], for l below K, to the parts of the
 permanent of A[ROWS, (0 .. K-1) without l], where ROWS holds the first
@@ -309,7 +316,12 @@ chunks of +CHUNK-TERMS+ subsets."
   (declare (type part-rows re im) (type (simple-array fixnum (*)) rows) (type (integer 1 62) k)
            (type parts minor-re minor-im))
   (multiple-value-bind (block-re block-im) (rows-of re im rows (1- k) k)
-    (labels ((walk (low high re im)
+    (labels ((add (re im right-re right-im)
+               (declare (type parts re im right-re right-im))
+               (dotimes (l k)
+                 (incf (aref re l) (aref right-re l))
+                 (incf (aref im l) (aref right-im l))))
+             (walk (low high re im)
                ;; the chunks' sums, added along the tree of SUM-CHUNKS
                (if (= 1 (- high low))
                    (minors-chunk block-re block-im k (* low +chunk-terms+) (min +chunk-terms+ (ash 1 k)) re im)
@@ -318,10 +330,20 @@ chunks of +CHUNK-TERMS+ subsets."
                          (right-im (make-parts k)))
                      (walk low middle re im)
                      (walk middle high right-re right-im)
-                     (dotimes (l k)
-                       (incf (aref re l) (aref right-re l))
-                       (incf (aref im l) (aref right-im l)))))))
-      (walk 0 (max 1 (floor (ash 1 k) +chunk-terms+)) minor-re minor-im)))
+                     (add re im right-re right-im)))))
+      (let ((chunks (minors-chunks k)))
+        (if (spread-p chunks (* +subset-work+ k +chunk-terms+))
+            (let ((sum (fold-tasks (lambda (low high)
+                                     (let ((re (make-parts k)) (im (make-parts k)))
+                                       (walk low high re im)
+                                       (cons re im)))
+                                   (lambda (left right)
+                                     (add (car left) (cdr left) (car right) (cdr right))
+                                     left)
+                                   chunks)))
+              (replace minor-re (the parts (car sum)))
+              (replace minor-im (the parts (cdr sum))))
+            (walk 0 chunks minor-re minor-im)))))
   (when (oddp k)
     (dotimes (l k)
       (setf (aref minor-re l) (- (aref minor-re l))
@@ -470,6 +492,11 @@ output mode if that is below MODES."
           (when (< mode modes)
             (incf (nth mode pattern))))))))
 
+(defun sample-work (photons)
+  "About how many steps (src/tasks.lisp) one sample of PHOTONS photons takes:
+the steps of the algorithm double, so their sum is twice the last."
+  (* 2 +subset-work+ photons (ash 1 (min photons 62))))
+
 (defun samples (operator unitary input count gram method random-state uniform table modes)
   "The common part of BOSON-SAMPLES and LOSSY-BOSON-SAMPLES: COUNT samples
 of INPUT through UNITARY, each cut to its first MODES modes, by METHOD.
@@ -483,20 +510,22 @@ for the :TABLE method."
       (argument-fail operator 'method method "one of :CLIFFORD-CLIFFORD or :TABLE"))
     (check-limit operator photons *photon-limit* '*photon-limit* 62)
     (let ((states (and gram (internal-states operator gram photons)))
-          (input-modes (photon-modes input))
-          (source (sample-sources operator random-state uniform)))
-      (when (and (eq method :clifford-clifford) (not (orthonormal-modes-p input-modes gram)))
-        (warn 'method-substituted
-              :operator operator :requested :clifford-clifford :used :table
-              :reason "Clifford-Clifford sampling needs photons that share an input mode to have identical or orthogonal internal states")
-        (setf method :table))
-      (when (and gram (eq method :table))
-        (check-limit operator photons *distinguishability-limit* '*distinguishability-limit* 20))
-      (if (eq method :table)
-          (let ((draw (table-sampler (funcall table))))
-            (loop for i below count collect (funcall draw (funcall source i))))
-          (loop for i below count
-                collect (clifford-clifford-sample unitary input-modes states (funcall source i) modes))))))
+          (input-modes (photon-modes input)))
+      (multiple-value-bind (source any-order) (sample-sources operator random-state uniform)
+        (when (and (eq method :clifford-clifford) (not (orthonormal-modes-p input-modes gram)))
+          (warn 'method-substituted
+                :operator operator :requested :clifford-clifford :used :table
+                :reason "Clifford-Clifford sampling needs photons that share an input mode to have identical or orthogonal internal states")
+          (setf method :table))
+        (when (and gram (eq method :table))
+          (check-limit operator photons *distinguishability-limit* '*distinguishability-limit* 20))
+        (if (eq method :table)
+            (let ((draw (table-sampler (funcall table))))
+              (loop for i below count collect (funcall draw (funcall source i))))
+            (list-tasks (lambda (i)
+                          (clifford-clifford-sample unitary input-modes states (funcall source i) modes))
+                        count (sample-work photons)
+                        :inner (minors-chunks photons) :in-order (not any-order)))))))
 
 (defun boson-samples (unitary input count &key gram (method :clifford-clifford)
                                                 (random-state *random-state*) uniform)

@@ -51,6 +51,21 @@
 (setf (documentation (find-package '#:cl-photonic/conditions) t)
       "The condition hierarchy of cl-photonic, shared by every layer.")
 
+(defpackage #:cl-photonic/tasks
+  (:use #:cl)
+  (:export #:*runner*
+           #:*least-work*
+           #:runner-workers
+           #:run-tasks
+           #:spread-p
+           #:map-tasks
+           #:list-tasks
+           #:mapcar-tasks
+           #:fold-tasks))
+(setf (documentation (find-package '#:cl-photonic/tasks) t)
+      "Numbered tasks: how the layers say which parts of a loop may be computed
+in any order.  Internal to the library, and used by cl-photonic/parallel.")
+
 (defpackage #:cl-photonic/streams
   (:use #:cl #:cl-photonic/conditions)
   ;; For the layers that draw, which import them by name; not part of the
@@ -68,6 +83,9 @@ Lisp, and the source of uniform numbers of every layer that draws.")
 
 (defpackage #:cl-photonic/matrices
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:spread-p
+                #:fold-tasks)
   (:import-from #:cl-photonic/streams
                 #:uniform-source)
   ;; Arithmetic for the kernels of the layers above, which import it by
@@ -82,7 +100,9 @@ Lisp, and the source of uniform numbers of every layer that draws.")
            #:scaled-back
            #:sum-chunks
            #:+chunk-terms+
-           #:sum-terms)
+           #:sum-terms
+           ;; the check of a number's range
+           #:finite-double)
   (:export #:complex-matrix
            #:complex-matrix-p
            #:make-complex-matrix
@@ -116,7 +136,8 @@ of complex double-floats.")
                 #:identity-matrix
                 #:permutation-matrix
                 #:ensure-unitary
-                #:*unitarity-tolerance*)
+                #:*unitarity-tolerance*
+                #:finite-double)        ; internal
   (:export #:*cell-convention*
            #:cell-conventions
            #:cell-matrix
@@ -184,6 +205,9 @@ samples.")
   (:import-from #:cl-photonic/permanents
                 #:gray-code
                 #:lowest-bit)
+  ;; Shared with the Gaussian layer, and not part of the interface.
+  (:intern #:pairs-work
+           #:pairs-chunks)
   (:export #:hafnian
            #:loop-hafnian
            #:hafnian-methods
@@ -195,6 +219,8 @@ them.")
 
 (defpackage #:cl-photonic/photons
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:mapcar-tasks)
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
                 #:make-complex-matrix
@@ -203,7 +229,9 @@ them.")
                 #:adjoint
                 #:ensure-unitary
                 #:*unitarity-tolerance*
-                ;; internal arithmetic for the kernels
+                ;; internal: the check of a number's range, and arithmetic
+                ;; for the kernels
+                #:finite-double
                 #:parts
                 #:make-parts
                 #:part-exponent
@@ -254,14 +282,22 @@ ancillas, heralding and postselection.")
 
 (defpackage #:cl-photonic/gaussian
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:map-tasks
+                #:list-tasks
+                #:mapcar-tasks)
   (:import-from #:cl-photonic/streams
                 #:sample-sources)
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
-                #:*unitarity-tolerance*)
+                #:*unitarity-tolerance*
+                #:finite-double)        ; internal
   (:import-from #:cl-photonic/hafnians
                 #:loop-hafnian
-                #:*hafnian-limit*)
+                #:*hafnian-limit*
+                ;; internal: what one takes
+                #:pairs-work
+                #:pairs-chunks)
   (:import-from #:cl-photonic/photons
                 #:fock-state-p
                 #:detection-types
@@ -296,6 +332,10 @@ quadrature moments.")
 
 (defpackage #:cl-photonic/sampling
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:spread-p
+                #:list-tasks
+                #:fold-tasks)
   (:import-from #:cl-photonic/streams
                 #:sample-sources)
   (:import-from #:cl-photonic/matrices
@@ -316,7 +356,9 @@ quadrature moments.")
                 #:loss-dilation
                 #:*distinguishability-limit*)
   ;; Shared with the sources layer, and not part of the interface.
-  (:intern #:clifford-clifford-sample)
+  (:intern #:clifford-clifford-sample
+           #:sample-work
+           #:minors-chunks)
   (:export #:sampling-methods
            #:boson-samples
            #:lossy-boson-samples
@@ -327,6 +369,9 @@ loss and partial distinguishability.")
 
 (defpackage #:cl-photonic/sources
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:list-tasks
+                #:mapcar-tasks)
   (:import-from #:cl-photonic/streams
                 #:sample-sources)
   (:import-from #:cl-photonic/matrices
@@ -366,8 +411,10 @@ loss and partial distinguishability.")
                 #:lost-light
                 #:interference-distribution)
   (:import-from #:cl-photonic/sampling
-                ;; internal: one draw of a group of photons
-                #:clifford-clifford-sample)
+                ;; internal: one draw of a group of photons, and what it takes
+                #:clifford-clifford-sample
+                #:sample-work
+                #:minors-chunks)
   (:export #:photon-source
            #:photon-source-p
            #:make-photon-source
@@ -390,6 +437,8 @@ behind lossless and lossy networks, and the runs that hold enough photons.")
 
 (defpackage #:cl-photonic/hardware
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:map-tasks)
   (:import-from #:cl-photonic/streams
                 #:uniform-source)
   (:import-from #:cl-photonic/matrices
@@ -417,6 +466,8 @@ behind lossless and lossy networks, and the runs that hold enough photons.")
                 #:photon-source-g2
                 #:photon-source-overlap
                 #:overlap-from-visibility)
+  ;; internal, for the devices layer: strings put together
+  (:intern #:joined)
   (:export #:phase-response
            #:make-phase-response
            #:phase-response-p
@@ -503,7 +554,8 @@ programming under imperfections and simulated characterisation.")
                 #:characterise
                 #:processor-sources
                 #:quix-20-mode-processor
-                #:quandela-processor)
+                #:quandela-processor
+                #:joined)               ; internal
   (:export #:device
            #:device-name
            #:device-modes
@@ -546,6 +598,8 @@ sample records.")
 
 (defpackage #:cl-photonic/reports
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:mapcar-tasks)
   (:import-from #:cl-photonic/matrices
                 #:*unitarity-tolerance*
                 #:complex-matrix-p

@@ -15,10 +15,12 @@ seven symbols from [`cl-photonic/matrices`](matrices.md) (`complex-matrix-p`,
 [`cl-photonic/permanents`](permanents.md), and eight from
 [`cl-photonic/photons`](photons.md) (`fock-state-p`, `output-patterns`,
 `detection-types`, `detect-pattern`, `detect-distribution`, `gram-matrix`,
-`loss-dilation`, `*distinguishability-limit*`). Sixteen internal helpers come
+`loss-dilation`, `*distinguishability-limit*`). Eighteen internal helpers come
 from those layers, [streams](streams.md) and [sampling](sampling.md): the
 kernels' [arithmetic](permanents.md#arithmetic-scaling-and-chunks), Clifford
-and Clifford's sampler and the source of uniform numbers.
+and Clifford's sampler with two estimates of its work, and the source of uniform
+numbers. Sums, tables and samples can use several [threads](parallel.md), with
+the same results.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them. They use a balanced beam splitter and a

@@ -301,7 +301,7 @@ first K - 1 rows."
                    (let ((a (make-array k :element-type 'double-float)) (b (make-array k :element-type 'double-float)))
                      (cl-photonic/sampling::minors-chunk block-re block-im k first count a b)
                      (values (aref a l) (aref b l))))
-                 (ash 1 k))
+                 (ash 1 k) 1)
               (expect-equal (list x y) (list (aref new l) (aref new (+ k l)))))))))))
 
 ;;; Several photons in one mode.  The algorithm's own distribution is

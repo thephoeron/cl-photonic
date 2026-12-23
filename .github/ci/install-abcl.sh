@@ -1,8 +1,9 @@
 #!/bin/bash
-# ABCL: the binary release from abcl.org, run on the runner's Java.
+# ABCL: the binary release from abcl.org, run on the Java 25 that the
+# workflow installs: 1.10.0 is compiled for Java 25 and needs it.
 source "$(dirname "$0")/lib.sh"
-V=1.9.2
-SHA=24970976b3565ddf32a1e0b17c5034a9996df25404ec44f240505b01c68a37fe
+V=1.10.0
+SHA=1ccd44d06136e0e79eb1c64be28d8d373d10711f35c78c4d27309e4159547132
 fetch "https://abcl.org/releases/$V/abcl-bin-$V.tar.gz" abcl.tar.gz
 check_sha abcl.tar.gz "$SHA"
 tar tvzf abcl.tar.gz | sed -n 1,2p

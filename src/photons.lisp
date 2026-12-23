@@ -517,10 +517,11 @@ swap.  The second value is 0d0, for SUM-CHUNKS."
 
 (defun sign-pairs-sum (re im n)
   "The sum over pairs of sign vectors, SIGN-PAIRS-CHUNK's, in chunks of about
-+CHUNK-TERMS+ pairs: a fixed number of vectors d for each N."
++CHUNK-TERMS+ pairs: a fixed number of vectors d for each N.  The terms of
+one vector d are half as many pairs as there are vectors, on average."
   (let ((vectors (ash 1 (1- n))))
     (values (sum-terms (lambda (first count) (sign-pairs-chunk re im n first count))
-                       vectors (max 1 (floor +chunk-terms+ vectors))))))
+                       vectors (* n (ceiling vectors 2)) (max 1 (floor +chunk-terms+ vectors))))))
 
 (defun input-norm (input gram)
   "The squared norm of the input state: for each mode of INPUT, the
@@ -624,6 +625,33 @@ it has the wrong size; PHOTON-LIMIT-EXCEEDED past
     (check-photons operator photons *distinguishability-limit* '*distinguishability-limit* 20))
   gram)
 
+(defun normalised-state (state states)
+  "The vector STATE, one of STATES, divided by its norm, as a vector of
+complex double-floats; ARGUMENT-ERROR from GRAM-MATRIX when an entry is
+beyond double-float range or all are zero.  The entries are first scaled by
+a power of two, which rounds nothing, so that no square leaves the range,
+and parts below 2^-500 of the largest count as zero."
+  (let* ((entries (map 'vector
+                       (lambda (x)
+                         (let ((re (finite-double (realpart x)))
+                               (im (finite-double (imagpart x))))
+                           (unless (and re im)
+                             (argument-fail 'gram-matrix 'states states "vectors of numbers of double-float range"))
+                           (complex re im)))
+                       state))
+         (largest (reduce #'max entries :key (lambda (x) (max (abs (realpart x)) (abs (imagpart x)))))))
+    (when (zerop largest)
+      (argument-fail 'gram-matrix 'states states "vectors that are not zero"))
+    (flet ((exponent (x) (nth-value 1 (decode-float x))))
+      (let ((scale (- (exponent largest))))
+        (flet ((scaled (x)
+                 (if (or (zerop x) (< (+ (exponent x) scale) -500))
+                     0d0
+                     (scale-float x scale))))
+          (let* ((v (map 'vector (lambda (x) (complex (scaled (realpart x)) (scaled (imagpart x)))) entries))
+                 (norm (sqrt (reduce #'+ (map 'list (lambda (x) (expt (abs x) 2)) v)))))
+            (map 'vector (lambda (x) (/ x norm)) v)))))))
+
 (defun gram-matrix (states)
   "The Gram matrix S[j, k] = <psi_j | psi_k> of the photons' internal
 states STATES, a list of N vectors (sequences of numbers) of the same
@@ -638,23 +666,7 @@ in the order of OCCUPIED-MODES."
                (every (lambda (s) (= (length s) (length (first states)))) states))
     (argument-fail 'gram-matrix 'states states
                    "a list of non-empty sequences of numbers, all of the same length"))
-  (let* ((vectors (mapcar (lambda (s)
-                            (let* ((v (map 'vector (lambda (x)
-                                                     ;; A real beyond double-float range signals
-                                                     ;; FLOATING-POINT-OVERFLOW on SBCL and a
-                                                     ;; TYPE-ERROR on ABCL, so any error counts.
-                                                     (handler-case
-                                                         (complex (coerce (realpart x) 'double-float)
-                                                                  (coerce (imagpart x) 'double-float))
-                                                       (error ()
-                                                         (argument-fail 'gram-matrix 'states states
-                                                                        "vectors of numbers of double-float range"))))
-                                           s))
-                                   (norm (sqrt (reduce #'+ (map 'list (lambda (x) (expt (abs x) 2)) v)))))
-                              (when (zerop norm)
-                                (argument-fail 'gram-matrix 'states states "vectors that are not zero"))
-                              (map 'vector (lambda (x) (/ x norm)) v)))
-                          states))
+  (let* ((vectors (mapcar (lambda (s) (normalised-state s states)) states))
          (n (length vectors))
          (gram (make-complex-matrix n n)))
     (loop for a in vectors
@@ -697,18 +709,31 @@ probability.  Zero when the photon counts differ."
         (cdr (first (interference-distribution unitary nil input (list output) gram)))
         (probability unitary input output))))
 
+(defconstant +pattern-work+ 1000
+  "The steps (src/tasks.lisp) one output pattern takes besides its sum.")
+
+(defun probability-work (photons)
+  "About how many steps one PROBABILITY of PHOTONS photons takes, and the chunks
+of its sum; for more than 62 photons, which no limit allows, those of 62."
+  (let ((terms (ash 1 (max 0 (1- (min photons 62))))))
+    (values (+ +pattern-work+ (* 2 (min photons 62) terms))
+            (ceiling terms +chunk-terms+))))
+
 (defun interference-distribution (transmission lost-light input patterns gram)
   "The distribution over PATTERNS from INPUT through TRANSMISSION and
 LOST-LIGHT, as for INTERFERENCE-PROBABILITY."
-  (let ((norm (input-norm input gram)))
-    (mapcar (lambda (p) (cons p (interference-probability transmission lost-light input p gram norm)))
-            patterns)))
+  (let* ((norm (input-norm input gram))
+         (n (reduce #'+ input))
+         (pairs (ash 1 (* 2 (max 0 (1- n))))))
+    (mapcar-tasks (lambda (p) (cons p (interference-probability transmission lost-light input p gram norm)))
+                  patterns (+ +pattern-work+ (* n pairs)) :inner (ceiling pairs +chunk-terms+))))
 
 (defun distribution (unitary input patterns gram)
   "The distribution over PATTERNS from INPUT through UNITARY."
   (if gram
       (interference-distribution unitary nil input patterns gram)
-      (mapcar (lambda (p) (cons p (probability unitary input p))) patterns)))
+      (multiple-value-bind (work chunks) (probability-work (reduce #'+ input))
+        (mapcar-tasks (lambda (p) (cons p (probability unitary input p))) patterns work :inner chunks))))
 
 (defun output-distribution (unitary input &key gram)
   "Every output pattern of the Fock state INPUT through the network
@@ -726,11 +751,11 @@ OUTPUT-PROBABILITY."
 (defun check-distribution (operator distribution)
   "Signal ARGUMENT-ERROR unless DISTRIBUTION is a proper list of
 (pattern . probability), the patterns Fock states of one length and the
-probabilities non-negative reals; return the number of modes, or NIL for
+probabilities non-negative reals of double-float range; return the number of modes, or NIL for
 an empty distribution."
   (unless (and (proper-list-p distribution)
                (every (lambda (e) (and (consp e) (fock-state-p (car e))
-                                       (realp (cdr e)) (>= (cdr e) 0)))
+                                       (realp (cdr e)) (<= 0 (cdr e) most-positive-double-float)))
                       distribution)
                (every (lambda (e) (= (length (car e)) (length (car (first distribution)))))
                       distribution))
@@ -949,10 +974,11 @@ step, whatever their number."
       (cond ((minusp lost) 0d0)
             (gram (cdr (first (interference-distribution transmission (lost-light w modes)
                                                          input (list output) gram))))
-            (t (loop for environment in (patterns-with modes lost)
-                     sum (probability w wide-input (append output environment))
-                       into total
-                     finally (return (+ 0d0 total))))))))
+            (t (multiple-value-bind (work chunks) (probability-work photons)
+                 (reduce #'+ (mapcar-tasks (lambda (environment)
+                                             (probability w wide-input (append output environment)))
+                                           (patterns-with modes lost) work :inner chunks)
+                         :initial-value 0d0)))))))
 
 (defun lossy-output-distribution (transmission input &key gram)
   "Every output pattern of INPUT through the lossy network TRANSMISSION,
@@ -1028,7 +1054,8 @@ INTERFERENCE-PROBABILITY, which is exact."
   (if gram
       (multiple-value-bind (transmission lost-light) (uniform-loss-amplitudes unitary efficiency)
         (interference-distribution transmission lost-light input patterns gram))
-      (mapcar (lambda (p) (cons p (uniform-loss-probability unitary input p efficiency))) patterns)))
+      (mapcar-tasks (lambda (p) (cons p (uniform-loss-probability unitary input p efficiency)))
+                    patterns (* +pattern-work+ (ash 1 (min 62 (reduce #'+ input)))))))
 
 (defun uniform-loss-output-probability (unitary input output transmission &key gram)
   "The probability of detecting OUTPUT when INPUT enters the network

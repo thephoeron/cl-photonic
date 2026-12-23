@@ -277,7 +277,7 @@ See MAKE-SIMULATED-DEVICE."))
 (defun default-name (processor)
   "\"Simulated \" and the name of PROCESSOR, or \"Simulated device\" when it has none."
   (let ((name (processor-name processor)))
-    (concatenate 'string "Simulated " (if (string= name "") "device" name))))
+    (joined "Simulated " (if (string= name "") "device" name))))
 
 (defun make-simulated-device (processor &key name (detection :number-resolving) phases
                                              (clock #'get-universal-time))
@@ -330,7 +330,7 @@ and errors; a Fock state is ideal light that only the chip dims."
   (let* ((processor (as-operator ('make-quandela-device) (quandela-processor name)))
          (label (processor-name processor)))
     (make-simulated-device processor
-                           :name (concatenate 'string "Simulated " (subseq label 0 (search " (" label)))
+                           :name (joined "Simulated " (subseq label 0 (search " (" label)))
                            :detection (or detection
                                           (if (eq (second (find :detectors (processor-sources processor) :key #'first))
                                                   :threshold)
@@ -471,12 +471,11 @@ layer's GAUSSIAN-DISTRIBUTION with a photon cap."
              (gaussian-distribution (apply-network input (device-matrix device)) :detection :threshold)))
           (t (error 'unsupported-operation
                     :operator 'exact-distribution :device (device-name device)
-                    :operation (concatenate 'string
-                                            "EXACT-DISTRIBUTION of a Gaussian input on number-resolving "
-                                            "detectors, whose patterns never end; for the table up to a "
-                                            "photon cap, with the probability left out, call "
-                                            "GAUSSIAN-DISTRIBUTION with :PHOTONS on the state after "
-                                            "the device's transfer matrix (APPLY-NETWORK)"))))))
+                    :operation (joined "EXACT-DISTRIBUTION of a Gaussian input on number-resolving "
+                                       "detectors, whose patterns never end; for the table up to a "
+                                       "photon cap, with the probability left out, call "
+                                       "GAUSSIAN-DISTRIBUTION with :PHOTONS on the state after "
+                                       "the device's transfer matrix (APPLY-NETWORK)"))))))
 
 (defmethod device-input-types ((device simulated-device))
   "Fock states, Gaussian states and photon sources."
@@ -537,8 +536,11 @@ photon source of as many modes as PATTERN; and SIMULATED-P, true or false."
     (argument-fail 'make-sample-record 'pattern pattern "a list of 0s and 1s, for threshold detection"))
   (unless (stringp device)
     (argument-fail 'make-sample-record 'device device "a string"))
-  (unless (and (or (vectorp phases) (proper-list-p phases)) (every #'realp phases))
-    (argument-fail 'make-sample-record 'phases phases "a sequence of reals"))
+  (unless (and (or (vectorp phases) (proper-list-p phases))
+               (every (lambda (p)
+                        (and (realp p) (<= (- most-positive-double-float) p most-positive-double-float)))
+                      phases))
+    (argument-fail 'make-sample-record 'phases phases "a sequence of reals of double-float range"))
   (unless (and (proper-list-p calibration) (evenp (length calibration)))
     (argument-fail 'make-sample-record 'calibration calibration "a property list"))
   (unless (typep timestamp '(integer 0))
