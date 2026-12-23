@@ -1560,22 +1560,22 @@ with OLD replaced by NEW."
      (cl-photonic/tests::sources-in-programs))
     ("a splitter draws from amplitudes, not probabilities"
      ((:edit "adaptive" "(* ways x x)" "(* ways x)"))
-     (cl-photonic/tests::splitter-by-splitter-is-exact cl-photonic/tests::adaptive-samples-fit))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways cl-photonic/tests::splitter-by-splitter-is-exact cl-photonic/tests::adaptive-samples-fit))
     ("a splitter forgets in how many ways photons are shared"
      ((:edit "adaptive" "(/ (* ways (- n k -1)) k)" "1"))
-     (cl-photonic/tests::splitter-by-splitter-is-exact))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways cl-photonic/tests::splitter-by-splitter-is-exact))
     ("a splitter gives the first mode the second one's photons"
      ((:edit "adaptive" "(setf (aref counts a state) k
                       (aref counts b state) (- n k))" "(setf (aref counts b state) k
                       (aref counts a state) (- n k))"))
-     (cl-photonic/tests::splitter-by-splitter-is-exact))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways cl-photonic/tests::splitter-by-splitter-is-exact))
     ("photons lost on the way leave no row"
      ((:edit "adaptive" "(loop for (row . l) in (group-lost group) do (add row l))"
              "(loop for (nil . l) in (group-lost group) do (add (svref (gate-after gate) a) l))"))
-     (cl-photonic/tests::splitter-by-splitter-is-exact))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways cl-photonic/tests::splitter-by-splitter-is-exact))
     ("the photons that stay are the ones to lose"
      ((:edit "adaptive" "unless (< (funcall uniform) (gate-share gate))" "when (< (funcall uniform) (gate-share gate))"))
-     (cl-photonic/tests::splitter-by-splitter-is-exact cl-photonic/tests::adaptive-samples-fit))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways cl-photonic/tests::splitter-by-splitter-is-exact cl-photonic/tests::adaptive-samples-fit))
     ("a lossy network's singular values come in any order"
      ((:edit "adaptive" "(stable-sort (loop for i below size collect i) #'>" "(stable-sort (loop for i below size collect i) #'<"))
      (cl-photonic/tests::exact-with-swaps-and-dark-ways))
