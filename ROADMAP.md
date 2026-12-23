@@ -414,8 +414,8 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
   missing.
 - **Structured Parallel Programming:** the principles above come from its
   table of contents, not its text.
-- **Gains from threads:** measured on SBCL and on four virtual cores of one
-  shared machine only. How they grow with more cores is unknown.
+- **Gains from threads:** measured on virtual cores of shared machines, four at
+  most, and lower on GitHub's than here. How they grow with more cores is unknown.
 - **Interrupting a parallel computation:** no test does it.
 - **Threefry's paper** (Salmon et al., SC11) was not read; its constants and
   test vectors come from the authors' Random123 source.

@@ -180,10 +180,15 @@ one run to the next they moved by up to a third.
 | 100 samples of clicks, 13 modes | 0.740 | 0.476 | 1.6 | 0.320 | 2.3 |
 | Programming, one step, 20 modes | 0.272 | 0.172 | 1.6 | 0.144 | 1.9 |
 
+Expect less elsewhere. On GitHub's machines, at smaller sizes, four workers made
+these loops 1.3 to 2.3 times faster on Clozure CL, 1.5 to 1.9 times on ECL, and up
+to 2.1 times on SBCL, where a table that takes a millisecond got slower. CI prints
+its table in the summary of each run.
 
-What keeps a gain below four: the solve in a programming step, one slow core
-among four at the end of a loop, and on SBCL garbage collection, for which every
-thread stops. More than four cores were never tried.
+What holds a gain back in a programming step is the linear solve, which stays on
+one thread. For the other loops it is probably a slow core among the four at the
+end of a loop and, on SBCL, garbage collection, which stops every thread; neither
+was measured. More than four cores were never tried.
 
 ## How it is built
 
