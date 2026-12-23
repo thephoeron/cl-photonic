@@ -27,6 +27,7 @@
 (defsuite photons :parent all :documentation "The photons layer (M5): Fock states and patterns, amplitudes and probabilities against a Fock-space model, detection, loss by dilation and the uniform shortcut, partial distinguishability, ancillas, heralding, postselection, limits and hostile arguments.")
 (defsuite sampling :parent all :documentation "The sampling layer (M6): Clifford-Clifford sampling, partially distinguishable and lossy sampling by label sampling and dilation, the table method, chi-squared tests against the exact distributions, limits and hostile arguments.")
 (defsuite sources :parent all :documentation "The sources layer (0.5.0): pulsed single-photon sources against every set of photons they can hold, their Hong-Ou-Mandel visibility, loss, the runs with enough photons, samples, limits and hostile arguments.")
+(defsuite heralding :parent all :documentation "The heralding layer (0.7.0): photon-pair sources against a sum over every number of pairs and against the Gaussian layer, weak pumping, many tries against every pattern of heralds, heralded light in a network, limits and hostile arguments.")
 (defsuite hardware :parent all :documentation "The hardware layer (M7): processor descriptions, one cell's known answers, loss, unitarity without loss, realising the meshes layer's meshes, programming under coupler errors, the QuiX and Alquor presets, characterisation with and without noise, amplitude fidelity, reconstruction, limits and hostile arguments.")
 (defsuite devices :parent all :documentation "The device layer (M8): the device protocol and its unsupported operations, the simulated device against the photons and sampling layers, programming, injection, detection and characterisation, sample records and their probability tables, the QuiX device, limits and hostile arguments.")
 (defsuite quandela :parent all :documentation "The Quandela presets (0.5.0): their figures and devices, and Ascella's published results against what its published source and chip figures predict.")
@@ -72,13 +73,13 @@ that symbols print without a package prefix and no report breaks a line."
 (defparameter +layer-packages+
   (mapcar #'find-package '(#:cl-photonic/streams #:cl-photonic/matrices #:cl-photonic/meshes #:cl-photonic/permanents
                            #:cl-photonic/hafnians #:cl-photonic/photons #:cl-photonic/gaussian
-                           #:cl-photonic/sampling #:cl-photonic/sources
+                           #:cl-photonic/sampling #:cl-photonic/sources #:cl-photonic/heralding
                            #:cl-photonic/hardware #:cl-photonic/devices
                            #:cl-photonic/reports))
   "The layer packages: the eight of notes/BUILD-PLAN.md in its order, with
 the two layers of 0.3.0 (ROADMAP.md), hafnians after permanents and
-Gaussian states after photons, the streams of 0.4.0 before them all, and
-the sources of 0.5.0 after sampling.")
+Gaussian states after photons, the streams of 0.4.0 before them all,
+the sources of 0.5.0 after sampling, and the heralding of 0.7.0 after them.")
 
 (defparameter +top-package+ (find-package '#:cl-photonic))
 

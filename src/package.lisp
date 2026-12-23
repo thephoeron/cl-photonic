@@ -435,6 +435,40 @@ loss and partial distinguishability.")
 photons and partial overlap: exact probabilities, distributions and samples
 behind lossless and lossy networks, and the runs that hold enough photons.")
 
+(defpackage #:cl-photonic/heralding
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/matrices
+                #:identity-matrix)
+  (:import-from #:cl-photonic/photons
+                #:detection-types)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state-p
+                #:gaussian-modes
+                #:squeeze
+                #:apply-network)
+  (:import-from #:cl-photonic/sources
+                #:make-photon-source)
+  (:export #:pair-source
+           #:pair-source-p
+           #:make-pair-source
+           #:pair-source-weights
+           #:pair-source-pairs
+           #:pair-source-purity
+           #:pair-source-herald-efficiency
+           #:pair-source-signal-efficiency
+           #:pair-source-herald-detection
+           #:herald-probability
+           #:heralded-distribution
+           #:heralded-mean-photons
+           #:heralded-g2
+           #:heralded-overlap
+           #:heralded-source
+           #:squeeze-pairs))
+(setf (documentation (find-package '#:cl-photonic/heralding) t)
+      "Heralded sources: photon pairs, one photon of each announcing the other,
+with their purity and efficiencies; what a heralded pulse holds; and one pulse
+kept among many tries.")
+
 (defpackage #:cl-photonic/hardware
   (:use #:cl #:cl-photonic/conditions)
   (:import-from #:cl-photonic/tasks
@@ -684,6 +718,7 @@ fidelity reports and exported phase settings.")
         #:cl-photonic/gaussian
         #:cl-photonic/sampling
         #:cl-photonic/sources
+        #:cl-photonic/heralding
         #:cl-photonic/hardware
         #:cl-photonic/devices
         #:cl-photonic/reports)
