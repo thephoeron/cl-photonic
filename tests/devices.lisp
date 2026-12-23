@@ -467,12 +467,12 @@ state allows (CI on CMUCL drew 14 against a limit of 13)."
   (multiple-value-bind (rs phis betas) (draw-preparation prng modes)
     (prepared-state (mapcar (lambda (r) (* 3/8 r)) rs) phis (mapcar (lambda (b) (* 3/8 b)) betas) (random-unitary modes :uniform (lambda () (prng-float prng))))))
 
-(deftest devices-gaussian-input-known (:suite devices :claim "DEVICE-INPUT-TYPES is (:FOCK) for a device that declares nothing and (:FOCK :GAUSSIAN) for a simulated device, a fresh list each time, and signals ARGUMENT-ERROR on something that is not a device; a simulated device takes a Gaussian state of its modes, returns it, keeps it in its records and gives it back after a Fock state; with a Gram matrix, or of other modes, it signals ARGUMENT-ERROR and keeps the input it had")
+(deftest devices-gaussian-input-known (:suite devices :claim "DEVICE-INPUT-TYPES is (:FOCK) for a device that declares nothing and (:FOCK :GAUSSIAN :SOURCE) for a simulated device, a fresh list each time, and signals ARGUMENT-ERROR on something that is not a device; a simulated device takes a Gaussian state of its modes, returns it, keeps it in its records and gives it back after a Fock state; with a Gram matrix, or of other modes, it signals ARGUMENT-ERROR and keeps the input it had")
   (let ((stub (make-instance 'stub-device :name "Stub"))
         (device (make-simulated-device (make-processor 2) :clock (counting-clock 3900000000)))
         (state (squeezed-vacuum '(0.3d0 0.1d0))))
     (expect-equal '(:fock) (device-input-types stub))
-    (expect-equal '(:fock :gaussian) (device-input-types device))
+    (expect-equal '(:fock :gaussian :source) (device-input-types device))
     (expect (not (eq (device-input-types device) (device-input-types device))) "a fresh list")
     (expect-argument-error (device device-input-types) (device-input-types :not-a-device))
     (expect (eq state (inject device state)) "INJECT returns the state")
@@ -532,6 +532,50 @@ state allows (CI on CMUCL drew 14 against a limit of 13)."
             (expect (and (stringp description) (search "GAUSSIAN-DISTRIBUTION" description)
                          (search ":PHOTONS" description))
                     "the description points to GAUSSIAN-DISTRIBUTION with :PHOTONS")))))))
+
+;;; ------------------------------------------------------------------
+;;; Photon sources (ROADMAP.md, 0.5.0)
+
+(deftest devices-source-input-known (:suite devices :claim "A simulated device takes a photon source of its modes, returns it, keeps it in its records and gives it back after other inputs; with a Gram matrix, or of other modes, it signals ARGUMENT-ERROR and keeps the input it had; MAKE-SAMPLE-RECORD takes a source of as many modes as the pattern; and too many photons are the device operation's PHOTON-LIMIT-EXCEEDED")
+  (let ((device (make-simulated-device (make-processor 2) :clock (counting-clock 3900000000)))
+        (source (make-photon-source 2 '(0 1) :g2 0.1)))
+    (expect (eq source (inject device source)) "INJECT returns the source")
+    (expect (eq source (sample-record-input (first (detect device 1 :uniform (uniform-from 1))))))
+    (expect-argument-error (gram inject) (inject device source :gram (identity-matrix 2)))
+    (expect-argument-error (input inject) (inject device (make-photon-source 3 '(0))))
+    (expect (eq source (sample-record-input (first (detect device 1)))) "the input is kept after the errors")
+    (dolist (other (list '(1 0) (squeezed-vacuum '(0.1 0))))
+      (inject device other)
+      (expect (not (eq source (sample-record-input (first (detect device 1))))))
+      (inject device source)
+      (expect (eq source (sample-record-input (first (detect device 1))))))
+    (expect (eq source (sample-record-input (make-sample-record :pattern '(3 1) :input source))))
+    (expect-argument-error (input make-sample-record) (make-sample-record :pattern '(1 0 0) :input source))
+    (expect-equal '(exact-distribution 4 3)
+                  (let ((*distinguishability-limit* 3))
+                    (handler-case (exact-distribution device)
+                      (photon-limit-exceeded (c) (list (photonic-condition-operator c) (photon-limit-exceeded-photons c)
+                                                       (photon-limit-exceeded-limit c))))))))
+
+(deftest devices-source-matches-sources (:suite devices :trials 60 :evidence (:max-failure-rate 1/15)
+                                         :claim "From the same uniform deviates, DETECT's patterns for a photon source are the sources layer's samples through the device's transfer matrix, and EXACT-DISTRIBUTION is its distribution, for random lossy processors of 2 or 3 modes, both detector models, with and without a rule that keeps only some runs")
+  (with-factors ((modes (integers 2 3)) (count (integers 0 20)) (fewest (integers 0 2)) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (processor (random-processor prng modes :errors 0.05))
+           (drives (loop repeat (processor-element-count processor) collect (* 5 (prng-float prng))))
+           (source (random-source prng modes 2 :fewest-photons fewest))
+           (detection (if (zerop (prng-below prng 2)) :number-resolving :threshold))
+           (device (make-simulated-device processor :detection detection :phases drives))
+           (transfer (transfer-matrix processor drives)))
+      (inject device source)
+      (let ((records (detect device count :uniform (uniform-from seed))))
+        (expect-equal (source-samples transfer source count :detection detection :uniform (uniform-from seed))
+                      (mapcar #'sample-record-pattern records))
+        (expect (every (lambda (r) (and (eq source (sample-record-input r))
+                                        (eq detection (sample-record-detection r))))
+                       records)
+                "each record keeps the source and the detector model"))
+      (expect-equal (source-distribution transfer source :detection detection) (exact-distribution device)))))
 
 (defun devices-hostile-calls (x)
   "Calls of every device operator with X in each argument in turn."
@@ -614,7 +658,7 @@ state allows (CI on CMUCL drew 14 against a limit of 13)."
               "characterised")
       (expect (realp (nth-value 1 (program-device device (identity-matrix 3) :iterations 2))) "programmed"))))
 
-(deftest every-devices-export-is-covered (:suite devices :claim "Every symbol the devices package exports is one this suite tests, and the layer imports only the meshes, permanents, photons, sampling, gaussian and hardware symbols it needs")
+(deftest every-devices-export-is-covered (:suite devices :claim "Every symbol the devices package exports is one this suite tests, and the layer imports only the meshes, permanents, photons, sampling, sources, gaussian and hardware symbols it needs")
   (let ((named '(device device-name device-modes device-detection device-simulated-p device-phases
                  device-calibration set-phases program-device inject detect characterise-device exact-distribution
                  device-operations device-universal-p device-photon-limit device-time-limit device-input-types
@@ -652,6 +696,8 @@ state allows (CI on CMUCL drew 14 against a limit of 13)."
                         "LOSSY-OUTPUT-DISTRIBUTION")
                   (imported-from '#:cl-photonic/photons))
     (expect-equal (list "LOSSY-BOSON-SAMPLES" "SAMPLE-DISTRIBUTION") (imported-from '#:cl-photonic/sampling))
+    (expect-equal (list "PHOTON-SOURCE" "PHOTON-SOURCE-MODES" "PHOTON-SOURCE-P" "SOURCE-DISTRIBUTION" "SOURCE-SAMPLES")
+                  (imported-from '#:cl-photonic/sources))
     (expect-equal (list "APPLY-NETWORK" "GAUSSIAN-DISTRIBUTION" "GAUSSIAN-MODES" "GAUSSIAN-SAMPLES" "GAUSSIAN-STATE"
                         "GAUSSIAN-STATE-P")
                   (imported-from '#:cl-photonic/gaussian))

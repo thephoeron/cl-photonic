@@ -1312,6 +1312,46 @@ with OLD replaced by NEW."
     ("photons in states of their own count towards *PHOTON-LIMIT*"
      ((:edit "sources" "(check-limit 'source-samples (length group)" "(check-limit 'source-samples (length chances)"))
      (cl-photonic/tests::sources-limits))
+    ("a simulated device doesn't say that it takes photon sources"
+     ((:edit "devices" "(list :fock :gaussian :source))" "(list :fock :gaussian))"))
+     (cl-photonic/tests::devices-gaussian-input-known))
+    ("a device takes a source of any number of modes"
+     ((:edit "devices" "(and (photon-source-p input) (= (photon-source-modes input) modes))" "(photon-source-p input)"))
+     (cl-photonic/tests::devices-source-input-known))
+    ("a photon source with a Gram matrix is taken, and the matrix ignored"
+     ((:edit "devices" "(when gram
+             (argument-fail 'inject 'gram gram \"NIL: a photon source gives its photons' overlap itself\"))" ""))
+     (cl-photonic/tests::devices-source-input-known))
+    ("a source's rule counts photons, not a threshold device's clicks"
+     ((:edit "devices" "(source-samples (device-matrix device) input count
+                                              :detection detection"
+             "(source-samples (device-matrix device) input count
+                                              :detection :number-resolving"))
+     (cl-photonic/tests::devices-source-matches-sources))
+    ("a device's table for a source is of photon counts"
+     ((:edit "devices" "(source-distribution (device-matrix device) input :detection (%detection device))"
+             "(source-distribution (device-matrix device) input)"))
+     (cl-photonic/tests::devices-source-matches-sources))
+    ("a sample record takes a source of any number of modes"
+     ((:edit "devices" "((photon-source-p input) (photon-source-modes input))" "((photon-source-p input) (length pattern))"))
+     (cl-photonic/tests::devices-source-input-known))
+    ("a report of records leaves the source out"
+     ((:edit "reports" "((photon-source-p input) (export-photon-source input))" "((photon-source-p input) nil)"))
+     (cl-photonic/tests::reports-photon-sources))
+    ("a photon source report drops the kind of extra photon"
+     ((:edit "reports" ":extra-photon (photon-source-extra-photon source)" ":extra-photon :distinguishable"))
+     (cl-photonic/tests::reports-photon-sources))
+    ("a photon source report with a figure missing is read"
+     ((:edit "reports" "(= (length report) 15)" "t")
+      (:edit "reports" "(loop for name in (list* :modes :inputs figures)
+                       always (member name (rest report)))" "t"))
+     (cl-photonic/tests::reports-photon-source-errors))
+    ("the conformance suite doesn't know photon sources"
+     ((:edit "conformance/conformance" "'(:fock :gaussian :source)" "'(:fock :gaussian)"))
+     (cl-photonic/tests::broken-devices-are-caught))
+    ("the conformance suite takes any source in a record for the injected one"
+     ((:edit "conformance/conformance" "(expect (eq source (sample-record-input record)) \"the injected source\")" ""))
+     (cl-photonic/tests::broken-devices-are-caught))
 ))
 
 (defun undo-package-breaks ()

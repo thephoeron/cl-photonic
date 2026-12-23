@@ -197,7 +197,8 @@ samples are those of the runs kept."
   (let* ((g2 (check-real 'make-photon-source 'g2 g2 0 1/2 "a real from 0 to 1/2"))
          (overlap (check-real 'make-photon-source 'overlap overlap 0 1 "a real from 0 to 1"))
          (ratio (extra-ratio g2))
-         (mean (check-real 'make-photon-source 'mean-photons mean-photons 0 (+ 1 ratio)
+         ;; rounding may take the largest mean a little past itself
+         (mean (check-real 'make-photon-source 'mean-photons mean-photons 0 (* (+ 1 ratio) (+ 1 1d-12))
                            (format nil "a real from 0 to ~F, for a main photon at most once a pulse" (+ 1 ratio))))
          (main (min 1d0 (/ mean (+ 1 ratio))))
          (extra (* ratio main)))

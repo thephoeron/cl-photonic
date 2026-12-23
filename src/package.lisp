@@ -476,6 +476,12 @@ programming under imperfections and simulated characterisation.")
                 #:apply-network
                 #:gaussian-distribution
                 #:gaussian-samples)
+  (:import-from #:cl-photonic/sources
+                #:photon-source
+                #:photon-source-p
+                #:photon-source-modes
+                #:source-distribution
+                #:source-samples)
   (:import-from #:cl-photonic/hardware
                 #:processor-p
                 #:processor-name
@@ -565,6 +571,16 @@ architecture implements, its simulated QuiX device, and raw sample records.")
                 #:gaussian-number-matrix
                 #:gaussian-pair-matrix
                 #:make-gaussian-state)
+  (:import-from #:cl-photonic/sources
+                #:photon-source-p
+                #:make-photon-source
+                #:photon-source-modes
+                #:photon-source-inputs
+                #:photon-source-mean-photons
+                #:photon-source-g2
+                #:photon-source-overlap
+                #:photon-source-extra-photon
+                #:photon-source-fewest-photons)
   (:export #:hom-dip
            #:interference-experiment
            #:line-graph
@@ -579,6 +595,8 @@ architecture implements, its simulated QuiX device, and raw sample records.")
            #:import-phase-setting
            #:export-gaussian-state
            #:import-gaussian-state
+           #:export-photon-source
+           #:import-photon-source
            #:write-report
            #:read-report))
 (setf (documentation (find-package '#:cl-photonic/reports) t)

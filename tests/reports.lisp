@@ -294,6 +294,44 @@ except that two reals may differ by 1e-15 of the larger in magnitude."
             (expect-equal (list report report) (mapcar (lambda (r) (getf r :input)) records))
             (expect (close-report-p samples (round-trip samples)) "the sample report round trip")))))))
 
+(deftest reports-photon-sources (:suite reports :trials 60 :evidence (:max-failure-rate 1/15)
+                                 :claim "EXPORT-PHOTON-SOURCE writes a photon source as a report of its figures, which IMPORT-PHOTON-SOURCE reads back from a written and read report within 1e-15 of each; SAMPLE-REPORT writes the source of a device's records the same way")
+  (with-factors ((modes (integers 2 4)) (seed (seeds)))
+    (let* ((source (random-source (make-prng seed) modes 2 :fewest-photons 1))
+           (report (export-photon-source source))
+           (device (make-simulated-device (make-processor modes) :clock (lambda () 7))))
+      (expect (report-p report) "the export is a report")
+      (expect-equal (list :photon-source :modes modes :inputs (photon-source-inputs source)
+                          :mean-photons (photon-source-mean-photons source) :g2 (photon-source-g2 source)
+                          :overlap (photon-source-overlap source) :extra-photon (photon-source-extra-photon source)
+                          :fewest-photons 1)
+                    report)
+      (expect (close-report-p report (export-photon-source (import-photon-source (round-trip report))))
+              "the source read back")
+      (inject device source)
+      (expect-equal (list report report)
+                    (mapcar (lambda (r) (getf r :input))
+                            (getf (rest (sample-report (detect device 2 :uniform (uniform-from seed)))) :records))))))
+
+(deftest reports-photon-source-errors (:suite reports :claim "IMPORT-PHOTON-SOURCE signals ARGUMENT-ERROR for anything but a photon source report, and for figures no source has; EXPORT-PHOTON-SOURCE for anything but a photon source; and the largest mean photon number reads back")
+  (let ((good (export-photon-source (make-photon-source 3 '(0 2) :g2 0.1 :fewest-photons 1))))
+    (expect (photon-source-p (import-photon-source good)))
+    (expect (photon-source-p (import-photon-source (append (list :photon-source) (reverse (loop for (k v) on (rest good) by #'cddr
+                                                                                                collect v collect k)))))
+            "in any order")
+    (dolist (bad (list nil :photon-source '(:photon-source) (butlast good 2) (append good '(:colour :red))
+                       (append (butlast good 2) '(:colour :red)) (append (butlast good 2) '(:g2 0))
+                       (list* :gaussian-state (rest good))))
+      (expect-argument-error (report import-photon-source) (import-photon-source bad)))
+    (expect-argument-error (g2 import-photon-source)
+                           (import-photon-source (loop for x in good for before = nil then last for last = x
+                                                       collect (if (eq before :g2) 3 x))))
+    (expect-argument-error (source export-photon-source) (export-photon-source '(1 0))))
+  (dolist (g2 '(0.0001d0 0.3d0 0.5d0))
+    (let ((most (multiple-value-bind (a b) (pulse-chances 1 g2)
+                  (make-photon-source 1 '(0) :g2 g2 :mean-photons (+ 1 (/ b a))))))
+      (expect (photon-source-p (import-photon-source (round-trip (export-photon-source most))))))))
+
 (deftest reports-gaussian-import-errors (:suite reports :claim "IMPORT-GAUSSIAN-STATE signals ARGUMENT-ERROR for anything but a Gaussian state report of matching sizes, and for moments that describe no state; EXPORT-GAUSSIAN-STATE for anything but a Gaussian state")
   (let ((good (export-gaussian-state (squeezed-vacuum '(0.2d0)))))
     (expect (gaussian-state-p (import-gaussian-state good)) "the report itself reads back")
@@ -498,6 +536,10 @@ except that two reals may differ by 1e-15 of the larger in magnitude."
           (lambda () (import-gaussian-state x))
           (lambda () (import-gaussian-state (list :gaussian-state :modes 1 :mean (list x)
                                                   :number-matrix '(((0 0))) :pair-matrix '(((0 0))))))
+          (lambda () (export-photon-source x))
+          (lambda () (import-photon-source x))
+          (lambda () (import-photon-source (list :photon-source :modes 2 :inputs x :mean-photons 1 :g2 0 :overlap x
+                                                 :extra-photon :identical :fewest-photons 0)))
           (lambda () (write-report x (make-broadcast-stream)))
           (lambda () (write-report '(:report) x))
           (lambda () (read-report x)))))
@@ -534,7 +576,8 @@ except that two reals may differ by 1e-15 of the larger in magnitude."
 (deftest every-reports-export-is-covered (:suite reports :claim "Every symbol the reports package exports is one this suite tests, with a docstring, and the layer imports only the matrices, photons, hardware, devices and gaussian symbols it needs")
   (let ((named '(hom-dip interference-experiment line-graph cycle-graph walk-unitary quantum-walk report-p
                  probability-report sample-report fidelity-report export-phase-setting import-phase-setting
-                 export-gaussian-state import-gaussian-state write-report read-report)))
+                 export-gaussian-state import-gaussian-state export-photon-source import-photon-source
+                 write-report read-report)))
     (expect-equal (sort (mapcar #'symbol-name (external-symbols (find-package '#:cl-photonic/reports))) #'string<)
                   (sort (mapcar #'symbol-name named) #'string<))
     (dolist (s named)
@@ -559,4 +602,8 @@ except that two reals may differ by 1e-15 of the larger in magnitude."
                   (imported-from '#:cl-photonic/devices))
     (expect-equal (list "GAUSSIAN-MEAN" "GAUSSIAN-MODES" "GAUSSIAN-NUMBER-MATRIX" "GAUSSIAN-PAIR-MATRIX"
                         "GAUSSIAN-STATE-P" "MAKE-GAUSSIAN-STATE")
-                  (imported-from '#:cl-photonic/gaussian))))
+                  (imported-from '#:cl-photonic/gaussian))
+    (expect-equal (list "MAKE-PHOTON-SOURCE" "PHOTON-SOURCE-EXTRA-PHOTON" "PHOTON-SOURCE-FEWEST-PHOTONS"
+                        "PHOTON-SOURCE-G2" "PHOTON-SOURCE-INPUTS" "PHOTON-SOURCE-MEAN-PHOTONS" "PHOTON-SOURCE-MODES"
+                        "PHOTON-SOURCE-OVERLAP" "PHOTON-SOURCE-P")
+                  (imported-from '#:cl-photonic/sources))))

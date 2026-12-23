@@ -476,7 +476,9 @@ report (:PROBABILITY-TABLE :MODES n :TOTAL sum :ENTRIES ((pattern p)
         :calibration (copy-tree (sample-record-calibration record))
         :timestamp (sample-record-timestamp record)
         :input (let ((input (sample-record-input record)))
-                 (if (gaussian-state-p input) (export-gaussian-state input) (copy-list input)))
+                 (cond ((gaussian-state-p input) (export-gaussian-state input))
+                       ((photon-source-p input) (export-photon-source input))
+                       (t (copy-list input))))
         :simulated-p (and (sample-record-simulated-p record) t)))
 
 (defun sample-report (samples)
@@ -486,7 +488,8 @@ records of the devices layer as (:SAMPLE-LIST :COUNT n :RECORDS (record
 ...)), each record a property list of its :PATTERN, :DETECTION, :DEVICE,
 :PHASES, :CALIBRATION, :TIMESTAMP, :INPUT and :SIMULATED-P.  An empty list
 gives (:SAMPLE-LIST :COUNT 0 :SAMPLES ()).  A Gaussian input is written as
-EXPORT-GAUSSIAN-STATE writes it, and IMPORT-GAUSSIAN-STATE reads it back."
+EXPORT-GAUSSIAN-STATE writes it, and IMPORT-GAUSSIAN-STATE reads it back; a
+photon source likewise by EXPORT-PHOTON-SOURCE and IMPORT-PHOTON-SOURCE."
   (cond ((and (proper-list-p samples) (every #'sample-record-p samples) samples
               (plain-data-p (mapcar #'sample-record-calibration samples) 100))
          (list :sample-list :count (length samples) :records (mapcar #'record-plist samples)))
@@ -606,6 +609,42 @@ that the moments describe a state."
         (make-gaussian-state modes :mean (mapcar #'z (getf plist :mean))
                                    :number-matrix (matrix (getf plist :number-matrix))
                                    :pair-matrix (matrix (getf plist :pair-matrix)))))))
+
+(defun export-photon-source (source)
+  "The photon source SOURCE as the report (:PHOTON-SOURCE :MODES n :INPUTS
+modes :MEAN-PHOTONS m :G2 g :OVERLAP o :EXTRA-PHOTON kind :FEWEST-PHOTONS
+f), the arguments of MAKE-PHOTON-SOURCE.  IMPORT-PHOTON-SOURCE reads the
+source back."
+  (unless (photon-source-p source)
+    (argument-fail 'export-photon-source 'source source "a photon source"))
+  (list :photon-source
+        :modes (photon-source-modes source)
+        :inputs (photon-source-inputs source)
+        :mean-photons (photon-source-mean-photons source)
+        :g2 (photon-source-g2 source)
+        :overlap (photon-source-overlap source)
+        :extra-photon (photon-source-extra-photon source)
+        :fewest-photons (photon-source-fewest-photons source)))
+
+(defun import-photon-source (report)
+  "The photon source that REPORT, as EXPORT-PHOTON-SOURCE writes it,
+describes, made by the sources layer's MAKE-PHOTON-SOURCE, which checks its
+figures."
+  (let ((figures '(:mean-photons :g2 :overlap :extra-photon :fewest-photons)))
+    (unless (and (report-p report) (eq (first report) :photon-source)
+                 (= (length report) 15)
+                 (loop for name in (rest report) by #'cddr
+                       always (member name (list* :modes :inputs figures)))
+                 (loop for name in (list* :modes :inputs figures)
+                       always (member name (rest report))))
+      (argument-fail 'import-photon-source 'report report
+                     "a photon source report, as EXPORT-PHOTON-SOURCE writes it"))
+    (let ((plist (rest report)))
+      (as-operator ('import-photon-source)
+        (apply #'make-photon-source (getf plist :modes) (getf plist :inputs)
+               (loop for name in figures
+                     collect name
+                     collect (getf plist name)))))))
 
 (defun plain-data-p (object depth)
   "True when OBJECT is plain data no deeper than DEPTH: a real, a string, a

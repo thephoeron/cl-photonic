@@ -415,7 +415,7 @@ nor COUNT or more occurrences.  PROBABILITY may be off by 1e-9 either way."
 ;;; ------------------------------------------------------------------
 ;;; Gaussian input (ROADMAP.md, 0.3.0)
 
-(defparameter *input-types* '(:fock :gaussian)
+(defparameter *input-types* '(:fock :gaussian :source)
   "Every kind of input a device may declare in DEVICE-INPUT-TYPES.")
 
 (defparameter *click-table-modes* 10
@@ -462,7 +462,7 @@ the stronger default makes a faulty device's clicks easier to tell apart."
 
 (deftest input-types-answer
     (:suite device-conformance
-     :claim "DEVICE-INPUT-TYPES lists kinds of input the protocol knows, :FOCK and :GAUSSIAN, each once and at least one")
+     :claim "DEVICE-INPUT-TYPES lists kinds of input the protocol knows, :FOCK, :GAUSSIAN and :SOURCE, each once and at least one")
   (let ((types (device-input-types (%fresh-device))))
     (expect (and (consp types) (subsetp types *input-types*)) "kinds the protocol knows")
     (expect-equal (length types) (length (remove-duplicates types)) :description "each once")))
@@ -525,6 +525,94 @@ the stronger default makes a faulty device's clicks easier to tell apart."
       (when (> (device-modes device) *click-table-modes*)
         (%skip "~D modes have too many click patterns to check" (device-modes device)))
       (%prepare-gaussian device prng)
+      (let* ((distribution (exact-distribution device))
+             (alpha (/ *false-alarm-rate* (* 2 (length distribution))))
+             (logs (%log-factorials *runs*))
+             (counts (%tally (mapcar #'sample-record-pattern (%detect device *runs* prng)))))
+        (loop for (pattern . probability) in distribution
+              do (let ((count (gethash pattern counts 0)))
+                   (expect (%consistent-p count probability alpha logs)
+                           (format nil "~S: ~D of ~D runs, probability ~A" pattern count *runs* probability))
+                   (remhash pattern counts)))
+        (expect-equal 0 (hash-table-count counts) :description "no pattern outside the distribution")))))
+
+;;; ------------------------------------------------------------------
+;;; Photon sources (ROADMAP.md, 0.5.0)
+
+(defun %source-device (&rest operations)
+  "A new device under test that takes photon sources.  Skips the current test
+unless it declares them and supports every one of OPERATIONS."
+  (let ((device (apply #'%fresh-device operations)))
+    (unless (member :source (device-input-types device))
+      (%skip "the device doesn't take photon sources"))
+    device))
+
+(defun %prepare-source (device prng)
+  "Program DEVICE to a random unitary, when it can realise any, and inject a
+random photon source: as many pulses as the suite injects photons, one at
+least and each in a mode of its own, of 0.5 to 1 photons, with extra photons,
+a partial overlap, and half the time a rule that keeps only the runs with a
+photon.  Returns the source."
+  (let* ((modes (device-modes device))
+         (pulses (max 1 (min modes (%photons device)))))
+    (when (and (device-universal-p device) (%supports-p device 'program-device))
+      (program-device device (random-unitary modes :uniform (%uniform prng))))
+    (inject device
+            (make-photon-source modes (subseq (%random-permutation prng modes) 0 pulses)
+                                :mean-photons (+ 1/2 (* 1/2 (prng-float prng)))
+                                :g2 (* 0.4d0 (prng-float prng))
+                                :overlap (prng-float prng)
+                                :extra-photon (if (zerop (prng-below prng 2)) :distinguishable :identical)
+                                :fewest-photons (prng-below prng 2)))))
+
+(deftest source-records-are-complete
+    (:suite device-conformance
+     :claim "For a photon source, INJECT returns it, and DETECT returns as many sample records as asked, each a pattern of the device's modes with the device's name and detector model and the injected source, and no fewer photons than its rule; a simulated device detects at most two photons a pulse")
+  (with-factors ((seed (%seeds)) (count (integers 0 5)))
+    (let* ((device (%source-device 'device-modes 'inject 'detect))
+           (prng (make-prng seed))
+           (source (%prepare-source device prng))
+           (records (%detect device count prng)))
+      (expect-equal count (length records))
+      (expect (every #'sample-record-p records) "all sample records")
+      (dolist (record records)
+        (let ((pattern (sample-record-pattern record)))
+          (expect-equal (device-modes device) (length pattern) :description "a count for each mode")
+          (expect (eq source (sample-record-input record)) "the injected source")
+          (expect-equal (device-name device) (sample-record-device record))
+          (expect (>= (photon-count pattern) (photon-source-fewest-photons source)) "a run its rule keeps")
+          (when (and (%supports-p device 'device-simulated-p) (device-simulated-p device))
+            (expect (<= (photon-count pattern) (* 2 (length (photon-source-inputs source)))) "no photons from nowhere"))
+          (when (%supports-p device 'device-detection)
+            (expect-equal (device-detection device) (sample-record-detection record)))
+          (when (eq (sample-record-detection record) :threshold)
+            (expect (every (lambda (n) (<= n 1)) pattern) "clicks are 0 or 1")))))))
+
+(deftest source-distribution-is-one
+    (:suite device-conformance
+     :claim "For a photon source, EXACT-DISTRIBUTION gives each pattern of the device's modes at most once, none with fewer photons than its rule or more than two a pulse, with probabilities of at least 0 that sum to 1 within 1e-9")
+  (with-factors ((seed (%seeds)))
+    (let* ((device (%source-device 'device-modes 'inject 'exact-distribution))
+           (source (%prepare-source device (make-prng seed)))
+           (distribution (exact-distribution device))
+           (patterns (mapcar #'car distribution)))
+      (expect (every (lambda (p) (and (fock-state-p p) (= (length p) (device-modes device)))) patterns)
+              "patterns of the device's modes")
+      (expect (every (lambda (p) (<= (photon-source-fewest-photons source) (photon-count p)
+                                     (* 2 (length (photon-source-inputs source)))))
+                     patterns)
+              "photons the source can give and its rule keeps")
+      (expect-equal (length patterns) (length (remove-duplicates patterns :test #'equal)) :description "each once")
+      (expect (every (lambda (entry) (typep (cdr entry) '(real 0))) distribution) "no negative probability")
+      (expect (< (abs (- 1 (reduce #'+ distribution :key #'cdr))) 1d-9) "they sum to 1"))))
+
+(deftest source-samples-fit-the-distribution
+    (:suite device-conformance
+     :claim "For a photon source, how often each pattern occurs among the device's samples is consistent with its exact probability, by the exact binomial test with a chance of a false alarm of at most 1e-6 a trial, and no pattern outside the distribution occurs")
+  (with-factors ((seed (%seeds)))
+    (let* ((device (%source-device 'device-modes 'inject 'detect 'exact-distribution))
+           (prng (make-prng seed)))
+      (%prepare-source device prng)
       (let* ((distribution (exact-distribution device))
              (alpha (/ *false-alarm-rate* (* 2 (length distribution))))
              (logs (%log-factorials *runs*))
@@ -618,7 +706,8 @@ choose RUNS and TRIALS for what they cost."
         (*tolerance* tolerance)
         (*photons* photons)
         (*runs* runs))
-    ;; Bunched inputs make a simulated device sample from a table, and say so.
+    ;; Two photons in one mode that partly overlap make a simulated device
+    ;; sample from a table, and say so.
     (handler-bind ((method-substituted #'muffle-warning))
       (run 'device-conformance :stream (or stream *standard-output*) :print (and stream t)
                                :trials trials :seed seed))))
