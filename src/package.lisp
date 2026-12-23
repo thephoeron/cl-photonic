@@ -728,9 +728,8 @@ from photon counts.")
 (setf (documentation (find-package '#:cl-photonic/hardware) t)
       "Models of programmable photonic processors: processor
 descriptions, presets from the published figures of QuiX Quantum, Quandela and
-PsiQuantum,
-programming under imperfections, simulated characterisation and the control
-units that feed-forward needs.")
+PsiQuantum, programming under imperfections, simulated characterisation and the
+control units that feed-forward needs.")
 
 (defpackage #:cl-photonic/devices
   (:use #:cl #:cl-photonic/conditions)

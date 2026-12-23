@@ -568,7 +568,7 @@ bit."
   "Signal ARGUMENT-ERROR from PROGRAM-FEED-FORWARD unless CONTROL has the inputs
 and the outputs that STEPS need: an input for each mode read before the last
 network is chosen, and an output for each phase shifter of the meshes."
-  (let ((inputs (loop for (step . later) on steps
+  (let ((inputs (loop for step in steps
                       for read = (length (getf step :read))
                       sum read into total
                       when (getf step :to) maximize total))

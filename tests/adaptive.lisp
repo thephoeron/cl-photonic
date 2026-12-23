@@ -456,6 +456,22 @@ in COLUMNS with internal STATES whose first network is UNITARY."
       (expect (table-matches-p (adaptive-distribution program input :gram gram) table 1d-11)
               (format nil "~S ~S" program input)))))
 
+(deftest exact-with-swaps-and-dark-ways (:suite adaptive :claim "The law ADAPTIVE-SAMPLES draws from is exact within 1e-11 too when a later network only swaps modes, and when it is lossy and lets no light through on one or two of its three ways, or on any: 3 photons in 4 modes")
+  (let* ((first (haar 11 4)) (u (haar 12 3)) (v (haar 13 3))
+         (square (lambda (rows) (make-complex-matrix 3 3 :initial-contents rows))))
+    (dolist (case (list '(:swap (0 1 0) (1 0 0) (0 0 1)) '(:cycle (0 1 0) (0 0 1) (1 0 0)) '(:reverse (0 0 1) (0 1 0) (1 0 0))
+                        '(:ways 9/10 2/5 0) '(:ways 0 7/10 7/10) '(:ways 0 4/5 0) '(:ways 0 0 3/5) '(:ways 1 0 1/2) '(:ways 0 0 0)))
+      (let* ((network (if (eq (first case) :ways)
+                          (matrix* u (matrix* (funcall square (loop for x in (rest case)
+                                                                    for i from 0
+                                                                    collect (loop for j below 3 collect (if (= i j) x 0))))
+                                              v))
+                          (funcall square (rest case))))
+             (program (make-adaptive-program first (list (list :read '(1) :to '(3 0 2) :network (constantly network))))))
+        (expect (table-matches-p (adaptive-distribution program '(1 1 0 1))
+                                 (sampler-law program first (vector 0 1 3) nil) 1d-11)
+                (format nil "~S" case))))))
+
 (deftest adaptive-samples-fit
     (:suite adaptive :trials 1
      :claim "Samples of programs fit the exact distributions by Pearson's test: identical, partly distinguishable and bunched photons, clicks, loss before and between the steps, a photon source with and without a rule on its photons, and photons that need the whole table; 4000 samples a case, family-wise alpha 10^-6 (Bonferroni)")
@@ -514,6 +530,8 @@ in COLUMNS with internal STATES whose first network is UNITARY."
     (expect-equal :threshold (adaptive-program-detection clicks))
     (expect-equal (list (list :read '(0) :transmission 0.5d0 :to '(2 1) :network (getf step :network)))
                   (adaptive-program-steps program))
+    (expect-equal '((:read (2 0) :transmission 1d0 :to nil :network nil))
+                  (adaptive-program-steps (make-adaptive-program u '((:read (2 0))))) :description "the order it was told")
     (expect (contains (with-plain-printing (princ-to-string program)) "3 modes, 1 step, number-resolving"))
     (expect-argument-error (network make-adaptive-program) (make-adaptive-program (make-complex-matrix 2 3) '()))
     (expect-argument-error (network make-adaptive-program) (make-adaptive-program (scaled u 2) '()))

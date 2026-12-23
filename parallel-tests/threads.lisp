@@ -98,7 +98,8 @@ workers in COUNTS."
 
 (deftest no-variable-is-forgotten
     (:suite threads :claim "Every variable of the library's packages is one that is carried to the workers, or one of the few that no caller binds")
-  (let ((expected (append '("*LEAST-WORK*" "*PROTOCOL-OPERATIONS*" "*QUANDELA-MACHINES*" "*QUANDELA-SOURCES*" "*RUNNER*")
+  (let ((expected (append '("*LEAST-WORK*" "*PROTOCOL-OPERATIONS*" "*PSIQUANTUM-COMPONENTS*"
+                            "*QUANDELA-MACHINES*" "*QUANDELA-SOURCES*" "*RUNNER*")
                           (mapcar #'symbol-name cl-photonic/parallel::*carried-variables*)))
         (found '()))
     (dolist (package (cons (find-package '#:cl-photonic/tasks) cl-photonic/tests::+layer-packages+))
