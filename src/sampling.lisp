@@ -34,10 +34,23 @@
 ;;;;       B[i, l]), which is linear in x, so c_l = (-1)^k sum_{S contains
 ;;;;       l} (-1)^|S| prod_i (sum_{j in S} B[i, j]).  With a Gray code
 ;;;;       that is O(k 2^k) for step k, and O(N 2^N + M N^2) for a sample.
-;;;;       The derivation needs the columns of A orthonormal, so an input
-;;;;       with two photons in one mode can't be sampled this way.
-;;;;       BOSON-SAMPLES then draws from the exact distribution instead
-;;;;       (the :TABLE method) and signals METHOD-SUBSTITUTED.
+;;;;       Several photons in one mode (0.5.0) give A equal columns, and the
+;;;;       algorithm holds unchanged.  For occupations q of orthonormal
+;;;;       modes, k in all, let F(r | q) = |perm A[r, columns of q]|^2 /
+;;;;       (k! prod_i q_i!) be the probability of the sequence r of k output
+;;;;       modes.  Taking one particle out of that symmetric state leaves
+;;;;       the state with occupations q - e_i with probability q_i / k, so
+;;;;         sum_{r_k} F(r_1 .. r_k | q)
+;;;;           = sum_i (q_i / k) F(r_1 .. r_k-1 | q - e_i).
+;;;;       A uniformly random order of the columns puts one of mode i's last
+;;;;       with probability q_i / k, so if steps 1 .. k-1 draw from F, then
+;;;;       averaged over that last column they draw from the right side; step
+;;;;       k multiplies by F(r_1 .. r_k | q) over the left side, the factor
+;;;;       1 / (k! prod q_i!) being the same for every r_k.  So by induction
+;;;;       r_1 .. r_N has the distribution F.  The paper takes at most one
+;;;;       photon a mode; this extension is the library's, and
+;;;;       ALGORITHM-B-IS-EXACT in tests/sampling.lisp checks it without
+;;;;       drawing a sample.
 ;;;; F6.2  Lossy and partially distinguishable sampling.  A photon k in
 ;;;;       input mode i_k with the internal state psi_k is one photon in
 ;;;;       the mode e_{i_k} (x) psi_k of the larger space of M spatial
@@ -73,8 +86,12 @@
 ;;;;       that draft for three or more photons.
 ;;;;       Loss: a transmission matrix T is sampled exactly on its Halmos
 ;;;;       dilation (LOSS-DILATION, M5), with the M loss modes dropped.
-;;;;       Two photons in one input mode don't give orthonormal columns, so
-;;;;       such inputs go to the :TABLE method, with or without loss.
+;;;;       Two photons in one input mode sit in one mode of the larger space
+;;;;       when their internal states are identical, and in two orthogonal
+;;;;       ones when those are orthogonal: F6.1 covers both.  If the states
+;;;;       only partly overlap, the columns are neither equal nor
+;;;;       orthonormal, and the samplers draw from the exact distribution
+;;;;       instead (the :TABLE method) and signal METHOD-SUBSTITUTED.
 ;;;;
 ;;;; Underflow.  CLISP has no subnormal doubles and signals
 ;;;; FLOATING-POINT-UNDERFLOW, as ABCL does, where SBCL returns zero (M5
@@ -129,8 +146,9 @@ integer from 0 to LARGEST, and PHOTON-LIMIT-EXCEEDED when PHOTONS is past it."
 
 (defun sampling-methods ()
   "The methods the samplers offer, as a fresh list: :CLIFFORD-CLIFFORD,
-the default, which needs at most one photon in each input mode, and
-:TABLE, which draws from the exact output distribution."
+the default, which needs any photons that share an input mode to have
+identical or orthogonal internal states, and :TABLE, which draws from the
+exact output distribution."
   (list :clifford-clifford :table))
 
 ;;; ------------------------------------------------------------------
@@ -408,9 +426,31 @@ size."
 ;;; ------------------------------------------------------------------
 ;;; Samplers
 
-(defun collision-free-p (input)
-  "True when INPUT has at most one photon in each mode."
-  (every (lambda (n) (<= n 1)) input))
+(defconstant +overlap-tolerance+ 1d-12
+  "How far from 0 or 1 the overlap of two internal states may be and still
+count as that of orthogonal or identical states.")
+
+(defun photon-modes (input)
+  "The input mode of each photon of the Fock state INPUT, as a vector: modes
+in increasing order, each as often as it has photons."
+  (coerce (loop for n in input
+                for i from 0
+                nconc (make-list n :initial-element i))
+          'vector))
+
+(defun orthonormal-modes-p (input-modes gram)
+  "True when photons in INPUT-MODES, as PHOTON-MODES gives them, whose internal
+states have the Gram matrix GRAM (NIL when they are all identical) occupy
+orthonormal modes: any two in one input mode are in identical or in
+orthogonal internal states, within +OVERLAP-TOLERANCE+."
+  (or (null gram)
+      (loop for k from 0 below (length input-modes)
+            always (loop for j from (1- k) downto 0
+                         while (= (aref input-modes j) (aref input-modes k))
+                         always (let ((overlap (sqrt (squared-modulus (realpart (aref gram j k))
+                                                                      (imagpart (aref gram j k))))))
+                                  (or (<= overlap +overlap-tolerance+)
+                                      (<= (- 1 overlap) +overlap-tolerance+)))))))
 
 (defun table-sampler (distribution)
   "A function that draws a pattern from DISTRIBUTION with the uniform source it
@@ -443,22 +483,20 @@ for the :TABLE method."
       (argument-fail operator 'method method "one of :CLIFFORD-CLIFFORD or :TABLE"))
     (check-limit operator photons *photon-limit* '*photon-limit* 62)
     (let ((states (and gram (internal-states operator gram photons)))
+          (input-modes (photon-modes input))
           (source (sample-sources operator random-state uniform)))
-      (when (and (eq method :clifford-clifford) (not (collision-free-p input)))
+      (when (and (eq method :clifford-clifford) (not (orthonormal-modes-p input-modes gram)))
         (warn 'method-substituted
               :operator operator :requested :clifford-clifford :used :table
-              :reason "Clifford-Clifford sampling needs at most one photon in each input mode")
+              :reason "Clifford-Clifford sampling needs photons that share an input mode to have identical or orthogonal internal states")
         (setf method :table))
       (when (and gram (eq method :table))
         (check-limit operator photons *distinguishability-limit* '*distinguishability-limit* 20))
       (if (eq method :table)
           (let ((draw (table-sampler (funcall table))))
             (loop for i below count collect (funcall draw (funcall source i))))
-          (let ((input-modes (coerce (loop for n in input for i from 0
-                                           when (= n 1) collect i)
-                                     'vector)))
-            (loop for i below count
-                  collect (clifford-clifford-sample unitary input-modes states (funcall source i) modes)))))))
+          (loop for i below count
+                collect (clifford-clifford-sample unitary input-modes states (funcall source i) modes))))))
 
 (defun boson-samples (unitary input count &key gram (method :clifford-clifford)
                                                 (random-state *random-state*) uniform)
@@ -466,11 +504,11 @@ for the :TABLE method."
 INPUT through the network UNITARY, with number-resolving detection.
 
 METHOD :CLIFFORD-CLIFFORD (the default) is Clifford and Clifford's exact
-algorithm, about N 2^N steps a sample for N photons; it needs at most one
-photon in each input mode, and for any other input the sampler signals
-METHOD-SUBSTITUTED and uses :TABLE.  METHOD :TABLE computes the exact
-OUTPUT-DISTRIBUTION once and draws from it, which costs a probability for
-every output pattern.
+algorithm, about N 2^N steps a sample for N photons.  An input mode may hold
+several photons, in identical or in orthogonal internal states; if two in
+one mode partly overlap, the sampler signals METHOD-SUBSTITUTED and uses
+:TABLE.  METHOD :TABLE computes the exact OUTPUT-DISTRIBUTION once and draws
+from it, which costs a probability for every output pattern.
 
 GRAM, the Gram matrix of the photons' internal states as for
 OUTPUT-PROBABILITY, makes them partially distinguishable: each photon is

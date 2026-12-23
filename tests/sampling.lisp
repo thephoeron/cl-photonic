@@ -18,11 +18,11 @@
 ;;; with a fresh seed, and holds its several checks to a family-wise
 ;;; significance level of 10^-6, split evenly between them (Bonferroni):
 ;;; a correct sampler fails each such test in at most 1 run in a million.
-;;; There are ten such tests in the suite (these five, the Haar test in
+;;; There are eleven such tests in the suite (these six, the Haar test in
 ;;; tests/matrices.lisp, the noise test in tests/hardware.lisp, the Gaussian
 ;;; sampling test in tests/gaussian.lisp and two in tests/streams.lisp), so
 ;;; a correct library fails a run of the suite on one of them at most about
-;;; 1 time in 100,000.  The chi-squared tests
+;;; 1 time in 90,000.  The chi-squared tests
 ;;; draw 4000 samples a case (2000 in MANY-PHOTON-MARGINALS) and pool the
 ;;; patterns with expected counts below 5 (CHI-SQUARED-TEST,
 ;;; tests/statistics.lisp).
@@ -303,9 +303,160 @@ first K - 1 rows."
                  (ash 1 k))
               (expect-equal (list x y) (list (aref new l) (aref new (+ k l)))))))))))
 
+;;; Several photons in one mode.  The algorithm's own distribution is
+;;; computed without drawing: every order of the columns, forced through the
+;;; uniform numbers the shuffle takes, and every sequence of rows, with the
+;;; weights the sampler would draw it by.
+
+(defun shuffle-numbers (photons)
+  "Every list of uniform numbers that decides the order of PHOTONS columns:
+one list for each order, all orders alike."
+  (loop with lists = (list '())
+        for i from 1 below photons
+        do (setf lists (loop for rest in lists
+                             nconc (loop for j to i collect (cons (/ (+ j 0.5d0) (1+ i)) rest))))
+        finally (return lists)))
+
+(defun algorithm-distribution (unitary input gram)
+  "The distribution of the patterns the sampler draws for INPUT, with the Gram
+matrix GRAM, through UNITARY, as a hash table of probabilities by pattern."
+  (let* ((n (reduce #'+ input))
+         (m (length input))
+         (modes (cl-photonic/sampling::photon-modes input))
+         (states (cl-photonic/sampling::internal-states 'test gram n))
+         (orders (shuffle-numbers n))
+         (rows (make-array n :element-type 'fixnum :initial-element 0))
+         (table (make-hash-table :test #'equal)))
+    (dolist (numbers orders table)
+      (multiple-value-bind (re im d)
+          (cl-photonic/sampling::column-parts unitary modes states (lambda () (pop numbers)))
+        (labels ((walk (k probability)
+                   (if (> k n)
+                       (let ((pattern (make-list m :initial-element 0)))
+                         (loop for row across rows do (incf (nth (floor row d) pattern)))
+                         (incf (gethash pattern table 0d0) (/ probability (length orders))))
+                       (let ((minor-re (make-array n :element-type 'double-float))
+                             (minor-im (make-array n :element-type 'double-float))
+                             (weights (make-array (* m d) :element-type 'double-float)))
+                         (cl-photonic/sampling::column-deleted-minors re im rows k minor-re minor-im)
+                         (cl-photonic/sampling::outcome-weights re im k minor-re minor-im weights)
+                         (loop with sum = (reduce #'+ weights)
+                               for row below (* m d)
+                               for w = (/ (aref weights row) sum)
+                               when (> w 1d-20)
+                                 do (setf (aref rows (1- k)) row)
+                                    (walk (1+ k) (* probability w)))))))
+          (walk 1 1d0))))))
+
+(deftest algorithm-b-is-exact
+    (:suite sampling :trials 12 :evidence (:max-failure-rate 1/4)
+     :claim "The distribution Clifford and Clifford's algorithm draws from, summed over every order of the photons and every sequence of modes, is OUTPUT-DISTRIBUTION's within 1e-13 for up to 4 photons, several of them in one mode in identical or orthogonal internal states included, and isn't for two in one mode that partly overlap")
+  (with-factors ((seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (u (haar (prng-below prng (expt 2 40)) 3))
+           (a (state-in 4 0 prng)))
+      (flet ((largest-difference (input states)
+               (let* ((gram (gram-matrix states))
+                      (table (algorithm-distribution u input gram)))
+                 (loop for (pattern . p) in (output-distribution u input :gram gram)
+                       maximize (abs (- p (gethash pattern table 0d0))))))
+             (extra (l) (loop for k below 6 collect (if (= k l) 1 0)))
+             (main () (append (state-in 4 0 prng) '(0 0))))
+        (let ((a (append a '(0 0))) (b (main)) (c (main)))
+          (loop for (input . states) in (list (list '(1 1 1) a b c)
+                                              (list '(0 2 0) a a)
+                                              (list '(2 1 0) a a b)
+                                              (list '(2 0 2) a a b b)
+                                              (list '(1 0 3) b a a a)
+                                              (list '(2 1 0) a (extra 4) b)
+                                              (list '(2 2 0) a (extra 4) b (extra 5))
+                                              (list '(0 1 3) b a (extra 4) a))
+                do (let ((difference (largest-difference input states)))
+                     (expect (< difference 1d-13) (format nil "~S: off by ~,2E" input difference)))))
+        ;; two states in one mode at 45 degrees: the check can fail
+        (let ((h (sqrt 0.5d0)))
+          (expect (> (largest-difference '(2 1 0) (list '(1 0) (list h h) '(1 0))) 1d-6)
+                  "a partly overlapping pair is off"))))))
+
+(deftest bunched-sampling-matches-exact
+    (:suite sampling :trials 1
+     :claim "Samples of inputs with several photons in one mode, in identical or orthogonal internal states, with and without loss, fit the exact distributions by Pearson's test, with no METHOD-SUBSTITUTED warning, 4000 samples a case, 7 cases, family-wise alpha 10^-6 (Bonferroni)")
+  (with-factors ((seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (u (haar (prng-below prng (expt 2 40)) 3))
+           (v (haar (prng-below prng (expt 2 40)) 4))
+           (tr (random-contraction prng 3))
+           (a (append (state-in 2 0 prng) '(0 0)))
+           (b (append (state-in 2 0 prng) '(0 0)))
+           (pairs (gram-matrix (list a '(0 0 1 0) b '(0 0 0 1))))
+           (triple (gram-matrix (list a a '(0 0 1 0))))
+           (substitutions '())
+           (cases (capturing-substitutions (substitutions)
+                    (flet ((exact (label network input &optional gram)
+                             (list label
+                                   (boson-samples network input +chi-squared-samples+ :gram gram
+                                                  :uniform (lambda () (prng-float prng)))
+                                   (output-distribution network input :gram gram)))
+                           (lossy (label input &optional gram)
+                             (list label
+                                   (lossy-boson-samples tr input +chi-squared-samples+ :gram gram
+                                                        :uniform (lambda () (prng-float prng)))
+                                   (lossy-output-distribution tr input :gram gram))))
+                      (list (exact :two (balanced) '(2 0))
+                            (exact :two-and-one u '(2 1 0))
+                            (exact :three-and-one v '(0 3 0 1))
+                            (exact :two-with-extras v '(2 0 2 0) pairs)
+                            (exact :two-alike-and-an-extra u '(0 0 3) triple)
+                            (lossy :lossy '(1 2 0))
+                            (lossy :lossy-extras '(2 2 0) pairs))))))
+      (expect-equal '() substitutions :description "none falls back to the table")
+      (check-chi-squared cases))))
+
+(deftest substitution-needs-a-partial-overlap (:suite sampling :claim "The samplers fall back to :TABLE, with METHOD-SUBSTITUTED, exactly when two photons in one input mode have internal states that partly overlap: not for identical or orthogonal states, up to a phase and 1e-12, nor for partly overlapping photons in different modes")
+  (let* ((h (sqrt 0.5d0))
+         (almost (sqrt (- 1 1d-12))))
+    (loop for (input states substituted) in `(((2 0 0) ((1 0) (1 0)) nil)
+                                              ((2 0 0) ((1 0) (#C(0 1) 0)) nil)
+                                              ((2 0 0) ((1 0) (0 1)) nil)
+                                              ((0 3 0) ((1 0) (0 1) (1 0)) nil)
+                                              ((1 1 0) ((1 0) (,h ,h)) nil)
+                                              ((1 2 0) ((,h ,h) (1 0) (0 1)) nil)
+                                              ((2 0 0) ((1 0) (,h ,h)) t)
+                                              ((2 0 0) ((1 0) (1d-6 ,almost)) t)
+                                              ((0 3 0) ((1 0) (0 1) (,h ,h)) t)
+                                              ((0 3 0) ((1 0 0) (0 1 0) (,h 0 ,h)) t)
+                                              ((1 0 2) ((1 0) (1 0) (0.8d0 0.6d0)) t))
+          do (let ((gram (gram-matrix states))
+                   (substitutions '()))
+               (capturing-substitutions (substitutions)
+                 (boson-samples (identity-matrix 3) input 2 :gram gram)
+                 (lossy-boson-samples (identity-matrix 3) input 2 :gram gram))
+               (expect-equal (and substituted '((lossy-boson-samples :clifford-clifford :table)
+                                                (boson-samples :clifford-clifford :table)))
+                             substitutions :description (format nil "~S ~S" input states)))))
+  (let ((substitutions '()))
+    (capturing-substitutions (substitutions)
+      (expect-equal 1 (length (boson-samples (identity-matrix 3) '(0 14 0) 1))
+                    :description "14 photons in one mode, without a table"))
+    (expect-equal '() substitutions)))
+
+(deftest samples-keep-their-values (:suite sampling :claim "Inputs with at most one photon in each mode give the samples 0.4.0 gave from the same random stream, with and without a Gram matrix and loss")
+  ;; Each pattern is written as a decimal number, one digit a mode.
+  (let ((u (random-unitary 6 :random-state (make-random-stream 50))))
+    (flet ((samples (function network &rest arguments)
+             (mapcar (lambda (s) (reduce (lambda (a n) (+ (* 10 a) n)) s))
+                     (apply function network '(1 0 1 1 0 1) 8 :random-state (make-random-stream 51) arguments))))
+      (expect-equal '(200200 2101 1300 100300 200200 100300 200020 101011) (samples #'boson-samples u))
+      (expect-equal '(210001 100201 1300 100300 200200 12100 110002 11011) (samples #'boson-samples u :gram (uniform-gram-matrix 4 0.6d0)))
+      (expect-equal '(3000 10001 1030 100011 110000 10003 110000 100001)
+                    (samples #'lossy-boson-samples
+                             (let ((lossy (make-complex-matrix 6 6)))
+                               (dotimes (i 36 lossy)
+                                 (setf (row-major-aref lossy i) (* 0.8d0 (row-major-aref u i))))))))))
+
 (deftest table-method-matches-exact
     (:suite sampling :trials 1
-     :claim "Bunched inputs are sampled by the :TABLE method, with METHOD-SUBSTITUTED signalled from the sampler, and :TABLE samples fit the exact distributions by Pearson's test, 4000 samples a case, 6 cases, family-wise alpha 10^-6 (Bonferroni)")
+     :claim "Inputs with two photons in one mode that partly overlap are sampled by the :TABLE method, with METHOD-SUBSTITUTED signalled from the sampler, and :TABLE samples fit the exact distributions by Pearson's test, 4000 samples a case, 6 cases, family-wise alpha 10^-6 (Bonferroni)")
   (with-factors ((seed (seeds)))
     (let* ((prng (make-prng seed))
            (uniform (lambda () (prng-float prng)))
@@ -316,24 +467,24 @@ first K - 1 rows."
            (gram (gram-matrix (random-states prng 3 2)))
            (cases
              (capturing-substitutions (substitutions)
-               (list (list :bunched-2 (boson-samples (balanced) '(2 0) +chi-squared-samples+ :uniform uniform)
-                           (output-distribution (balanced) '(2 0)))
-                     (list :bunched-3 (boson-samples u3 '(2 1 0) +chi-squared-samples+ :uniform uniform)
-                           (output-distribution u3 '(2 1 0)))
-                     (list :bunched-gram (boson-samples u3 '(0 3 0) +chi-squared-samples+ :uniform uniform :gram gram)
+               (list (list :overlapping-3 (boson-samples u3 '(2 1 0) +chi-squared-samples+ :uniform uniform :gram gram)
+                           (output-distribution u3 '(2 1 0) :gram gram))
+                     (list :overlapping-in-one (boson-samples u3 '(0 3 0) +chi-squared-samples+ :uniform uniform :gram gram)
                            (output-distribution u3 '(0 3 0) :gram gram))
-                     (list :bunched-lossy (lossy-boson-samples tr '(1 2 0) +chi-squared-samples+ :uniform uniform)
-                           (lossy-output-distribution tr '(1 2 0)))))))
+                     (list :overlapping-lossy
+                           (lossy-boson-samples tr '(1 2 0) +chi-squared-samples+ :uniform uniform :gram gram)
+                           (lossy-output-distribution tr '(1 2 0) :gram gram))))))
       (expect-equal '((lossy-boson-samples :clifford-clifford :table)
                       (boson-samples :clifford-clifford :table)
-                      (boson-samples :clifford-clifford :table)
                       (boson-samples :clifford-clifford :table))
-                    substitutions :description "one METHOD-SUBSTITUTED per bunched call")
+                    substitutions :description "one METHOD-SUBSTITUTED per call")
       (setf substitutions '())
       (check-chi-squared
        (append cases
                (capturing-substitutions (substitutions)
-                 (list (list :table-4 (boson-samples u4 '(1 0 1 1) +chi-squared-samples+ :method :table :uniform uniform)
+                 (list (list :table-bunched (boson-samples u3 '(2 1 0) +chi-squared-samples+ :method :table :uniform uniform)
+                             (output-distribution u3 '(2 1 0)))
+                       (list :table-4 (boson-samples u4 '(1 0 1 1) +chi-squared-samples+ :method :table :uniform uniform)
                              (output-distribution u4 '(1 0 1 1)))
                        (list :table-lossy-gram
                              (lossy-boson-samples tr '(1 1 1) +chi-squared-samples+ :method :table :gram gram :uniform uniform)
@@ -507,8 +658,11 @@ index FIRST, as a list."
                     (refusal (lambda () (boson-samples (identity-matrix 3) '(1 1 1) 1 :method :table
                                                                                    :gram (uniform-gram-matrix 3 0)))))
       (expect-equal '(boson-samples 3 2)
+                    (refusal (lambda () (boson-samples (identity-matrix 2) '(2 1) 1 :gram (uniform-gram-matrix 3 1/2))))
+                    :description "a partly overlapping pair in one mode falls back to :TABLE, so the limit applies")
+      (expect-equal :no-error
                     (refusal (lambda () (boson-samples (identity-matrix 2) '(2 1) 1 :gram (uniform-gram-matrix 3 0))))
-                    :description "a bunched input falls back to :TABLE, so the limit applies")
+                    :description "a distinguishable pair in one mode doesn't")
       (expect-equal :no-error
                     (refusal (lambda () (boson-samples (identity-matrix 3) '(1 1 1) 1 :gram (uniform-gram-matrix 3 0))))
                     :description "label sampling isn't bound by it"))

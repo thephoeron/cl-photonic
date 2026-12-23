@@ -10,7 +10,7 @@ The layer draws samples of what number-resolving detectors would report
 when photons go through a linear-optical network: exactly, by Clifford
 and Clifford's algorithm, for indistinguishable, partially
 distinguishable and lossy photons, or from the exact output distribution
-when an input has two photons in one mode. It is pure Common Lisp. It
+when two photons in one input mode partly overlap. It is pure Common Lisp. It
 uses `common-lisp` and `cl-photonic/conditions`, and imports three
 symbols from [`cl-photonic/matrices`](matrices.md) (`complex-matrix-p`,
 `ensure-unitary`, `*unitarity-tolerance*`), one from
@@ -57,7 +57,7 @@ stream](streams.md)'s don't. They use a balanced beam splitter:
 
 ## Exact boson sampling
 
-For *N* photons in distinct input modes, Clifford and Clifford's
+For *N* photons, Clifford and Clifford's
 algorithm B (P. Clifford and R. Clifford, "The classical complexity of
 boson sampling", arXiv:1706.01260, v1 2017-06-05, v2 2017-10-17;
 *Proc. SODA 2018*, 146–155) draws a sample in about *N* · 2^*N* steps, against a permanent for
@@ -84,10 +84,35 @@ samples are wrong, and a deliberate-break check in
 over the subsets adds its terms in fixed chunks of 2¹², along a fixed tree, as
 [permanents](permanents.md#arithmetic-scaling-and-chunks) do.
 
-The derivation needs the columns of *A* orthonormal, so an input with
-two or more photons in one mode can't be sampled this way. The samplers
-then draw from the exact output distribution instead (the `:table`
-method) and signal `method-substituted`.
+**Several photons in one mode.** The paper takes at most one photon in each
+input mode. Since 0.5.0 the library also samples the others this way: *A* then
+has equal columns, and nothing else changes. The reason is short. Take the
+input as occupations *q* of orthonormal modes, *k* photons in all, and let
+
+  *F*(*r* | *q*) = |perm *A*[*r*, columns of *q*]|² / (*k*! ∏ᵢ *q*ᵢ!)
+
+be the probability that the photons, one after another, are found in the
+modes *r* = (*r*₁ … *r*_*k*). Taking one photon out of that state leaves
+*q* − *e*ᵢ with probability *q*ᵢ / *k*, so
+
+  Σ_{*r*_*k*} *F*(*r*₁ … *r*_*k* | *q*) = Σᵢ (*q*ᵢ / *k*) *F*(*r*₁ … *r*_*k*−1 | *q* − *e*ᵢ).
+
+A uniformly random order of the columns puts one of mode *i*'s last with that
+same probability, so if the first *k* − 1 steps draw from *F*, averaged over the
+last column they draw from the right side. Step *k* then multiplies by
+*F*(*r* | *q*) over the left side, whose constant 1 / (*k*! ∏ *q*ᵢ!) is the
+same for every *r*_*k*, and the first *k* steps draw from *F* too. The tests
+check this without drawing: the algorithm's own distribution, summed over
+every order and every sequence of modes, is the exact one within 10⁻¹³ for up
+to 4 photons. Clifford and Clifford's later papers were not searched for this
+case, so it isn't claimed to be new.
+
+Photons in one mode whose internal states are orthogonal sit in orthonormal
+modes of the larger space [below](#partially-distinguishable-and-lossy-photons),
+so they are covered too. Two in one mode that only partly overlap (by more than
+10⁻¹² and less than 1 − 10⁻¹²) are not: the samplers then draw from the exact
+output distribution instead (the `:table` method) and signal
+`method-substituted`.
 
 ### `sampling-methods`
 
@@ -103,8 +128,8 @@ once and draws from it.
 
 *count* samples of the Fock state *input* through the network
 *unitary*, as a fresh list of output patterns. *method* is one of
-`sampling-methods`, `:clifford-clifford` by default; for an input with
-two photons in one mode, `:clifford-clifford` signals
+`sampling-methods`, `:clifford-clifford` by default; when two photons in
+one input mode partly overlap, `:clifford-clifford` signals
 `method-substituted` and uses `:table`. *gram*, the Gram matrix of the
 photons' internal states as for
 [`output-probability`](photons.md#output-probability-unitary-input-output-key-gram),
@@ -123,13 +148,16 @@ Hong–Ou–Mandel effect):
 ; => (((2 0) . 0.5001d0) ((0 2) . 0.4999d0))
 ```
 
-Two photons in one mode go to `:table`:
+An input mode can hold several photons, and only a pair in one mode that
+partly overlaps goes to `:table`:
 
 ```lisp
+(boson-samples *bs* '(2 0) 4 :random-state (sb-ext:seed-random-state 4))
+; => ((1 1) (2 0) (1 1) (1 1))
 (handler-bind ((method-substituted
                  (lambda (c) (format t "~&warning: ~A~%" c) (muffle-warning c))))
-  (boson-samples *bs* '(2 0) 4 :random-state (sb-ext:seed-random-state 4)))
-; warning: BOSON-SAMPLES: used TABLE instead of CLIFFORD-CLIFFORD: Clifford-Clifford sampling needs at most one photon in each input mode.
+  (boson-samples *bs* '(2 0) 4 :gram (uniform-gram-matrix 2 1/2) :random-state (sb-ext:seed-random-state 4)))
+; warning: BOSON-SAMPLES: used TABLE instead of CLIFFORD-CLIFFORD: Clifford-Clifford sampling needs photons that share an input mode to have identical or orthogonal internal states.
 ; => ((0 2) (2 0) (0 2) (1 1))
 ```
 
@@ -165,9 +193,10 @@ the photons layer.
 **Partial distinguishability.** A photon *k* in input mode *i*_*k* with
 the internal state ψ_*k* is one photon in the mode *e*_{*i*_*k*} ⊗ ψ_*k*
 of the larger space of *M* spatial modes times the internal states, and
-the network acts there as *U* ⊗ *I*. With one photon in each input mode
-these *N* modes are orthonormal, whatever the Gram matrix *S*[*j*, *k*] =
-⟨ψ_*j*|ψ_*k*⟩, so the input is *N* photons in *N* orthonormal modes, and
+the network acts there as *U* ⊗ *I*. With one photon in each input mode, or
+several in identical or orthogonal internal states,
+these modes are orthonormal, whatever the rest of the Gram matrix *S*[*j*, *k*] =
+⟨ψ_*j*|ψ_*k*⟩, so the input is *N* photons in orthonormal modes, and
 Clifford–Clifford samples it exactly from the *N* columns
 
   *A*[(*j*, *l*), *k*] = *U*[*j*, *i*_*k*] ψ_*k*[*l*]
@@ -276,16 +305,16 @@ A sampler can't be checked against one right answer, so
 `tests/sampling.lisp` checks its samples against the exact distributions
 of the photons layer with Pearson's χ² goodness-of-fit test (expected
 counts below 5 pooled; the χ² tail by the regularised incomplete gamma
-function, in `tests/statistics.lisp`). Five tests are statistical: exact
-sampling, `:table`, partial distinguishability and loss, each on 6 or 7
-networks with 4000 samples, and two-mode marginals of 7 to 9 photons
+function, in `tests/statistics.lisp`). Six tests are statistical: exact
+sampling, several photons in one mode, `:table`, partial distinguishability
+and loss, each on 6 to 8 cases with 4000 samples, and two-mode marginals of 7 to 9 photons
 (beyond the distinguishability limit) with 2000 samples, checked against
 marginals computed exactly by other means. Each test rejects a correct
 sampler with probability at most 10⁻⁶, by a Bonferroni split of that
 across its checks. Five more tests use the same level: the Haar test of the
 matrices layer, the noise test of the hardware layer, the sampling test of the
 Gaussian layer and two of the streams layer. The whole suite fails by chance at
-most about once in 100,000 runs. Each runs one
+most about once in 90,000 runs. Each runs one
 trial, because cl-falsify replays a failing trial from its seed, and a
 failure is a falsification. Other tests check
 properties that hold for every sample: only possible patterns, the

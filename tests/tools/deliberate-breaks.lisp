@@ -586,9 +586,30 @@ with OLD replaced by NEW."
     ("lossy samples count the loss modes' photons in the network's modes"
      ((:edit "sampling" "(let ((mode (floor row d)))" "(let ((mode (mod (floor row d) modes)))"))
      (cl-photonic/tests::lossy-sampling-matches-exact cl-photonic/tests::sampling-known))
-    ("a bunched input goes to Clifford-Clifford, unsubstituted"
-     ((:edit "sampling" "(when (and (eq method :clifford-clifford) (not (collision-free-p input)))" "(when nil"))
-     (cl-photonic/tests::table-method-matches-exact cl-photonic/tests::sampled-patterns-are-possible))
+    ("a partly overlapping pair in one mode goes to Clifford-Clifford, unsubstituted"
+     ((:edit "sampling" "(when (and (eq method :clifford-clifford) (not (orthonormal-modes-p input-modes gram)))" "(when nil"))
+     (cl-photonic/tests::table-method-matches-exact cl-photonic/tests::substitution-needs-a-partial-overlap))
+    ("photons in different modes must not overlap partly either"
+     ((:edit "sampling" "while (= (aref input-modes j) (aref input-modes k))" "while t"))
+     (cl-photonic/tests::substitution-needs-a-partial-overlap))
+    ("only neighbouring photons in a mode are compared"
+     ((:edit "sampling" "for j from (1- k) downto 0" "for j from (1- k) downto (max 0 (1- k))"))
+     (cl-photonic/tests::substitution-needs-a-partial-overlap))
+    ("orthogonal photons in one mode fall back to the table"
+     ((:edit "sampling" "(or (<= overlap +overlap-tolerance+)
+                                      (<= (- 1 overlap) +overlap-tolerance+))" "(<= (- 1 overlap) +overlap-tolerance+)"))
+     (cl-photonic/tests::substitution-needs-a-partial-overlap))
+    ("a mode's several photons are entered once"
+     ((:edit "sampling" "nconc (make-list n :initial-element i)" "nconc (make-list (min n 1) :initial-element i)"))
+     (cl-photonic/tests::bunched-sampling-matches-exact cl-photonic/tests::sampled-patterns-are-possible))
+    ("the sampler's weights are the moduli, seen without drawing"
+     ((:edit "sampling" "(setf (aref weights i) (squared-modulus zr zi))" "(setf (aref weights i) (sqrt (squared-modulus zr zi)))"))
+     (cl-photonic/tests::algorithm-b-is-exact))
+    ("the uniform numbers are taken in another order"
+     ((:edit "sampling" "for i from (1- (length v)) downto 1
+          do" "for i from 1 below (length v)
+          do"))
+     (cl-photonic/tests::samples-keep-their-values))
     ("the :TABLE method draws every pattern alike"
      ((:edit "sampling" "(weights (map 'vector (lambda (e) (coerce (cdr e) 'double-float)) distribution))"
              "(weights (map 'vector (constantly 1d0) distribution))"))

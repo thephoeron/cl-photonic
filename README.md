@@ -179,8 +179,9 @@ does not depend on open-blackfire or protocol-phi.
   detectors gives no exact table for Gaussian light, whose patterns never
   end: `gaussian-distribution` gives one up to a photon cap, with the
   probability left out.
-- **Clifford and Clifford's sampler** needs at most one photon in each
-  input mode; other inputs are drawn from the exact distribution, with a
+- **Clifford and Clifford's sampler** needs photons that share an input
+  mode to be identical or fully distinguishable; when two in one mode only
+  partly overlap, samples are drawn from the exact distribution, with a
   `method-substituted` warning.
 - **The hardware model is generic.** It is built from QuiX Quantum's
   published figures, not from QuiX's own calibration or compensation,
