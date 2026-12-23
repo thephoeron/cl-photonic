@@ -36,7 +36,7 @@
 
 (defun page-lines (file)
   "The lines of FILE, in lower case."
-  (with-open-file (in file :external-format :utf-8)
+  (with-open-file (in file :element-type 'character :external-format :utf-8)
     (loop for line = (read-line in nil)
           while line
           collect (string-downcase line))))

@@ -579,8 +579,10 @@ the state back."
 
 (defun plain-complex-p (object)
   "True when OBJECT, part of a report and so a proper list if a list, is a
-complex number as plain data: a list of two reals."
-  (and (consp object) (= (length object) 2) (every #'realp object)))
+complex number as plain data: a list of two reals of double-float range."
+  (and (consp object) (= (length object) 2)
+       (every (lambda (x) (and (realp x) (<= (- most-positive-double-float) x most-positive-double-float)))
+              object)))
 
 (defun plain-rows-p (object modes)
   "True when OBJECT, part of a report and so a proper list if a list, is a

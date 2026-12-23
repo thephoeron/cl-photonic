@@ -112,7 +112,8 @@ the docs define it: an independent check on MESH-UNITARY."
   (expect (complex-matrix-p (cell-matrix 1 2)) "integers are angles too")
   (expect-argument-error (theta cell-matrix) (cell-matrix #C(0 1) 0))
   (expect-argument-error (phi cell-matrix) (cell-matrix 0 'a))
-  (expect-argument-error (theta cell-matrix) (cell-matrix (expt 10 400) 0))
+  (expect-range-error (theta cell-matrix) (x) (cell-matrix x 0))
+  (expect-range-error (phi cell-matrix) (x) (cell-matrix 0 x))
   (expect-argument-error (convention cell-matrix) (cell-matrix 0 0 :convention :mzi))
   (expect-argument-error (convention cell-matrix) (cell-matrix 0 0 :convention nil)))
 
@@ -437,6 +438,6 @@ something else."
                         when (eq (symbol-package s) (find-package '#:cl-photonic/matrices))
                           collect (symbol-name s))))
     (expect-equal (sort (list "COMPLEX-MATRIX-P" "MAKE-COMPLEX-MATRIX" "COPY-MATRIX" "IDENTITY-MATRIX"
-                              "PERMUTATION-MATRIX" "ENSURE-UNITARY" "*UNITARITY-TOLERANCE*")
+                              "PERMUTATION-MATRIX" "ENSURE-UNITARY" "*UNITARITY-TOLERANCE*" "FINITE-DOUBLE")
                         #'string<)
                   (sort imported #'string<))))

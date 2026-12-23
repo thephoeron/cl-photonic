@@ -100,7 +100,9 @@ Lisp, and the source of uniform numbers of every layer that draws.")
            #:scaled-back
            #:sum-chunks
            #:+chunk-terms+
-           #:sum-terms)
+           #:sum-terms
+           ;; the check of a number's range
+           #:finite-double)
   (:export #:complex-matrix
            #:complex-matrix-p
            #:make-complex-matrix
@@ -134,7 +136,8 @@ of complex double-floats.")
                 #:identity-matrix
                 #:permutation-matrix
                 #:ensure-unitary
-                #:*unitarity-tolerance*)
+                #:*unitarity-tolerance*
+                #:finite-double)        ; internal
   (:export #:*cell-convention*
            #:cell-conventions
            #:cell-matrix
@@ -226,7 +229,9 @@ them.")
                 #:adjoint
                 #:ensure-unitary
                 #:*unitarity-tolerance*
-                ;; internal arithmetic for the kernels
+                ;; internal: the check of a number's range, and arithmetic
+                ;; for the kernels
+                #:finite-double
                 #:parts
                 #:make-parts
                 #:part-exponent
@@ -285,7 +290,8 @@ ancillas, heralding and postselection.")
                 #:sample-sources)
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
-                #:*unitarity-tolerance*)
+                #:*unitarity-tolerance*
+                #:finite-double)        ; internal
   (:import-from #:cl-photonic/hafnians
                 #:loop-hafnian
                 #:*hafnian-limit*
@@ -460,6 +466,8 @@ behind lossless and lossy networks, and the runs that hold enough photons.")
                 #:photon-source-g2
                 #:photon-source-overlap
                 #:overlap-from-visibility)
+  ;; internal, for the devices layer: strings put together
+  (:intern #:joined)
   (:export #:phase-response
            #:make-phase-response
            #:phase-response-p
@@ -546,7 +554,8 @@ programming under imperfections and simulated characterisation.")
                 #:characterise
                 #:processor-sources
                 #:quix-20-mode-processor
-                #:quandela-processor)
+                #:quandela-processor
+                #:joined)               ; internal
   (:export #:device
            #:device-name
            #:device-modes

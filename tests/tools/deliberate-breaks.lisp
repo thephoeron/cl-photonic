@@ -28,7 +28,7 @@ NAME.lisp of the system."
   "Load the source file NAME with the text OLD replaced by NEW, which must occur in it."
   (let* ((text (uiop:read-file-string (source name)))
          (at (or (search old text) (error "~S is not in ~A.lisp" old name))))
-    (with-input-from-string (in (concatenate 'string (subseq text 0 at) new (subseq text (+ at (length old)))))
+    (with-input-from-string (in (concatenate '(simple-array character (*)) (subseq text 0 at) new (subseq text (+ at (length old)))))
       (load in))))
 
 (defun restore ()
@@ -149,10 +149,10 @@ with OLD replaced by NEW."
      ((:edit "matrices" "(unless (complex-double-p (row-major-aref object i))" "(unless t"))
      (cl-photonic/tests::complex-matrix-type))
     ("entries lose their imaginary parts"
-     ((:edit "matrices" "(coerce (imagpart value) 'double-float))" "0d0)"))
+     ((:edit "matrices" "(complex (part (realpart value)) (part (imagpart value)))" "(complex (part (realpart value)) 0d0)"))
      (cl-photonic/tests::construction-known cl-photonic/tests::product-known))
     ("a real entry gets the imaginary part -0.0"
-     ((:edit "matrices" "(complex (coerce value 'double-float) 0d0)" "(complex (coerce value 'double-float) -0d0)"))
+     ((:edit "matrices" "(complex (part value) 0d0)" "(complex (part value) -0d0)"))
      (cl-photonic/tests::construction-known))
     ("MAKE-COMPLEX-MATRIX ignores its initial element"
      ((:edit "matrices" "(setf (row-major-aref m i) value)" "(setf (row-major-aref m i) (* 0 value))"))
@@ -293,8 +293,18 @@ with OLD replaced by NEW."
      ((:edit "meshes" "((atom (cdr fast)) (return nil))" "((atom (cdr fast)) (return t))"))
      (cl-photonic/tests::hostile-arguments))
     ("CHECK-ANGLE lets an overflowing bignum through to COERCE"
-     ((:edit "meshes" "(handler-case (coerce value 'double-float) (error () nil))" "(coerce value 'double-float)"))
-     (cl-photonic/tests::hostile-arguments))
+     ((:edit "meshes" "(finite-double value)" "(coerce value 'double-float)"))
+     (cl-photonic/tests::hostile-arguments cl-photonic/tests::cell-matrix-known))
+    ("a number too large for a double-float becomes an infinity where overflow isn't trapped"
+     ((:edit "matrices" "(and (<= (- most-positive-double-float) x most-positive-double-float) x)" "x"))
+     (cl-photonic/tests::entries-beyond-range cl-photonic/tests::gram-matrices-known cl-photonic/tests::gaussian-numbers-beyond-range))
+    ("a number too large for a double-float is the Lisp's own error where overflow is trapped"
+     ((:edit "matrices" "(error () nil)))
+
+(defun to-complex-double" "(type-error () nil)))
+
+(defun to-complex-double"))
+     (cl-photonic/tests::entries-beyond-range cl-photonic/tests::gram-matrices-known cl-photonic/tests::gaussian-numbers-beyond-range))
     ("every cell goes one layer after the last cell on its lower mode only"
      ((:edit "meshes" "(let ((layer (1+ (max (gethash m last -1) (gethash (1+ m) last -1)))))"
              "(let ((layer (1+ (gethash m last -1))))"))
@@ -479,6 +489,21 @@ with OLD replaced by NEW."
     ("GRAM-MATRIX doesn't normalise the states"
      ((:edit "photons" "(map 'vector (lambda (x) (/ x norm)) v)" "v"))
      (cl-photonic/tests::gram-matrices-known))
+    ("a probability too large for a double-float is accepted"
+     ((:edit "photons" "(<= 0 (cdr e) most-positive-double-float)" "(<= 0 (cdr e))"))
+     (cl-photonic/tests::reals-beyond-range))
+    ("a sample record accepts a phase too large for a double-float"
+     ((:edit "devices" "(and (realp p) (<= (- most-positive-double-float) p most-positive-double-float))" "(realp p)"))
+     (cl-photonic/tests::reals-beyond-range))
+    ("a Gaussian state report's numbers may be too large for a double-float"
+     ((:edit "reports" "(and (realp x) (<= (- most-positive-double-float) x most-positive-double-float))" "(realp x)"))
+     (cl-photonic/tests::reals-beyond-range))
+    ("GRAM-MATRIX squares the entries of a state as they are, whatever their size"
+     ((:edit "photons" "(let ((scale (- (exponent largest))))" "(let ((scale 0))"))
+     (cl-photonic/tests::gram-matrix-any-size))
+    ("GRAM-MATRIX keeps parts whose squares are below double-float range"
+     ((:edit "photons" "(if (or (zerop x) (< (+ (exponent x) scale) -500))" "(if (zerop x)"))
+     (cl-photonic/tests::gram-matrix-any-size))
     ("UNIFORM-GRAM-MATRIX leaves the overlap on the diagonal"
      ((:edit "photons" "(dotimes (i photons gram)
       (setf (aref gram i i) #C(1d0 0d0)))" "gram"))

@@ -73,15 +73,29 @@ elements are all complex double-floats."
   (unless (and (realp value) (>= value 0))
     (argument-fail operator 'tolerance value "a non-negative real")))
 
+(defun finite-double (value)
+  "VALUE, a real, as a double-float, or NIL when it is beyond the range of
+double-floats.  Lisps differ there: some signal FLOATING-POINT-OVERFLOW,
+ABCL a TYPE-ERROR, and where overflow isn't trapped COERCE returns an
+infinity, so any error counts, and so does a result that isn't finite."
+  (handler-case (let ((x (coerce value 'double-float)))
+                  (and (<= (- most-positive-double-float) x most-positive-double-float) x))
+    (error () nil)))
+
 (defun to-complex-double (operator name value)
-  "VALUE, a number, as a complex double-float; ARGUMENT-ERROR otherwise.
-Unlike COERCE, this returns a complex even when the imaginary part is zero."
+  "VALUE, a number, as a complex double-float; ARGUMENT-ERROR otherwise,
+and for a number too large for one.  Unlike COERCE, this returns a complex
+even when the imaginary part is zero."
   (unless (numberp value)
     (argument-fail operator name value "a number"))
-  (if (realp value)
-      (complex (coerce value 'double-float) 0d0)  ; IMAGPART of -3.5 may be -0.0
-      (complex (coerce (realpart value) 'double-float)
-               (coerce (imagpart value) 'double-float))))
+  (flet ((part (x)
+           (if (typep x 'double-float)
+               x
+               (or (finite-double x)
+                   (argument-fail operator name value "a number of double-float range")))))
+    (if (realp value)
+        (complex (part value) 0d0)      ; IMAGPART of -3.5 may be -0.0
+        (complex (part (realpart value)) (part (imagpart value))))))
 
 ;;; ------------------------------------------------------------------
 ;;; F2.1  The complex matrix core

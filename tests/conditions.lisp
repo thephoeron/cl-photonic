@@ -110,7 +110,7 @@ non-integer as ~A would)."
         (expect (contains text fragment) "the fixed text")
         (loop for (nil nil how) in slots for v in values
               do (expect (contains text (with-plain-printing (printed v how))) (format nil "the value ~S" v)))
-        (expect-equal (concatenate 'string prefix bare) text
+        (expect-equal (concatenate '(simple-array character (*)) prefix bare) text
                       :description "the operator, when known, then the report without it")))))
 
 (deftest signalling

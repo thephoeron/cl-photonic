@@ -82,6 +82,14 @@ jobs:
           run-lisp .github/ci/run-tests.lisp 2>&1 | tee test.log
           grep -qx 'CL-PHOTONIC-TESTS-PASSED' test.log
 
+      - name: Check the strings
+        # That every string and character stream the source makes can hold any
+        # character, which LispWorks, not in CI, doesn't take for granted.
+        timeout-minutes: 5
+        run: |
+          run-lisp tests/tools/strings.lisp 2>&1 | tee strings.log
+          grep -qx 'STRINGS-CHECKED' strings.log
+
       - name: Run the tests with threads
         # The parallel system and its suite; CLISP and CMUCL run it on one
         # thread, since lparallel doesn't load there.

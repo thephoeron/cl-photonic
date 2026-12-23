@@ -67,17 +67,19 @@ circular list."
 ARGUMENT-ERROR from OPERATOR otherwise."
   (unless (numberp value)
     (argument-fail operator name value "a number"))
-  (handler-case (flush (complex (coerce (realpart value) 'double-float)
-                                (coerce (imagpart value) 'double-float)))
-    (error () (argument-fail operator name value "a number of double-float range"))))
+  (let ((re (finite-double (realpart value)))
+        (im (finite-double (imagpart value))))
+    (if (and re im)
+        (flush (complex re im))
+        (argument-fail operator name value "a number of double-float range"))))
 
 (defun to-real (operator name value &optional (low nil))
   "VALUE, a real of double-float range at least LOW when given, as a
 double-float; ARGUMENT-ERROR from OPERATOR otherwise."
   (unless (and (realp value) (or (null low) (>= value low)))
     (argument-fail operator name value (if low (format nil "a real of at least ~A" low) "a real")))
-  (handler-case (flush-real (coerce value 'double-float))
-    (error () (argument-fail operator name value "a real of double-float range"))))
+  (flush-real (or (finite-double value)
+                  (argument-fail operator name value "a real of double-float range"))))
 
 (defun check-mode (operator state mode)
   "Signal ARGUMENT-ERROR unless MODE is a mode of STATE."

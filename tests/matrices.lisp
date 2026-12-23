@@ -111,6 +111,29 @@ elsewhere BODY runs as the implementation has its traps."
               (apply #'sb-int:set-floating-point-modes modes)))
   #-sbcl `(progn ,@body))
 
+(defmacro with-quiet-float-traps (&body body)
+  "Run BODY with no floating-point trap set, so that an overflow gives an
+infinity, as it may where the default is to signal nothing.  On SBCL the
+traps are taken off for BODY and restored after it; elsewhere BODY runs as
+the implementation has its traps."
+  #+sbcl `(let ((modes (sb-int:get-floating-point-modes)))
+            (unwind-protect
+                 (progn (sb-int:set-floating-point-modes :traps '())
+                        ,@body)
+              (apply #'sb-int:set-floating-point-modes modes)))
+  #-sbcl `(progn ,@body))
+
+(defparameter *beyond-range* (list (expt 10 400) (- (expt 10 400)) (/ (expt 10 400) 3))
+  "Reals too large for a double-float.")
+
+(defmacro expect-range-error ((name operator) (variable) form)
+  "Expect FORM to signal ARGUMENT-ERROR from OPERATOR about the argument
+NAME with VARIABLE each of *BEYOND-RANGE*, whether or not overflow is
+trapped."
+  `(dolist (,variable *beyond-range*)
+     (expect-argument-error (,name ,operator) ,form)
+     (with-quiet-float-traps (expect-argument-error (,name ,operator) ,form))))
+
 ;;; ------------------------------------------------------------------
 ;;; F2.1  The complex matrix core: known answers
 
@@ -135,6 +158,11 @@ elsewhere BODY runs as the implementation has its traps."
   (expect-equal #C(0d0 0d0) (aref (make-complex-matrix 1 1) 0 0) :description "the default element is zero")
   (expect-equal 4 (matrix-rows (make-complex-matrix 4 7)))
   (expect-equal 7 (matrix-columns (make-complex-matrix 4 7))))
+
+(deftest entries-beyond-range (:suite matrices :claim "MAKE-COMPLEX-MATRIX rejects a number too large for a double-float, in either part, as an argument error, whether or not overflow is trapped")
+  (expect-range-error (initial-element make-complex-matrix) (x) (make-complex-matrix 1 1 :initial-element x))
+  (expect-range-error (initial-element make-complex-matrix) (x) (make-complex-matrix 1 1 :initial-element (complex 1 x)))
+  (expect-range-error (initial-contents make-complex-matrix) (x) (make-complex-matrix 1 2 :initial-contents (list (list 1 x)))))
 
 (deftest construction-errors (:suite matrices :claim "MAKE-COMPLEX-MATRIX, MATRIX-ROWS and MATRIX-COLUMNS reject what isn't a size, a number or a matrix")
   (expect-argument-error (rows make-complex-matrix) (make-complex-matrix -1 2))

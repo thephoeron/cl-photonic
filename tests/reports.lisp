@@ -36,7 +36,7 @@ matrix U, their internal states overlapping by the real G."
 
 (defun round-trip (report)
   "REPORT written by WRITE-REPORT and read back by READ-REPORT."
-  (with-input-from-string (in (with-output-to-string (out) (write-report report out)))
+  (with-input-from-string (in (with-output-to-string (out nil :element-type 'character) (write-report report out)))
     (read-report in)))
 
 (defun table-gap (rows alist)
@@ -401,7 +401,8 @@ except that two reals may differ by 1e-15 of the larger in magnitude."
   (expect-equal (with-standard-io-syntax
                   (let ((*read-default-float-format* 'double-float))
                     (format nil "~S~%" '(:report 0.5d0 (1 2) "x"))))
-                (with-output-to-string (out) (write-report '(:report 0.5d0 (1 2) "x") out))
+                (with-output-to-string (out nil :element-type 'character)
+                  (write-report '(:report 0.5d0 (1 2) "x") out))
                 :description "double-floats are written as the default format")
   (flet ((read-error (text)
            (handler-case (progn (with-input-from-string (in text) (read-report in)) :read)
@@ -495,7 +496,7 @@ except that two reals may differ by 1e-15 of the larger in magnitude."
   (expect-argument-error (stream write-report) (write-report '(:report) 'x))
   (expect-argument-error (stream write-report) (write-report '(:report) (make-string-input-stream "")))
   (expect-argument-error (stream read-report) (read-report 'x))
-  (expect-argument-error (stream read-report) (read-report (make-string-output-stream))))
+  (expect-argument-error (stream read-report) (read-report (make-string-output-stream :element-type 'character))))
 
 (defun reports-hostile-calls (x)
   "Calls of every reports operator with X as one argument."

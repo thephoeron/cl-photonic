@@ -49,7 +49,7 @@ lists, NIL and strings with characters outside ASCII."
                       (3 (draw (string-of :alphabet "abcXYZ -" :min-length 0 :max-length 8) prng))
                       (4 (draw (one-of '(ryser glynn clifford-clifford :threshold :number-resolving)) prng))
                       (5 (list (prng-below prng 64) (prng-below prng 64)))
-                      (t (coerce (list (code-char 955) (code-char 8364) #\x) 'string))))
+                      (t (coerce (list (code-char 955) (code-char 8364) #\x) '(simple-array character (*))))))
                   "slot values"))
 
 (defmacro with-plain-printing (&body body)

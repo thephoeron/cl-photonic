@@ -342,7 +342,11 @@ workers and threads tools on every other Lisp too:
   every result has the same bits (see [docs/parallel.md](docs/parallel.md#times)). CI runs it at smaller sizes
   where there are threads, for information.
 - `lw81.exe -build tests/tools/threads.lisp` runs both suites on a Lisp that CI
-  doesn't cover, here LispWorks, and writes the report to `threads.log`.
+  doesn't cover, here LispWorks, whose multiprocessing it starts, and writes the
+  report to `threads.log`.
+- `sbcl --script tests/tools/strings.lisp` checks that every string and character
+  stream the source makes can hold any character. LispWorks's hold only codes
+  below 256 unless told otherwise. CI runs it on every Lisp.
 - `sbcl --non-interactive --no-userinit --load tests/tools/examples.lisp`
   runs every example in `docs/`, each page in a fresh SBCL, and prints
   each one whose result differs from what the page shows.
@@ -367,13 +371,13 @@ and 4 tests where there are none:
 
 | Implementation | Version | Result | Threads |
 |----------------|---------|--------|---------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 288 tests, 12080 trials | passes |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 288 tests, 12080 trials | passes |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 288 tests, 12080 trials | passes |
-| ABCL | 1.10.0 (abcl.org binary release), on Java 25 | passes: 288 tests, 12080 trials | passes |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 288 tests, 12080 trials | passes |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 288 tests, 12080 trials | no: one thread, passes |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 288 tests, 12080 trials | no: one thread, passes |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 293 tests, 12085 trials | passes |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 293 tests, 12085 trials | passes |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 293 tests, 12085 trials | passes |
+| ABCL | 1.10.0 (abcl.org binary release), on Java 25 | passes: 293 tests, 12085 trials | passes |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 293 tests, 12085 trials | passes |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 293 tests, 12085 trials | no: one thread, passes |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 293 tests, 12085 trials | no: one thread, passes |
 
 ## About this library
 

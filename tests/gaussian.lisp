@@ -465,6 +465,13 @@ level +SAMPLING-FAMILY-ALPHA+."
       (expect-argument-error (*hafnian-limit* gaussian-probability)
                              (gaussian-probability s '(1 0) :detection :threshold)))))
 
+(deftest gaussian-numbers-beyond-range (:suite gaussian :claim "Displacements, squeezings and moments too large for a double-float are argument errors, whether or not overflow is trapped")
+  (let ((s (vacuum-state 1)))
+    (expect-range-error (amount displace) (x) (displace s 0 x))
+    (expect-range-error (amount displace) (x) (displace s 0 (complex 0 x)))
+    (expect-range-error (squeezing squeeze) (x) (squeeze s 0 x))
+    (expect-range-error (mean make-gaussian-state) (x) (make-gaussian-state 1 :mean (list x)))))
+
 (defun attenuator (transmission modes)
   "The network that keeps the amplitude TRANSMISSION of each of MODES modes."
   (let ((matrix (identity-matrix modes)))
@@ -541,7 +548,7 @@ level +SAMPLING-FAMILY-ALPHA+."
                                                                 (find-package '#:cl-photonic/tasks)
                                                                 (find-package '#:common-lisp)))
                           collect (symbol-name s))))
-    (expect-equal (sort (list "COMPLEX-MATRIX-P" "*UNITARITY-TOLERANCE*" "LOOP-HAFNIAN" "*HAFNIAN-LIMIT*"
+    (expect-equal (sort (list "COMPLEX-MATRIX-P" "*UNITARITY-TOLERANCE*" "FINITE-DOUBLE" "LOOP-HAFNIAN" "*HAFNIAN-LIMIT*"
                               "PAIRS-WORK" "PAIRS-CHUNKS"
                               "FOCK-STATE-P" "DETECTION-TYPES" "OUTPUT-PATTERNS" "SAMPLE-SOURCES")
                         #'string<)

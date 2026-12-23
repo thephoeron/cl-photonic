@@ -152,15 +152,37 @@ two workers or more signals the warning
 [`method-substituted`](conditions.md#method-substituted) and evaluates its body
 on one thread. The results are the same.
 
-LispWorks has threads and should be in the first row, but no test has run on it.
-From the repository root,
+### LispWorks
+
+LispWorks has threads and should be in the first row, but none of this system's
+have run there yet. Two runs of 0.6.0 before its release, on LispWorks 8.1.2 for
+Windows (2026-12-23), stopped short of them: LispWorks makes a thread only once
+its multiprocessing has started, and neither a `-build` script nor the prompt
+used had started it. `with-workers` with two workers or more then signals
+LispWorks's own error, `Cannot create processes before multiprocessing is
+initialized`.
+
+By its manual ([User Guide 19.2.3](https://www.lispworks.com/documentation/lw81/lw/lw-multiprocessing-ug-2.htm)),
+the IDE starts multiprocessing itself. At a console, start LispWorks with
+`-multiprocessing`; in a script, do the work in a function and have LispWorks
+call it:
+
+```
+(mp:initialize-multiprocessing "my work" '() 'my-function)
+```
+
+That call returns only when multiprocessing has ended, so let the function end
+with `(lispworks:quit)` in a script that should end by itself.
+
+To run both suites there, from the repository root,
 
 ```
 lw81.exe -build tests/tools/threads.lisp
 ```
 
-runs both suites there and writes the report to `threads.log`. Loading that file
-in a Listener does the same.
+starts multiprocessing where it isn't running, writes the report to `threads.log`
+and quits. Loading the file does the same at a prompt; it leaves LispWorks open
+only where multiprocessing was already running, as in the IDE.
 
 ## Times
 

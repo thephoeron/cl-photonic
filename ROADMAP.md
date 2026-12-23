@@ -405,8 +405,11 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
   and without loops; not proved beyond that.
 - **The click-probability rounding bound:** an estimate checked against the
   brute force, not a proof.
-- **LispWorks:** 0.6.0 was not run on it, threads included; CI covers seven other
-  Lisps. `tests/tools/threads.lisp` runs both suites there.
+- **LispWorks:** no threads have run on it, and 0.6.0 as it stands has not been run
+  there. A build before the release ran on 8.1.2 for Windows on 2026-12-23: 287 of
+  the 288 tests of the library passed with its strings set to hold any character,
+  and 284 without. The faults behind the other four are fixed since. CI covers
+  seven other Lisps; `tests/tools/threads.lisp` runs both suites on LispWorks.
 - **TuringQ's figures:** from a Chinese-language news report of the Gen3
   launch, not from TuringQ's own pages.
 - **The vendor survey:** searches were in English, apart from one

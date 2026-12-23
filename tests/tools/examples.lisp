@@ -32,7 +32,7 @@
 
 (defun lisp-blocks (file)
   "A list of (LINE . TEXT) for each ```lisp block of FILE."
-  (with-open-file (in file :external-format :utf-8)
+  (with-open-file (in file :element-type 'character :external-format :utf-8)
     (loop with blocks = '() and lines = nil and start = 0
           for line = (read-line in nil)
           for number from 1
@@ -115,7 +115,7 @@ EXPECTED is NIL, (:comment STRING) or (:plain STRING)."
 
 (defun squeeze (string)
   "STRING with each run of whitespace made one space, trimmed."
-  (with-output-to-string (out)
+  (with-output-to-string (out nil :element-type 'character)
     (let ((space nil) (started nil))
       (loop for c across string
             do (if (member c '(#\Space #\Tab #\Newline))
@@ -128,7 +128,7 @@ EXPECTED is NIL, (:comment STRING) or (:plain STRING)."
   "What evaluating FORM shows: (WARNINGS OUTPUT VALUES-OR-NIL CONDITION-OR-NIL)."
   (let ((warnings '()) (values nil) (condition nil))
     (let ((output
-            (with-output-to-string (*standard-output*)
+            (with-output-to-string (*standard-output* nil :element-type 'character)
               (handler-case
                   (handler-bind ((warning (lambda (w)
                                             (push (princ-to-string w) warnings)
@@ -141,7 +141,7 @@ EXPECTED is NIL, (:comment STRING) or (:plain STRING)."
   "RESULT, from RUN-EXAMPLE, as text a page would show."
   (destructuring-bind (warnings output values condition) result
     (squeeze
-     (with-output-to-string (out)
+     (with-output-to-string (out nil :element-type 'character)
        (dolist (w warnings) (format out "warning: ~A " w))
        (when (plusp (length output)) (format out "~A " output))
        (if condition
@@ -184,7 +184,7 @@ differences."
                 (unless (or (string= want got)
                             ;; Values one to a line: "=> A B" for "=> A, B".
                             (and (eq (first expected) :comment) (null (fourth result))
-                                 (string= want (concatenate 'string "=> " (shown result (string #\Newline))))))
+                                 (string= want (concatenate '(simple-array character (*)) "=> " (shown result (string #\Newline))))))
                   (incf differences)
                   (format t "~&~%~A, block at line ~D:~%  ~A~%  page:    ~A~%  library: ~A~%"
                           (file-namestring file) (car block) (squeeze form-text) want got))))
