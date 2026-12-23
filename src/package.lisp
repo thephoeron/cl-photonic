@@ -128,6 +128,10 @@ permutation programming.")
 
 (defpackage #:cl-photonic/permanents
   (:use #:cl #:cl-photonic/conditions)
+  ;; Shared with the photons layer, and not part of the interface.
+  (:intern #:gray-code
+           #:lowest-bit
+           #:advance-product)
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
                 ;; internal arithmetic for the kernels
@@ -169,10 +173,22 @@ them.")
                 #:matrix*
                 #:adjoint
                 #:ensure-unitary
-                #:*unitarity-tolerance*)
+                #:*unitarity-tolerance*
+                ;; internal arithmetic for the kernels
+                #:parts
+                #:make-parts
+                #:part-exponent
+                #:larger-exponent
+                #:scaled-part
+                #:scaled-back
+                #:sum-chunks)
   (:import-from #:cl-photonic/permanents
                 #:permanent
-                #:*photon-limit*)
+                #:*photon-limit*
+                ;; internal: Gray codes and the pass over one term
+                #:gray-code
+                #:lowest-bit
+                #:advance-product)
   (:export #:fock-state-p
            #:make-fock-state
            #:occupied-modes

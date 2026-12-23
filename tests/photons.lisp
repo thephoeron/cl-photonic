@@ -601,16 +601,22 @@ eta)).  A hash table from pattern to probability."
              (fock-space-probabilities w (append input (make-list m :initial-element 0)) states))
     marginal))
 
+(defun random-lossy-case (prng m n d)
+  "Loss before a network, drawn from PRNG: a Haar-random unitary of M modes,
+the transmission of each mode (0, 1 or between), an input of N photons, and
+their internal states of D dimensions, NIL for D = 0, as four values."
+  (let* ((u (haar (prng-below prng (expt 2 40)) m))
+         (etas (loop repeat m collect (case (prng-below prng 4) (0 0d0) (1 1d0) (t (prng-float prng)))))
+         (s (random-input prng m n))
+         (states (and (plusp d) (random-states prng n d))))
+    (values u etas s states)))
+
 (deftest lossy-input-loss-matches-fock-space
     (:suite photons :trials 150 :evidence (:max-failure-rate 1/50)
      :claim "Loss before a network, T = U diag(sqrt eta), gives within 1e-12 the distribution from expanding the creation operators over its dilation, with indistinguishable or partially distinguishable photons; and the mixture over the photons that survive, each with its mode's eta, of the lossless distributions, whenever no two photons that share an input mode are partially distinguishable")
   (with-factors ((m (integers 1 3)) (n (integers 0 3)) (d (integers 0 2)) (seed (seeds)))
-    (let* ((prng (make-prng seed))
-           (u (haar (prng-below prng (expt 2 40)) m))
-           (etas (loop repeat m collect (case (prng-below prng 4) (0 0d0) (1 1d0) (t (prng-float prng)))))
-           (s (random-input prng m n))
-           (states (and (plusp d) (random-states prng n d)))
-           (gram (and states (gram-matrix states)))
+    (multiple-value-bind (u etas s states) (random-lossy-case (make-prng seed) m n d)
+     (let* ((gram (and states (gram-matrix states)))
            (dist (lossy-output-distribution (matrix* u (diagonal (mapcar #'sqrt etas))) s :gram gram)))
       (expect-equal (output-patterns m n :at-most t) (mapcar #'car dist))
       (expect (< (abs (- 1 (total-probability dist))) 1d-12))
@@ -618,7 +624,7 @@ eta)).  A hash table from pattern to probability."
               (format nil "etas ~S, input ~S, states ~S" etas s states))
       (when (or (null gram) (every (lambda (count) (<= count 1)) s))
         (expect (matches-table-p dist (lossless-mixture u s etas gram) 1d-12)
-                (format nil "mixture: etas ~S, input ~S" etas s))))))
+                (format nil "mixture: etas ~S, input ~S" etas s)))))))
 
 (deftest bunched-loss-interferes (:suite photons :claim "Two partially distinguishable photons that share an input mode do not lose photons independently of each other's internal state: with overlap 1/2, the lossy distribution differs from the mixture over which photon survived, and matches the Fock-space expansion")
   (let* ((u (cm (list (sqrt 0.5d0) (sqrt 0.5d0) 0)
@@ -690,6 +696,130 @@ eta)).  A hash table from pattern to probability."
         (expect (close-distributions-p (remove-if-not (lambda (e) (= (photon-count (car e)) n)) shortcut)
                                        (output-distribution u s :gram gram) 1d-14)
                 "no loss gives the lossless distribution")))))
+
+;;; ------------------------------------------------------------------
+;;; F5.3  The double sum over sign vectors, against other ways to the same
+;;; numbers: 0.3.0's sum over permutations (tests/reference.lisp), exact
+;;; integer arithmetic, and the two limits where a permanent is enough.
+
+(deftest sign-pairs-match-the-permutation-sum
+    (:suite photons :trials 150 :evidence (:max-failure-rate 1/50)
+     :claim "Partially distinguishable probabilities by the double sum over sign vectors equal the sum over all permutations of 0.3.0 within 1e-13: without loss, with the same loss in every mode, and with loss between two networks, for 1 to 5 photons in 1 to 4 modes, bunched or not, with internal states of 1 to 5 dimensions")
+  (with-factors ((m (integers 1 4)) (n (integers 1 5)) (d (integers 1 5)) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (u (haar (prng-below prng (expt 2 40)) m))
+           (transmission (random-contraction prng m))
+           (eta (prng-float prng))
+           (s (random-input prng m n))
+           (gram (gram-matrix (random-states prng n d)))
+           (patterns (output-patterns m n :at-most t))
+           (tpattern (nth (prng-below prng (length patterns)) patterns)))
+      (flet ((agree (what value reference)
+               (expect (< (abs (- value reference)) 1d-13)
+                       (format nil "~A, ~S to ~S: ~S, reference ~S" what s tpattern value reference))))
+        (when (= n (photon-count tpattern))
+          (agree "no loss" (output-probability u s tpattern :gram gram)
+                 (cl-photonic/tests/reference::partially-distinguishable-probability u s tpattern gram)))
+        (agree "uniform loss" (uniform-loss-output-probability u s tpattern eta :gram gram)
+               (cl-photonic/tests/reference::uniform-loss-probability u s tpattern eta gram))
+        (when (<= n 4)
+          (agree "general loss" (lossy-output-probability transmission s tpattern :gram gram)
+                 (cl-photonic/tests/reference::lossy-probability transmission s tpattern gram)))))))
+
+(defun exact-number (z)
+  "The complex double-float Z times 2^50, rounded to whole parts."
+  (flet ((whole (x) (round (* (rational x) (expt 2 50)))))
+    (complex (whole (realpart z)) (whole (imagpart z)))))
+
+(defun exact-interference (unitary input-modes output-modes gram)
+  "The sum over pairs of permutations s, r of prod_j A[j, s(j)]
+conj(A[j, r(j)]) S[r(j), s(j)], for the photons in INPUT-MODES to be
+detected in OUTPUT-MODES, in exact integer arithmetic on entries rounded to
+50 bits: detector by detector, the partial sums kept by which photons s and
+r have used, so that no term is ever cancelled by a sign."
+  (let* ((n (length input-modes))
+         (a (make-array (list n n)))
+         (s (make-array (list n n)))
+         (sums (make-hash-table :test #'eql)))
+    (loop for r in output-modes
+          for j from 0
+          do (loop for c in input-modes
+                   for k from 0
+                   do (setf (aref a j k) (exact-number (aref unitary r c)))))
+    (dotimes (j n) (dotimes (k n) (setf (aref s j k) (exact-number (aref gram j k)))))
+    (setf (gethash 0 sums) 1)
+    (dotimes (j n)
+      (let ((next (make-hash-table :test #'eql)))
+        (maphash (lambda (key sum)
+                   (multiple-value-bind (used-s used-r) (floor key (ash 1 n))
+                     (dotimes (k n)
+                       (unless (logbitp k used-s)
+                         (let ((left (* sum (aref a j k))))
+                           (dotimes (l n)
+                             (unless (logbitp l used-r)
+                               (incf (gethash (+ (* (logior used-s (ash 1 k)) (ash 1 n)) (logior used-r (ash 1 l))) next 0)
+                                     (* left (conjugate (aref a j l)) (aref s l k))))))))))
+                 sums)
+        (setf sums next)))
+    (coerce (/ (realpart (gethash (1- (ash 1 (* 2 n))) sums)) (expt 2 (* 150 n))) 'double-float)))
+
+(deftest sign-pairs-match-exact-arithmetic
+    (:suite photons :trials 12 :evidence (:max-failure-rate 1/4)
+     :claim "Partially distinguishable probabilities equal, within 1e-13, the same sum in exact integer arithmetic, for 2 to 6 photons in 1 to 6 modes, bunched or not")
+  (with-factors ((m (integers 1 6)) (n (integers 2 6)) (d (integers 1 6)) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (u (haar (prng-below prng (expt 2 40)) m))
+           (s (random-input prng m n))
+           (tpattern (random-input prng m n))
+           (gram (gram-matrix (random-states prng n d)))
+           (norm (exact-interference (identity-matrix m) (occupied-modes s) (occupied-modes s) gram))
+           (exact (/ (exact-interference u (occupied-modes s) (occupied-modes tpattern) gram)
+                     (* (/ norm (reduce #'* (mapcar #'factorial s))) (reduce #'* (mapcar #'factorial tpattern))))))
+      (expect (< (abs (- exact (output-probability u s tpattern :gram gram))) 1d-13)
+              (format nil "~S to ~S: exact ~S" s tpattern exact)))))
+
+(deftest sign-pairs-reach-the-limits
+    (:suite photons :trials 5 :evidence (:max-failure-rate 1/2)
+     :claim "Past the reach of the permutation sum, the double sum gives the two known limits: a Gram matrix of ones the indistinguishable probability, by one permanent, and the identity the classical one, the permanent of the squared moduli, both within 1e-13, for 6 to 9 photons")
+  (with-factors ((n (integers 6 9)) (seed (seeds)))
+    (sign-pairs-limits n seed)))
+
+(defun sign-pairs-limits (photons seed)
+  "Expect the double sum's two limits, for PHOTONS photons one to a mode
+through a Haar-random network from SEED with two modes to spare."
+  (let* ((m (+ photons 2))
+         (u (haar seed m))
+         (s (append (make-list photons :initial-element 1) '(0 0)))
+         (tpattern (append '(0 0) (make-list photons :initial-element 1)))
+         (moduli (make-complex-matrix photons photons)))
+    (dotimes (j photons)
+      (dotimes (k photons)
+        (setf (aref moduli j k) (complex (expt (abs (aref u (+ j 2) k)) 2) 0d0))))
+    (expect (< (abs (- (output-probability u s tpattern) (output-probability u s tpattern :gram (uniform-gram-matrix photons 1)))) 1d-13)
+            "identical photons")
+    (expect (< (abs (- (realpart (permanent moduli)) (output-probability u s tpattern :gram (uniform-gram-matrix photons 0)))) 1d-13)
+            "photons told apart")))
+
+(deftest sign-pairs-do-not-underflow (:suite photons :claim "With underflow trapped, the cases that stopped 0.3.0's continuous integration on CLISP, and two more that trap on SBCL, give their distributions; and through a network of amplitudes near 1e-65, one of three partially distinguishable photons survives with a right, tiny probability")
+  (flet ((replay (prng m n d)
+           (multiple-value-bind (u etas s states) (random-lossy-case prng m n d)
+             (let ((dist (with-strict-float-traps
+                           (lossy-output-distribution (matrix* u (diagonal (mapcar #'sqrt etas))) s :gram (and states (gram-matrix states))))))
+               (expect (matches-table-p dist (input-loss-reference u etas s states) 1d-12) (format nil "~D modes, ~S" m s))))))
+    ;; the failing trial of LOSSY-INPUT-LOSS-MATCHES-FOCK-SPACE
+    (replay (make-prng 1069989597870170130) 3 3 1)
+    (dolist (seed '(12646235506084915210 6924417584057760695))
+      (let* ((prng (make-prng seed))
+             (m (1+ (prng-below prng 3)))
+             (n (prng-below prng 4)))
+        (replay prng m n (prng-below prng 3)))))
+  (let* ((dark (scaled (haar 5 3) 1d-65))
+         (gram (uniform-gram-matrix 3 1/2))
+         (p (with-strict-float-traps (lossy-output-probability dark '(1 1 1) '(1 0 0) :gram gram)))
+         (exact (loop for k below 3 sum (expt (abs (aref (haar 5 3) 0 k)) 2))))
+    (expect (< (abs (- 1 (/ p (* exact 1d-130)))) 1d-12) (format nil "~S" p))
+    (expect-equal 0d0 (with-strict-float-traps (lossy-output-probability dark '(1 1 1) '(1 1 1) :gram gram))
+                  :description "1e-390 is below every double-float")))
 
 (deftest uniform-loss-known (:suite photons :claim "The uniform-loss shortcut gives the known answers, accepts transmissions from 0 to 1 and refuses others")
   (expect (< (abs (- 0.09d0 (uniform-loss-output-probability (identity-matrix 2) '(1 1) '(1 1) 0.3d0))) 1d-15))
@@ -832,7 +962,7 @@ eta)).  A hash table from pattern to probability."
 ;;; Limits
 
 (deftest photons-limits (:suite photons :claim "The probability functions refuse more photons than *PHOTON-LIMIT*, and more partially distinguishable photons than *DISTINGUISHABILITY-LIMIT*, with PHOTON-LIMIT-EXCEEDED from the function called, and reject limits out of range")
-  (expect-equal 8 *distinguishability-limit* :description "the default, from the timing table in docs/photons.md")
+  (expect-equal 13 *distinguishability-limit* :description "the default, from the timing table in docs/photons.md")
   (flet ((refusal (thunk)
            (handler-case (progn (funcall thunk) :no-error)
              (photon-limit-exceeded (c) (list (photonic-condition-operator c)
@@ -949,8 +1079,7 @@ something else."
                        when (eq (symbol-package s) (find-package layer))
                          collect (symbol-name s))
                  #'string<)))
-    (expect-equal (sort (list "COMPLEX-MATRIX-P" "MAKE-COMPLEX-MATRIX" "IDENTITY-MATRIX" "MATRIX*"
-                              "ADJOINT" "ENSURE-UNITARY" "*UNITARITY-TOLERANCE*")
-                        #'string<)
+    (expect-equal (kernel-imports "COMPLEX-MATRIX-P" "MAKE-COMPLEX-MATRIX" "IDENTITY-MATRIX" "MATRIX*"
+                                  "ADJOINT" "ENSURE-UNITARY" "*UNITARITY-TOLERANCE*")
                   (imported-from '#:cl-photonic/matrices))
-    (expect-equal (list "*PHOTON-LIMIT*" "PERMANENT") (imported-from '#:cl-photonic/permanents))))
+    (expect-equal (list "*PHOTON-LIMIT*" "ADVANCE-PRODUCT" "GRAY-CODE" "LOWEST-BIT" "PERMANENT") (imported-from '#:cl-photonic/permanents))))

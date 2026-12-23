@@ -353,4 +353,4 @@ size, with random signs."
   (let ((imported (loop for s being the present-symbols of '#:cl-photonic/permanents
                         when (eq (symbol-package s) (find-package '#:cl-photonic/matrices))
                           collect (symbol-name s))))
-    (expect-equal (kernel-imports "COMPLEX-MATRIX-P") (sort imported #'string<))))
+    (expect-equal (kernel-imports "COMPLEX-MATRIX-P" "FLOORED") (sort imported #'string<))))
