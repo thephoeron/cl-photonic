@@ -86,13 +86,12 @@ size of MATRIX."
 ;;; ------------------------------------------------------------------
 ;;; Arithmetic that cannot underflow
 
-(defconstant +negligible-exponent+ -398
-  "Parts below 2 to one less than this power are set to zero before they are
-multiplied: about 1e-120.")
+(defconstant +negligible-exponent+ -399
+  "Parts below 2 to this power, about 1e-120, are set to zero before they are
+multiplied.")
 
 (defconstant +negligible+ (scale-float 1d0 -399)
-  "Parts below this size, 2^-399, about 1e-120, are set to zero before they
-are multiplied.")
+  "2 to the power +NEGLIGIBLE-EXPONENT+.")
 
 (declaim (inline flush))
 (defun flush (x)

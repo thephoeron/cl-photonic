@@ -689,10 +689,10 @@ drive that STEP would take past the largest is stepped down instead."
 
 (defun normal-equations (jac r)
   "J^T J, a square array, and -J^T R, a vector, for the JACOBIAN JAC and the
-residual R: what a least-squares step solves."
+residual R, which isn't empty: what a least-squares step solves."
   (declare (type parts jac r) (optimize speed))
   (let* ((m (length r))
-         (p (if (zerop m) 0 (floor (length jac) m)))
+         (p (floor (length jac) m))
          (jtj (make-array (list p p) :element-type 'double-float))
          (jtr (make-parts p)))
     (declare (type (integer 0 (#.array-dimension-limit)) p))

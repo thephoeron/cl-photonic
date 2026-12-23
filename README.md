@@ -113,8 +113,7 @@ open-blackfire's back end calls them. 0.3.0 widened two stable calls without bre
 `make-sample-record` also take a Gaussian state as the input, and
 `exact-distribution` may return a rounding bound as a second value for one.
 0.4.0 widened one more: `detect` also takes a random stream for
-*random-state*, from which a simulated device draws the same samples on every
-Lisp. The `stable` suite in `tests/stable.lisp` makes each call in the
+*random-state*, whose numbers are the same on every Lisp. The `stable` suite in `tests/stable.lisp` makes each call in the
 table and checks what it promises.
 
 ## Packages

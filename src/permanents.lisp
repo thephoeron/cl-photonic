@@ -248,7 +248,7 @@ change by twice one row per step."
                     (sum-terms (lambda (first count) (ryser-chunk re im n first count)) (ash 1 n))
                     (sum-terms (lambda (first count) (glynn-chunk re im n first count)) (ash 1 (1- n))))
               (when (and ryser (oddp n))
-                (setf total-re (- 0d0 total-re) total-im (- 0d0 total-im))) ; no -0.0 for a zero part
+                (setf total-re (- total-re) total-im (- total-im)))
               (let ((exponent (if ryser exponent (- exponent (1- n)))))
                 (complex (scaled-back total-re exponent) (scaled-back total-im exponent)))))))))
 

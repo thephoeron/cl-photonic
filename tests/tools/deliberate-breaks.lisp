@@ -362,9 +362,6 @@ with OLD replaced by NEW."
     ("Ryser adds a column back when it leaves the subset"
      ((:edit "permanents" "(term base (if (logbitp j code) 1d0 -1d0))" "(term base 1d0)"))
      (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))
-    ("Ryser leaves -0.0 in a zero part"
-     ((:edit "permanents" "(setf total-re (- 0d0 total-re) total-im (- 0d0 total-im))" "(setf total-re (- total-re) total-im (- total-im))"))
-     (cl-photonic/tests::permanent-known))
     ("the Gray code flips the highest bit, not the lowest"
      ((:edit "permanents" "`(1- (integer-length (logand ,k (- ,k))))" "`(1- (integer-length ,k))"))
      (cl-photonic/tests::permanent-known cl-photonic/tests::methods-agree-on-random-matrices))

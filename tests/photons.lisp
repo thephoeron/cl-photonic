@@ -778,6 +778,14 @@ r have used, so that no term is ever cancelled by a sign."
       (expect (< (abs (- exact (output-probability u s tpattern :gram gram))) 1d-13)
               (format nil "~S to ~S: exact ~S" s tpattern exact)))))
 
+(deftest gram-photon-counts-known (:suite photons :claim "With a Gram matrix, a lossless network never changes the photon number, a lossy one never raises it, and no photons go to no photons")
+  (let ((gram (uniform-gram-matrix 2 1/2)) (half (scaled (balanced) (sqrt 0.5d0))))
+    (expect-equal 0d0 (output-probability (balanced) '(1 1) '(1 0) :gram gram))
+    (expect-equal 0d0 (output-probability (balanced) '(1 1) '(2 1) :gram gram))
+    (expect-equal 0d0 (lossy-output-probability half '(1 1) '(2 1) :gram gram))
+    (expect-equal 0d0 (uniform-loss-output-probability (balanced) '(1 1) '(2 1) 1/2 :gram gram))
+    (expect-equal 1d0 (output-probability (balanced) '(0 0) '(0 0) :gram (make-complex-matrix 0 0)))))
+
 (deftest sign-pairs-in-chunks
     (:suite photons :trials 40 :evidence (:max-failure-rate 1/10)
      :claim "The double sum over sign vectors can start at any vector, and gives the same bits whatever the order in which its chunks are computed, for 1 to 8 photons with and without loss")

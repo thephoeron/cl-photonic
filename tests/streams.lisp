@@ -165,7 +165,9 @@
                                  (coerce (- (stream-uniform s) (stream-uniform (make-random-stream 0))) 'double-float))
                                stream)
                   :description ":UNIFORM, when given, is used and the stream left alone")
-    (expect (search "key 00000000000000000000000000000000, 1 drawn" (princ-to-string stream)))))
+    (expect (search ", 1 drawn" (princ-to-string stream)))
+    (stream-uniform stream)
+    (expect (search "key 00000000000000000000000000000000, 2 drawn" (princ-to-string stream)))))
 
 (deftest every-streams-export-is-covered (:suite streams :claim "Every symbol the streams package exports is one this suite tests; the layer imports nothing, and each layer that draws imports one function of it")
   (let ((named '(random-stream random-stream-p make-random-stream substream stream-uniform)))

@@ -412,7 +412,7 @@ same on any implementation; a random state's differ between them."
 ;;; distinguishable photons) work on vectors of double-float parts.  They
 ;;; scale their input by powers of two, which is exact, so that the largest
 ;;; part along each index of a product lies in [1/2, 1), and set the parts
-;;; below +ENTRY-FLOOR+ to zero.  A running product has its parts below
+;;; below 2^-100 (+ENTRY-FLOOR-EXPONENT+) to zero.  A running product has its parts below
 ;;; +PRODUCT-FLOOR+ set to zero after every fourth factor.
 ;;;
 ;;; That keeps every number clear of 2^-1022, where CLISP and ABCL signal
