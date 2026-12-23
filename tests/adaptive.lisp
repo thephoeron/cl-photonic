@@ -146,7 +146,7 @@ TERMS, as a hash table by pattern, one step after another."
 (defun random-program (prng modes steps lossy detection)
   "A program of MODES modes with at most STEPS random steps, whose networks are
 random unitaries, or with LOSSY random contractions, that depend on the whole
-record.  One in five gives NIL for some records."
+record.  One in five gives NIL for some records, and one in five has no network."
   (let ((left (loop for m below modes collect m)) (seed (prng-below prng (expt 2 30))) (plists '()))
     (flet ((some-modes (n)
              (loop repeat n
@@ -157,16 +157,17 @@ record.  One in five gives NIL for some records."
             while (> (length left) 1)
             do (let* ((read (some-modes (1+ (prng-below prng (min 2 (1- (length left)))))))
                       (waiting left)
-                      (to (some-modes (1+ (prng-below prng (length left)))))
+                      (to (if (zerop (prng-below prng 5)) '() (some-modes (1+ (prng-below prng (length left))))))
                       (base (+ seed (* 1000003 number)))
                       (quiet (zerop (prng-below prng 5))))
                  (setf left waiting)
                  (push (list :read read :to to
                              :transmission (if (and lossy (zerop (prng-below prng 2))) (prng-float prng) 1)
-                             :network (lambda (record)
-                                        (if (and quiet (evenp (reduce #'+ record)))
-                                            nil
-                                            (network (+ base (record-number record)) (length to)))))
+                             :network (and to
+                                           (lambda (record)
+                                             (if (and quiet (evenp (reduce #'+ record)))
+                                                 nil
+                                                 (network (+ base (record-number record)) (length to))))))
                        plists)))
       (make-adaptive-program (network (+ seed 7) modes) (reverse plists) :detection detection))))
 
@@ -269,8 +270,9 @@ count in the earliest mode where they differ."
                             (adaptive-program-network clicking)
                             (loop for step in (adaptive-program-steps clicking)
                                   collect (let ((network (getf step :network)))
-                                            (list* :network (lambda (record)
-                                                              (funcall network (mapcar (lambda (n) (min n 1)) record)))
+                                            (list* :network (and network
+                                                                 (lambda (record)
+                                                                   (funcall network (mapcar (lambda (n) (min n 1)) record))))
                                                    (loop for (key value) on step by #'cddr
                                                          unless (eq key :network) append (list key value))))))))
             (multiple-value-bind (counts left) (adaptive-distribution counting light :photons 7)
@@ -316,7 +318,16 @@ count in the earliest mode where they differ."
     (let ((waiting (make-adaptive-program (identity-matrix 2) '((:read (0) :transmission 1/4)))))
       (expect (close-distributions-p '(((1 0) . 0.75d0) ((0 1) . 0d0) ((1 1) . 0.25d0))
                                      (support-and-zeros (adaptive-distribution waiting '(1 1)) '((1 0) (0 1) (1 1))) 1d-15))
-      (expect-equal #C(0.5d0 0d0) (aref (adaptive-network waiting '(1 0)) 1 1)))))
+      (expect-equal #C(0.5d0 0d0) (aref (adaptive-network waiting '(1 0)) 1 1))
+      (expect-equal 0d0 (adaptive-probability waiting '(1 1) '(1 2)) :description "no photons from nowhere"))
+    (expect-equal '(((1 0) . 1d0) ((0 0) . 0d0))
+                  (support-and-zeros (adaptive-distribution
+                                      (make-adaptive-program (identity-matrix 2) (list (list :read '(0) :transmission 1/10000000000000000000000000000000)))
+                                      '(1 1))
+                                     '((1 0) (0 0)))
+                  :description "a wait that nothing outlives")
+    (expect-equal 0d0 (adaptive-probability (make-adaptive-program (balanced) '() :detection :threshold) '(1 0) '(1 1))
+                  :description "no clicks from nowhere")))
 
 (defun support-and-zeros (distribution patterns)
   "The probabilities DISTRIBUTION gives PATTERNS, as a distribution."
@@ -460,7 +471,8 @@ in COLUMNS with internal STATES whose first network is UNITARY."
   (let* ((first (haar 11 4)) (u (haar 12 3)) (v (haar 13 3))
          (square (lambda (rows) (make-complex-matrix 3 3 :initial-contents rows))))
     (dolist (case (list '(:swap (0 1 0) (1 0 0) (0 0 1)) '(:cycle (0 1 0) (0 0 1) (1 0 0)) '(:reverse (0 0 1) (0 1 0) (1 0 0))
-                        '(:ways 9/10 2/5 0) '(:ways 0 7/10 7/10) '(:ways 0 4/5 0) '(:ways 0 0 3/5) '(:ways 1 0 1/2) '(:ways 0 0 0)))
+                        '(:ways 9/10 2/5 0) '(:ways 0 7/10 7/10) '(:ways 0 4/5 0) '(:ways 0 0 3/5) '(:ways 1 0 1/2) '(:ways 0 0 0)
+                        '(:barred (1 0 0) (0 1/2 0) (0 0 0))))
       (let* ((network (if (eq (first case) :ways)
                           (matrix* u (matrix* (funcall square (loop for x in (rest case)
                                                                     for i from 0
@@ -481,7 +493,11 @@ in COLUMNS with internal STATES whose first network is UNITARY."
            (picky (make-photon-source 4 '(0 2) :mean-photons 0.5d0 :g2 0.1d0 :overlap 0.6d0 :extra-photon :identical
                                                :fewest-photons 2)))
       (flet ((sampled (label lossy detection light &optional gram)
-               (let ((program (random-program prng 4 2 lossy detection)))
+               ;; one random contraction in 256 passes no light, and the
+               ;; picky source is refused behind it
+               (let ((program (loop for program = (random-program prng 4 2 lossy detection)
+                                    until (plusp (abs (aref (adaptive-program-network program) 0 0)))
+                                    finally (return program))))
                  (list label (adaptive-samples program light +chi-squared-samples+ :gram gram :random-state stream)
                        (adaptive-distribution program light :gram gram)))))
         (check-chi-squared
@@ -562,6 +578,9 @@ in COLUMNS with internal STATES whose first network is UNITARY."
     (expect-argument-error (light adaptive-distribution)
                            (adaptive-distribution (make-adaptive-program (make-complex-matrix 3 3) '())
                                                   (make-photon-source 3 '(0) :fewest-photons 1)))
+    (expect-argument-error (light adaptive-samples)
+                           (adaptive-samples (make-adaptive-program (make-complex-matrix 3 3) '())
+                                             (make-photon-source 3 '(0) :fewest-photons 1) 1))
     (expect-argument-error (count adaptive-samples) (adaptive-samples program '(1 0 0) -1))
     (expect-equal '() (adaptive-samples program '(1 0 0) 0))
     (expect-equal '((0 0 0)) (adaptive-samples program '(0 0 0) 1))

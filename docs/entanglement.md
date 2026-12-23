@@ -186,7 +186,9 @@ The cl-falsify suite `entanglement` has 12 tests. Fidelities are checked against
 qubits' own state, worked out from amplitudes; every generator against its published chance and against the
 state itself, amplitude by amplitude, with every other outcome beside a herald below 10⁻¹⁵; outcomes that the
 papers say never occur; fusion against projections of random two-qubit states;
-limits, argument errors and hostile arguments.
+limits, argument errors and hostile arguments. Under sb-cover 152 of the 154 branches of
+`src/entanglement.lisp` are taken; the two left are the type check of a slot that only the layer fills. Each of
+the deliberate breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
 Two published experiments are [compared](heralded-experiments.md) with the layer.
 

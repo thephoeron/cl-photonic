@@ -786,7 +786,7 @@ photons that outlive that loss, a list of (input modes . internal states)."
      (if lossless rest (loss-dilation rest))
      (if (photon-source-p light)
          (progn
-           (check-kept operator light survival)
+           (check-kept operator light survival 'light)
            (let ((draw (run-drawer light survival)))
              (lambda (uniform)
                (mapcar (lambda (modes) (list (coerce modes 'simple-vector))) (funcall draw uniform)))))

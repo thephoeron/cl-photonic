@@ -189,16 +189,20 @@ photons in 20 modes with four steps about 0.1.
 
 ## How the layer is tested
 
-The cl-falsify suite `adaptive` has 11 tests. The reference takes the steps one after
+The cl-falsify suite `adaptive` has 12 tests. The reference takes the steps one after
 another, as the machine does: the state is a polynomial in the creation
 operators of every mode, internal states and lost light included, a network
 replaces each operator by a sum, and a detector keeps the terms that agree with what it
 reports. It never forms the network of a whole path. Random programs of up to
 three steps agree with it within 10⁻¹², with loss, internal states, sources and
 Gaussian light. The sampler's whole law is carried through its splitters, losses and
-swaps without drawing, and equals the exact table; its samples pass Pearson's χ² test.
+swaps without drawing, and equals the exact table, also behind networks that only swap modes
+or let no light through on some of their ways; its samples pass Pearson's χ² test.
 Other tests check that later choices change no earlier reading, what a step's function is asked, limits
-and hostile arguments.
+and hostile arguments. Under sb-cover 148 of the 154 branches of `src/adaptive.lisp` are taken. Four of
+the others are type checks of slots that only the layer fills, one is for an outcome of a splitter that
+is practically impossible, and one is for a source whose rule no run has met after a million draws. Each of the
+deliberate breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
 ## Sources
 

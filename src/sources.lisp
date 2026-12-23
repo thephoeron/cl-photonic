@@ -683,11 +683,11 @@ keeps each with probability SURVIVAL, as SCALED-PRODUCT's F and E."
   (let ((fewest (%fewest-photons source)))
     (scaled-product (rest (coerce (aref (reach-ratios (photon-chances source survival) fewest) 0) 'list)))))
 
-(defun check-kept (operator source survival)
-  "Signal ARGUMENT-ERROR from OPERATOR when no run of SOURCE can be kept
-because no photon survives."
+(defun check-kept (operator source survival &optional (name 'source))
+  "Signal ARGUMENT-ERROR from OPERATOR about its argument NAME when no run of
+SOURCE can be kept because no photon survives."
   (when (and (zerop survival) (plusp (%fewest-photons source)))
-    (argument-fail operator 'source source
+    (argument-fail operator name source
                    "a source whose FEWEST-PHOTONS can reach the detectors through this network")))
 
 (defun pattern-chances (network lossless source survival patterns kept-f kept-e)

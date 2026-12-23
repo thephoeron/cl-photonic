@@ -8,7 +8,7 @@ same comparisons, so a change to the model that moves them fails a test.
 
 **The short of it:** PsiQuantum's fusion comes out at 0.9949 or 0.9935, depending on what its extra
 photons are like, where 0.9922 ± 0.0012 was measured. A heralded GHZ state on
-QuiX's 12-mode chip comes out at 0.68 to 0.83 where 0.573 ± 0.024 was
+a 12-mode chip, QuiX's by the paper it cites, comes out at 0.68 to 0.83 where 0.573 ± 0.024 was
 measured, and this library doesn't explain that gap. Nothing was fitted.
 
 ## PsiQuantum: interference and fusion

@@ -182,11 +182,11 @@ One `with-workers` around all the work avoids that.
 
 ### LispWorks
 
-LispWorks isn't in CI. On 2026-12-23 both suites were run by hand on LispWorks 8.1.2
+LispWorks isn't in CI. On 2026-12-23 both suites of 0.6.0 were run by hand on LispWorks 8.1.2
 for Windows and passed: 293 of the library's 293 tests, and 13 of 13 here. lparallel's
 later sources of 2026-04-26 and bordeaux-threads 0.9.4 of 2026-10-27 came from
-Ultralisp. What changed in the library after that run is code for ECL and Clozure CL
-only.
+Ultralisp. What changed in 0.6.0 after that run is code for ECL and Clozure CL only.
+0.7.0, with its three new layers, hasn't been run there yet.
 
 LispWorks makes a thread only once its multiprocessing has started, and neither
 a `-build` script nor the prompt used there had started it. `with-workers` with

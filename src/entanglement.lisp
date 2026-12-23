@@ -517,7 +517,7 @@ a / b, found from the two amplitudes, on the second rail of the first qubit."
   (let* ((size (length (first columns))) (count (length columns)) (matrix (make-complex-matrix size count)))
     (loop for column in columns
           for j from 0
-          do (loop for x in column for i from 0 do (setf (aref matrix i j) (complex x 0d0))))
+          do (loop for x in column for i from 0 do (setf (aref matrix i j) (complex (coerce x 'double-float) 0d0))))
     (multiple-value-bind (q r) (qr-decomposition matrix)
       ;; undo the phases that QR leaves on the columns
       (dotimes (j count q)

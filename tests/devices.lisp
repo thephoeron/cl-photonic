@@ -802,7 +802,10 @@ are PHASES."
       (expect-signals unsupported-operation (detect clicking 1))
       (multiple-value-bind (table bound) (exact-distribution clicking)
         (expect-equal 8 (length table))
-        (expect (<= 0 bound 1d-9) "a bound on the error")))))
+        (expect (<= 0 bound 1d-9) "a bound on the error"))))
+  ;; an output that shares no light with the one asked for has no phase to undo
+  (expect (every (lambda (turn) (= turn 1))
+                 (cl-photonic/devices::output-turns (permutation-matrix '(1 0)) (identity-matrix 2)))))
 
 (deftest feed-forward-forgets-the-target (:suite devices :claim "After SET-PHASES the first network of a feed-forward device is its processor's transfer matrix, output phases included, whatever it was programmed to before")
   (let* ((processor (make-processor 3 :convention :ps-then-tbs))

@@ -388,7 +388,7 @@ moments; the physicality check; quadratures, known and round trips; samples
 of both detector types against the exact tables by Pearson's χ² test, and
 their replay from the same uniform numbers; photon limits; argument errors;
 hostile arguments; strict float traps; and a check that every export is
-tested. Under sb-cover 146 of the 148 branches of `src/gaussian.lisp` are
+tested. Under sb-cover 148 of the 150 branches of `src/gaussian.lisp` are
 taken. The two left are a Cholesky pivot that isn't positive, which no
 state gives, since *Q* = *G* + [[0, 0], [0, *I*]] is positive definite
 whenever *G* is positive semidefinite, and the

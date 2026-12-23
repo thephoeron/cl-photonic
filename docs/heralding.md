@@ -204,8 +204,8 @@ over every number of pairs in every Schmidt mode, and against the Gaussian layer
 which knows nothing of heralds; the first-order formulas in the limit of weak
 pumping; many tries against every pattern of heralds for up to 6 tries; the light in a network against the
 Gaussian state; limits, argument errors and hostile arguments; and
-that every export is tested. `tests/tools/deliberate-breaks.lisp` breaks the layer on
-purpose, and the tests notice.
+that every export is tested. Under sb-cover every branch of `src/heralding.lisp` is taken, and each
+of the deliberate breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
 PsiQuantum's published source is a [preset](hardware.md#psiquantum-pair-source-key-pairs-purity-herald-efficiency-signal-efficiency-herald-detection),
 and [compared](heralded-experiments.md) with what was measured.

@@ -155,6 +155,8 @@ TOLERANCE anywhere."
   (let ((two (make-pair-source :weights '(1/1000000 1/1000000))))
     (expect (< (abs (- 1/2 (pair-source-purity two))) 1d-15))
     (expect (< (abs (- 1/2 (heralded-overlap two))) 1d-6)))
+  (expect-equal '(1d0 1d0) (list (pair-source-purity (make-pair-source :pairs 0)) (pair-source-purity (make-pair-source :weights '(1/2 0))))
+                :description "no light, and a mode without any")
   (dolist (h '(1 1/2 1/100))
     (let ((weak (make-pair-source :pairs 1d-9 :purity 1 :herald-efficiency h :signal-efficiency 1/2)))
       (expect (< (abs (- 1 (/ (heralded-g2 weak) (* 2 (- 2 h) 1d-9)))) 1d-7) (format nil "efficiency ~S" h))))

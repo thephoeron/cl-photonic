@@ -566,8 +566,9 @@ and Gaussian samplers; every argument error; hostile arguments; strict
 float traps; and a check that every export is tested. The Quandela presets have
 a suite of their own, `quandela`, of 7 tests: every figure with its source, the
 devices, and the [comparison](ascella.md) with Ascella's published results.
-Under sb-cover 192 of the 196 branches of `src/hardware.lisp` are taken; the four left are in
-the separate copy of the inline function `flush`, which nothing calls. Each of
+Under sb-cover 210 of the 216 branches of `src/hardware.lisp` are taken; four of those left are in
+the separate copy of the inline function `flush`, which nothing calls, and two are the type check of
+a control unit's slot, whose maker checks it first. Each of
 the deliberate breaks of the layer in
 `tests/tools/deliberate-breaks.lisp` is caught.
 
