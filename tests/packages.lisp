@@ -35,6 +35,7 @@ build plan (notes/BUILD-PLAN.md)."
 (define-layer-test #:cl-photonic/photons)
 (define-layer-test #:cl-photonic/gaussian)
 (define-layer-test #:cl-photonic/sampling)
+(define-layer-test #:cl-photonic/sources)
 (define-layer-test #:cl-photonic/hardware)
 (define-layer-test #:cl-photonic/devices)
 (define-layer-test #:cl-photonic/reports)

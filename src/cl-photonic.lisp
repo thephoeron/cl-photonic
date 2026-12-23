@@ -22,6 +22,7 @@
                   #:cl-photonic/photons
                   #:cl-photonic/gaussian
                   #:cl-photonic/sampling
+                  #:cl-photonic/sources
                   #:cl-photonic/hardware
                   #:cl-photonic/devices
                   #:cl-photonic/reports))

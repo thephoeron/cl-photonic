@@ -25,6 +25,7 @@
 (defsuite gaussian :parent all :documentation "The Gaussian layer (0.3.0): photon-counting and click probabilities against the Fock basis, the operations, quadratures, sampling, limits and hostile arguments.")
 (defsuite photons :parent all :documentation "The photons layer (M5): Fock states and patterns, amplitudes and probabilities against a Fock-space model, detection, loss by dilation and the uniform shortcut, partial distinguishability, ancillas, heralding, postselection, limits and hostile arguments.")
 (defsuite sampling :parent all :documentation "The sampling layer (M6): Clifford-Clifford sampling, partially distinguishable and lossy sampling by label sampling and dilation, the table method, chi-squared tests against the exact distributions, limits and hostile arguments.")
+(defsuite sources :parent all :documentation "The sources layer (0.5.0): pulsed single-photon sources against every set of photons they can hold, their Hong-Ou-Mandel visibility, loss, the runs with enough photons, samples, limits and hostile arguments.")
 (defsuite hardware :parent all :documentation "The hardware layer (M7): processor descriptions, one cell's known answers, loss, unitarity without loss, realising the meshes layer's meshes, programming under coupler errors, the QuiX and Alquor presets, characterisation with and without noise, amplitude fidelity, reconstruction, limits and hostile arguments.")
 (defsuite devices :parent all :documentation "The device layer (M8): the device protocol and its unsupported operations, the simulated device against the photons and sampling layers, programming, injection, detection and characterisation, sample records and their probability tables, the QuiX device, limits and hostile arguments.")
 (defsuite reports :parent all :documentation "The reports layer (M9): the Hong-Ou-Mandel dip against its closed form, interference across a programmed unitary against the photons layer, continuous-time quantum walks against their Fourier form, plain-data reports and their written form, phase settings, limits and hostile arguments.")
@@ -69,11 +70,13 @@ that symbols print without a package prefix and no report breaks a line."
 (defparameter +layer-packages+
   (mapcar #'find-package '(#:cl-photonic/streams #:cl-photonic/matrices #:cl-photonic/meshes #:cl-photonic/permanents
                            #:cl-photonic/hafnians #:cl-photonic/photons #:cl-photonic/gaussian
-                           #:cl-photonic/sampling #:cl-photonic/hardware #:cl-photonic/devices
+                           #:cl-photonic/sampling #:cl-photonic/sources
+                           #:cl-photonic/hardware #:cl-photonic/devices
                            #:cl-photonic/reports))
   "The layer packages: the eight of notes/BUILD-PLAN.md in its order, with
 the two layers of 0.3.0 (ROADMAP.md), hafnians after permanents and
-Gaussian states after photons, and the streams of 0.4.0 before them all.")
+Gaussian states after photons, the streams of 0.4.0 before them all, and
+the sources of 0.5.0 after sampling.")
 
 (defparameter +top-package+ (find-package '#:cl-photonic))
 

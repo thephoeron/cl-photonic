@@ -311,10 +311,10 @@ and loss, each on 6 to 8 cases with 4000 samples, and two-mode marginals of 7 to
 (beyond the distinguishability limit) with 2000 samples, checked against
 marginals computed exactly by other means. Each test rejects a correct
 sampler with probability at most 10⁻⁶, by a Bonferroni split of that
-across its checks. Five more tests use the same level: the Haar test of the
-matrices layer, the noise test of the hardware layer, the sampling test of the
-Gaussian layer and two of the streams layer. The whole suite fails by chance at
-most about once in 90,000 runs. Each runs one
+across its checks. Six more tests use the same level: the Haar test of the
+matrices layer, the noise test of the hardware layer, the sampling tests of the
+Gaussian and sources layers and two of the streams layer. The whole suite fails
+by chance at most about once in 80,000 runs. Each runs one
 trial, because cl-falsify replays a failing trial from its seed, and a
 failure is a falsification. Other tests check
 properties that hold for every sample: only possible patterns, the
