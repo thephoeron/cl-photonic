@@ -63,7 +63,9 @@
            #:shifted
            #:scaled-part
            #:scaled-back
-           #:sum-chunks)
+           #:sum-chunks
+           #:+chunk-terms+
+           #:sum-terms)
   (:export #:complex-matrix
            #:complex-matrix-p
            #:make-complex-matrix
@@ -142,7 +144,7 @@ permutation programming.")
                 #:larger-exponent
                 #:scaled-part
                 #:scaled-back
-                #:sum-chunks)
+                #:sum-terms)
   (:export #:permanent
            #:permanent-methods
            #:*photon-limit*))
@@ -154,7 +156,17 @@ samples.")
 (defpackage #:cl-photonic/hafnians
   (:use #:cl #:cl-photonic/conditions)
   (:import-from #:cl-photonic/matrices
-                #:complex-matrix-p)
+                #:complex-matrix-p
+                #:parts
+                #:make-parts
+                #:part-exponent
+                #:larger-exponent
+                #:scaled-part
+                #:scaled-back
+                #:sum-terms)
+  (:import-from #:cl-photonic/permanents
+                #:gray-code
+                #:lowest-bit)
   (:export #:hafnian
            #:loop-hafnian
            #:hafnian-methods
@@ -181,7 +193,8 @@ them.")
                 #:larger-exponent
                 #:scaled-part
                 #:scaled-back
-                #:sum-chunks)
+                #:+chunk-terms+
+                #:sum-terms)
   (:import-from #:cl-photonic/permanents
                 #:permanent
                 #:*photon-limit*
@@ -265,7 +278,8 @@ quadrature moments.")
                 #:ensure-unitary
                 #:*unitarity-tolerance*
                 #:parts
-                #:make-parts)
+                #:make-parts
+                #:+chunk-terms+)
   (:import-from #:cl-photonic/permanents
                 #:*photon-limit*
                 #:gray-code

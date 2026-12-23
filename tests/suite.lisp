@@ -86,5 +86,30 @@ Gaussian states after photons.")
   "NAMES and the names of the arithmetic a kernel layer imports from the
 matrices layer (src/package.lisp), sorted."
   (sort (append names (list "PARTS" "MAKE-PARTS" "PART-EXPONENT" "LARGER-EXPONENT"
-                            "SCALED-PART" "SCALED-BACK" "SUM-CHUNKS"))
+                            "SCALED-PART" "SCALED-BACK" "SUM-TERMS"))
         #'string<))
+
+(defun check-chunks (kernel terms chunk)
+  "Expect the sum KERNEL computes, a function of a first term and a count of
+terms that returns the two parts of their sum, to come out the same however
+it is cut: started afresh at many terms, within 1e-13 of the sum of the
+sizes; and in chunks of CHUNK terms computed from the last to the first,
+exactly."
+  (let* ((step (max 1 (floor terms 256)))
+         (sum-re 0d0) (sum-im 0d0) (size 0d0))
+    (loop for first from 0 below terms by step
+          do (multiple-value-bind (re im) (funcall kernel first step)
+               (incf sum-re re)
+               (incf sum-im im)
+               (incf size (+ (abs re) (abs im)))))
+    (multiple-value-bind (re im) (funcall kernel 0 terms)
+      (expect (<= (+ (abs (- re sum-re)) (abs (- im sum-im))) (* 1d-13 size))
+              (format nil "~D starts: ~S ~S, one run ~S ~S" (ceiling terms step) sum-re sum-im re im)))
+    (let* ((chunks (max 1 (floor terms chunk)))
+           (values (make-array chunks)))
+      (loop for i from (1- chunks) downto 0
+            do (setf (aref values i) (multiple-value-list (funcall kernel (* i chunk) (min chunk terms)))))
+      (expect-equal (multiple-value-list
+                     (cl-photonic/matrices::sum-chunks (lambda (i) (values-list (aref values i))) chunks))
+                    (multiple-value-list (cl-photonic/matrices::sum-terms kernel terms chunk))
+                    :description (format nil "~D chunks from the last" chunks)))))

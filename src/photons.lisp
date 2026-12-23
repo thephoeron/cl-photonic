@@ -515,6 +515,13 @@ swap.  The second value is 0d0, for SUM-CHUNKS."
                  (setf total (if (evenp g) (+ total sum) (- total sum))))))
     (values total 0d0)))
 
+(defun sign-pairs-sum (re im n)
+  "The sum over pairs of sign vectors, SIGN-PAIRS-CHUNK's, in chunks of about
++CHUNK-TERMS+ pairs: a fixed number of vectors d for each N."
+  (let ((vectors (ash 1 (1- n))))
+    (values (sum-terms (lambda (first count) (sign-pairs-chunk re im n first count))
+                       vectors (max 1 (floor +chunk-terms+ vectors))))))
+
 (defun input-norm (input gram)
   "The squared norm of the input state: for each mode of INPUT, the
 permanent of its photons' block of GRAM."
@@ -544,7 +551,7 @@ I.  NORM is the INPUT-NORM."
                  (interference-slices transmission lost-light input-modes output-modes gram)
                (if (null re)
                    0d0
-                   (let ((sum (sign-pairs-chunk re im n 0 (ash 1 (1- n)))))
+                   (let ((sum (sign-pairs-sum re im n)))
                      (max 0d0 (/ (scaled-back sum (- exponent (* 2 (1- n))))
                                  (* norm (coerce (* (factorial-product output) (factorial-product (list lost)))
                                                  'double-float)))))))))))

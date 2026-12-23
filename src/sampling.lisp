@@ -304,11 +304,24 @@ BLOCK-IM are ROWS-OF's.  The subset itself is the Gray code."
   "Set MINOR-RE and MINOR-IM [l], for l below K, to the parts of the
 permanent of A[ROWS, (0 .. K-1) without l], where ROWS holds the first
 K-1 rows drawn: one Gray-code pass of Ryser's formula over the subsets of
-the K columns (see the header)."
+the K columns (see the header), in
+chunks of +CHUNK-TERMS+ subsets."
   (declare (type part-rows re im) (type (simple-array fixnum (*)) rows) (type (integer 1 62) k)
            (type parts minor-re minor-im))
   (multiple-value-bind (block-re block-im) (rows-of re im rows (1- k) k)
-    (minors-chunk block-re block-im k 0 (ash 1 k) minor-re minor-im))
+    (labels ((walk (low high re im)
+               ;; the chunks' sums, added along the tree of SUM-CHUNKS
+               (if (= 1 (- high low))
+                   (minors-chunk block-re block-im k (* low +chunk-terms+) (min +chunk-terms+ (ash 1 k)) re im)
+                   (let ((middle (ash (+ low high) -1))
+                         (right-re (make-parts k))
+                         (right-im (make-parts k)))
+                     (walk low middle re im)
+                     (walk middle high right-re right-im)
+                     (dotimes (l k)
+                       (incf (aref re l) (aref right-re l))
+                       (incf (aref im l) (aref right-im l)))))))
+      (walk 0 (max 1 (floor (ash 1 k) +chunk-terms+)) minor-re minor-im)))
   (when (oddp k)
     (dotimes (l k)
       (setf (aref minor-re l) (- (aref minor-re l))

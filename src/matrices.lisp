@@ -483,11 +483,10 @@ EXPONENT is applied in two steps, since SCALE-FLOAT may compute
       (let ((half (truncate exponent 2)))
         (scale-float (scale-float x half) (- exponent half)))))
 
-(defun scaled-part (x exponent)
-  "X times 2^EXPONENT, or zero when that is below 2 to the power
-+ENTRY-FLOOR-EXPONENT+."
+(defun scaled-part (x exponent &optional (floor +entry-floor-exponent+))
+  "X times 2^EXPONENT, or zero when that is below 2 to the power FLOOR."
   (let ((e (part-exponent x)))
-    (if (or (null e) (<= (+ e exponent) +entry-floor-exponent+)) 0d0 (shifted x exponent))))
+    (if (or (null e) (<= (+ e exponent) floor)) 0d0 (shifted x exponent))))
 
 (defun scaled-back (x exponent)
   "X times 2^EXPONENT, or zero when that is below the smallest normalised
@@ -509,3 +508,16 @@ alone, and not on the order in which the chunks are computed."
                        (declare (type double-float a b c d))
                        (values (+ a c) (+ b d))))))))
     (walk 0 count)))
+
+(defconstant +chunk-terms+ 4096
+  "The terms in a chunk of a kernel's sum.  Starting a chunk costs a few
+terms' work, so chunks of this size add little.")
+
+(defun sum-terms (function terms &optional (chunk +chunk-terms+))
+  "The sum of the two values of FUNCTION, called with a first term and a count
+of terms, over chunks of CHUNK terms that cover the terms from 0 below TERMS
+(both powers of two), by SUM-CHUNKS.  The chunks depend on TERMS alone, so
+any order of computing them gives the same bits."
+  (if (<= terms chunk)
+      (funcall function 0 terms)
+      (sum-chunks (lambda (i) (funcall function (* i chunk) chunk)) (floor terms chunk))))

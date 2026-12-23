@@ -778,6 +778,29 @@ r have used, so that no term is ever cancelled by a sign."
       (expect (< (abs (- exact (output-probability u s tpattern :gram gram))) 1d-13)
               (format nil "~S to ~S: exact ~S" s tpattern exact)))))
 
+(deftest sign-pairs-in-chunks
+    (:suite photons :trials 40 :evidence (:max-failure-rate 1/10)
+     :claim "The double sum over sign vectors can start at any vector, and gives the same bits whatever the order in which its chunks are computed, for 1 to 8 photons with and without loss")
+  (with-factors ((n (integers 1 8)) (lost (integers 0 2)) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (lost (min n lost))
+           (m (max 2 n))
+           (w (loss-dilation (random-contraction prng m)))
+           (transmission (make-complex-matrix m m))
+           (lost-light (make-complex-matrix m m)))
+      (dotimes (i m)
+        (dotimes (j m)
+          (setf (aref transmission i j) (aref w i j)
+                (aref lost-light i j) (aref w (+ i m) j))))
+      (multiple-value-bind (re im exponent)
+          (cl-photonic/photons::interference-slices
+           transmission lost-light (occupied-modes (random-input prng m n))
+           (occupied-modes (random-input prng m (- n lost))) (gram-matrix (random-states prng n 3)))
+        (declare (ignore exponent))
+        (when re
+          (check-chunks (lambda (first count) (cl-photonic/photons::sign-pairs-chunk re im n first count))
+                        (ash 1 (1- n)) 4))))))
+
 (deftest sign-pairs-reach-the-limits
     (:suite photons :trials 5 :evidence (:max-failure-rate 1/2)
      :claim "Past the reach of the permutation sum, the double sum gives the two known limits: a Gram matrix of ones the indistinguishable probability, by one permanent, and the identity the classical one, the permanent of the squared moduli, both within 1e-13, for 6 to 9 photons")
@@ -1079,7 +1102,7 @@ something else."
                        when (eq (symbol-package s) (find-package layer))
                          collect (symbol-name s))
                  #'string<)))
-    (expect-equal (kernel-imports "COMPLEX-MATRIX-P" "MAKE-COMPLEX-MATRIX" "IDENTITY-MATRIX" "MATRIX*"
+    (expect-equal (kernel-imports "+CHUNK-TERMS+" "COMPLEX-MATRIX-P" "MAKE-COMPLEX-MATRIX" "IDENTITY-MATRIX" "MATRIX*"
                                   "ADJOINT" "ENSURE-UNITARY" "*UNITARITY-TOLERANCE*")
                   (imported-from '#:cl-photonic/matrices))
     (expect-equal (list "*PHOTON-LIMIT*" "ADVANCE-PRODUCT" "GRAY-CODE" "LOWEST-BIT" "PERMANENT") (imported-from '#:cl-photonic/permanents))))

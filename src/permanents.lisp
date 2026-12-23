@@ -245,8 +245,8 @@ change by twice one row per step."
             #C(0d0 0d0)
             (multiple-value-bind (total-re total-im)
                 (if ryser
-                    (ryser-chunk re im n 0 (ash 1 n))
-                    (glynn-chunk re im n 0 (ash 1 (1- n))))
+                    (sum-terms (lambda (first count) (ryser-chunk re im n first count)) (ash 1 n))
+                    (sum-terms (lambda (first count) (glynn-chunk re im n first count)) (ash 1 (1- n))))
               (when (and ryser (oddp n))
                 (setf total-re (- 0d0 total-re) total-im (- 0d0 total-im))) ; no -0.0 for a zero part
               (let ((exponent (if ryser exponent (- exponent (1- n)))))

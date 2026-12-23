@@ -32,12 +32,14 @@
 ;;;;           vectors are visited in Gray-code order, so one sign changes a
 ;;;;           step, and d and -d give the same term: 2^(M-1) terms.
 ;;;;
-;;;; Both scale the matrix first, the pairs by 1/s and the loops by
-;;;; 1/sqrt(s), with s the largest |A[i,j]| or |A[i,i]|^2, and multiply the
-;;;; result by s^(M/2): every term of the sum has M/2 such factors.  Parts
-;;;; below +NEGLIGIBLE+ are set to zero before they are multiplied, as in
-;;;; the sampling layer, so that no product reaches the subnormal range:
-;;;; CLISP and ABCL signal FLOATING-POINT-UNDERFLOW there.
+;;;; Both scale the matrix first by powers of two, which is exact, the pairs by
+;;;; 1/4^e and the loops by 1/2^e, and multiply the result by 2^(e M): every
+;;;; term of the sum has M/2 factors of 4^e.  Parts below +NEGLIGIBLE+ are set
+;;;; to zero before they are multiplied, as in the sampling layer, so that no
+;;;; product reaches the subnormal range: CLISP and ABCL signal
+;;;; FLOATING-POINT-UNDERFLOW there.  The sums are taken in chunks of a fixed
+;;;; size, added along a fixed tree (SUM-TERMS), so a parallel run can give
+;;;; the same bits.
 
 (in-package #:cl-photonic/hafnians)
 
@@ -84,215 +86,263 @@ size of MATRIX."
 ;;; ------------------------------------------------------------------
 ;;; Arithmetic that cannot underflow
 
-(defconstant +negligible+ 1d-120
-  "Parts below this size are set to zero before they are multiplied.")
+(defconstant +negligible-exponent+ -398
+  "Parts below 2 to one less than this power are set to zero before they are
+multiplied: about 1e-120.")
+
+(defconstant +negligible+ (scale-float 1d0 -399)
+  "Parts below this size, 2^-399, about 1e-120, are set to zero before they
+are multiplied.")
 
 (declaim (inline flush))
-(defun flush (z)
-  "The complex double-float Z with each part below +NEGLIGIBLE+ set to zero."
-  (declare (type (complex double-float) z))
-  (let ((re (realpart z)) (im (imagpart z)))
-    (if (or (< (abs re) +negligible+) (< (abs im) +negligible+))
-        (complex (if (< (abs re) +negligible+) 0d0 re) (if (< (abs im) +negligible+) 0d0 im))
-        z)))
+(defun flush (x)
+  "The double-float X, or zero when it is below +NEGLIGIBLE+."
+  (declare (type double-float x))
+  (if (< (abs x) +negligible+) 0d0 x))
 
-(defun scaled-entries (matrix size loops)
-  "The entries of MATRIX, scaled: a fresh SIZE x SIZE array of complex
-double-floats holding A[i,j]/s above the diagonal and below it, and, when
-LOOPS is true, A[i,i]/sqrt(s) on the diagonal (zero otherwise), with s the
-largest |A[i,j]| for i < j, or |A[i,i]|^2 with LOOPS.  Returns the array and
-s, which is 0 for a matrix whose entries that count are all zero."
-  (let ((scale 0d0)
-        (scaled (make-array (list size size) :element-type '(complex double-float)
-                                             :initial-element #C(0d0 0d0))))
-    (dotimes (i size)
-      (when loops
-        (setf scale (max scale (expt (abs (aref matrix i i)) 2))))
-      (loop for j from (1+ i) below size
-            do (setf scale (max scale (abs (aref matrix i j))))))
-    (unless (zerop scale)
-      (let ((root (sqrt scale)))
-        (dotimes (i size)
-          (when loops
-            (setf (aref scaled i i) (flush (/ (aref matrix i i) root))))
-          (loop for j from (1+ i) below size
-                do (let ((e (flush (/ (aref matrix i j) scale))))
-                     (setf (aref scaled i j) e (aref scaled j i) e))))))
-    (values scaled scale)))
+(defun scaled-entries (matrix size order loops)
+  "The entries of MATRIX, SIZE x SIZE, scaled by powers of two, which is
+exact: the parts of A[i,j]/4^e above the diagonal and below it, and, when
+LOOPS is true, of A[i,i]/2^e on the diagonal (zero otherwise), in two
+vectors of ORDER^2 at i ORDER + j.  The integer e, the third value, is the
+smallest for which every part is below 1; NIL when the entries that count
+are all zero.  With ORDER one more than SIZE, the last index is a loop of
+weight 1 paired with nothing, which makes the loop hafnian of an odd-sized
+matrix one of even size."
+  (let ((pairs nil) (singles nil)
+        (re (make-parts (* order order)))
+        (im (make-parts (* order order))))
+    (flet ((entry-exponent (z)
+             (larger-exponent (part-exponent (realpart z)) (part-exponent (imagpart z)))))
+      (dotimes (i size)
+        (when loops
+          (setf singles (larger-exponent singles (entry-exponent (aref matrix i i)))))
+        (loop for j from (1+ i) below size
+              do (setf pairs (larger-exponent pairs (entry-exponent (aref matrix i j)))))))
+    (let ((e (larger-exponent (and pairs (ceiling pairs 2)) singles)))
+      (when e
+        (flet ((set-entry (i j z exponent)
+                 (setf (aref re (+ (* i order) j)) (scaled-part (realpart z) exponent +negligible-exponent+)
+                       (aref im (+ (* i order) j)) (scaled-part (imagpart z) exponent +negligible-exponent+))))
+          (dotimes (i size)
+            (when loops
+              (set-entry i i (aref matrix i i) (- e)))
+            (loop for j from (1+ i) below size
+                  do (set-entry i j (aref matrix i j) (* -2 e))
+                     (set-entry j i (aref matrix i j) (* -2 e)))))
+        (when (> order size)
+          (setf (aref re (1- (* order order))) 1d0)))
+      (values re im e))))
 
 ;;; ------------------------------------------------------------------
 ;;; :SIGNS, by the sum over sign vectors
 
-(defun sign-sum (a size loops)
-  "The loop hafnian (the hafnian when LOOPS is false) of the scaled SIZE x
-SIZE array A, SIZE >= 1, by the sum over sign vectors (see the header).
-For each d, the degree-SIZE part of exp(q + l) is sum_k q^k/k! l^(SIZE-2k)/
-(SIZE-2k)!, with q = sum_{i<j} A[i,j] d_i d_j and l = sum_i A[i,i] d_i.
-The row sums v_i = sum_{j /= i} A[i,j] d_j give q = (1/2) sum_i d_i v_i, and
-change by one column when one sign does."
-  (declare (type (simple-array (complex double-float) (* *)) a) (type (integer 1 62) size))
-  (let ((d (make-array size :element-type 'fixnum :initial-element 1))
-        (v (make-array size :element-type '(complex double-float) :initial-element #C(0d0 0d0)))
-        (l-powers (make-array (1+ size) :element-type '(complex double-float) :initial-element #C(0d0 0d0)))
-        (l #C(0d0 0d0))
-        (total #C(0d0 0d0))
-        (sign 1)
+(defun signs-chunk (re im size loops first count)
+  "The parts of the sum of the terms of the sign vectors d whose Gray-code
+numbers are the COUNT from FIRST, without the factor 2^(1-SIZE), on
+SCALED-ENTRIES A of size SIZE >= 1 (see the header); d_0 stays +1, since d
+and -d give the same term.  For each d, the degree-SIZE part of exp(q + l) is
+sum_k q^k/k! l^(SIZE-2k)/(SIZE-2k)!, with q = sum_{i<j} A[i,j] d_i d_j and l =
+sum_i A[i,i] d_i.  The row sums v_i = sum_{j /= i} A[i,j] d_j give q = (1/2)
+sum_i d_i v_i, and change by one column when one sign does."
+  (declare (type parts re im) (type (integer 1 62) size) (type (unsigned-byte 62) first count)
+           (optimize speed))
+  (let ((v-re (make-parts size)) (v-im (make-parts size))
+        ;; l^k/k! at k
+        (powers-re (make-parts (1+ size))) (powers-im (make-parts (1+ size)))
+        (l-re 0d0) (l-im 0d0)
+        (total-re 0d0) (total-im 0d0)
+        (code (* 2 (the (unsigned-byte 62) (gray-code first)))) ; bit i set: d_i is -1
         (half (floor size 2)))
-    (declare (type (complex double-float) l total) (type fixnum sign half))
-    (dotimes (i size)
-      (when loops (setf l (+ l (aref a i i))))
-      (dotimes (j size)
-        (unless (= i j)
-          (setf (aref v i) (+ (aref v i) (aref a i j))))))
-    (flet ((term ()
-             (let ((q #C(0d0 0d0)))
-               (declare (type (complex double-float) q))
+    (declare (type parts v-re v-im powers-re powers-im) (type double-float l-re l-im total-re total-im)
+             (type (unsigned-byte 62) code) (type (integer 0 31) half))
+    (flet ((add-line (i factor)
+             (declare (type (integer 0 61) i) (type double-float factor))
+             (when loops
+               (incf l-re (* factor (aref re (* i (1+ size)))))
+               (incf l-im (* factor (aref im (* i (1+ size))))))
+             (dotimes (j size)
+               (unless (= i j)
+                 (incf (aref v-re j) (flush (* factor (aref re (+ (* i size) j)))))
+                 (incf (aref v-im j) (flush (* factor (aref im (+ (* i size) j))))))))
+           (term ()
+             (let ((q-re 0d0) (q-im 0d0) (sum-re 0d0) (sum-im 0d0) (p-re 1d0) (p-im 0d0))
+               (declare (type double-float q-re q-im sum-re sum-im p-re p-im))
                (dotimes (i size)
-                 (setf q (if (plusp (aref d i)) (+ q (aref v i)) (- q (aref v i)))))
-               (setf q (flush (/ q 2)))
-               (if loops
-                   ;; sum_k q^k/k! l^(size-2k)/(size-2k)!, from k = 0.
-                   (let ((sum #C(0d0 0d0))
-                         (power #C(1d0 0d0)))
-                     (declare (type (complex double-float) sum power))
-                     (setf (aref l-powers 0) #C(1d0 0d0))
-                     (loop for i from 1 to size
-                           do (setf (aref l-powers i) (flush (/ (* (aref l-powers (1- i)) l) i))))
-                     (loop for k from 0 to half
-                           do (setf sum (+ sum (flush (* power (aref l-powers (- size (* 2 k))))))
-                                    power (flush (/ (* power q) (1+ k)))))
-                     sum)
-                   (if (oddp size)
-                       #C(0d0 0d0)
-                       (let ((term #C(1d0 0d0)))
-                         (declare (type (complex double-float) term))
-                         (loop for i from 1 to half
-                               do (setf term (flush (/ (* term q) i))))
-                         term))))))
-      (setf total (term))
-      ;; d(0) stays +1: d and -d give the same term.
-      (loop for g of-type (unsigned-byte 62) from 1 below (ash 1 (1- size))
-            do (let ((i (integer-length (logand g (- g)))))
-                 (declare (type fixnum i))
-                 (setf (aref d i) (- (aref d i))
-                       sign (- sign))
-                 (let ((twice (if (plusp (aref d i)) 2d0 -2d0)))
-                   (when loops
-                     (setf l (+ l (* twice (aref a i i)))))
-                   (dotimes (j size)
-                     (unless (= i j)
-                       (setf (aref v j) (+ (aref v j) (flush (* twice (aref a j i))))))))
-                 (setf total (if (plusp sign) (+ total (term)) (- total (term)))))))
-    (/ total (scale-float 1d0 (1- size)))))
+                 (if (logbitp i code)
+                     (setf q-re (- q-re (aref v-re i)) q-im (- q-im (aref v-im i)))
+                     (setf q-re (+ q-re (aref v-re i)) q-im (+ q-im (aref v-im i)))))
+               (setf q-re (flush (* q-re 0.5d0)) q-im (flush (* q-im 0.5d0)))
+               (macrolet ((advance (x y factor-re factor-im k)
+                            ;; x + i y becomes (x + i y) factor / k
+                            `(psetf ,x (flush (/ (- (* ,x ,factor-re) (* ,y ,factor-im)) ,k))
+                                    ,y (flush (/ (+ (* ,x ,factor-im) (* ,y ,factor-re)) ,k)))))
+                 (cond (loops
+                        (let ((x 1d0) (y 0d0) (f-re (flush l-re)) (f-im (flush l-im)))
+                          (declare (type double-float x y f-re f-im))
+                          (setf (aref powers-re 0) x (aref powers-im 0) y)
+                          (loop for i of-type (integer 1 63) from 1 to size
+                                do (advance x y f-re f-im (coerce i 'double-float))
+                                   (setf (aref powers-re i) x (aref powers-im i) y)))
+                        (loop for k of-type (integer 0 32) from 0 to half
+                              do (let ((x (aref powers-re (- size (* 2 k)))) (y (aref powers-im (- size (* 2 k)))))
+                                   (setf sum-re (+ sum-re (- (* p-re x) (* p-im y)))
+                                         sum-im (+ sum-im (+ (* p-re y) (* p-im x)))))
+                                 (advance p-re p-im q-re q-im (coerce (1+ k) 'double-float))))
+                       ((evenp size)
+                        (loop for k of-type (integer 1 32) from 1 to half
+                              do (advance p-re p-im q-re q-im (coerce k 'double-float)))
+                        (setf sum-re p-re sum-im p-im))))
+               (values sum-re sum-im))))
+      (declare (inline term))
+      (dotimes (i size)
+        (add-line i (if (logbitp i code) -1d0 1d0)))
+      (loop for g of-type (unsigned-byte 62) from first below (+ first count)
+            do (when (> g first)
+                 (let ((i (1+ (the (integer 0 60) (lowest-bit g)))))
+                   (declare (type (integer 1 61) i))
+                   (setf code (logxor code (the (unsigned-byte 62) (ash 1 i))))
+                   (add-line i (if (logbitp i code) -2d0 2d0))))
+               (multiple-value-bind (x y) (term)
+                 (declare (type double-float x y))
+                 (if (evenp g)
+                     (setf total-re (+ total-re x) total-im (+ total-im y))
+                     (setf total-re (- total-re x) total-im (- total-im y))))))
+    (values total-re total-im)))
 
 ;;; ------------------------------------------------------------------
 ;;; :PAIRS, by Bjorklund's removal of pairs
+;;;
+;;; A polynomial in r of degree at most N is N + 1 coefficients in a row of
+;;; two vectors of parts, from an offset.  One subset's polynomials are in
+;;; one workspace, used again for the next: the pair (i, j), i < j, at (i SIZE
+;;; + j)(N + 1), the loop g_i on the diagonal, and then three more.
 
-(deftype polynomial () '(simple-array (complex double-float) (*)))
+(declaim (inline add-shifted-product))
+(defun add-shifted-product (re im target a b degree n)
+  "Add r A B to the polynomial at TARGET, A and B the offsets of polynomials
+of degree at most DEGREE in RE and IM, and drop the powers of r above N."
+  (declare (type parts re im) (type fixnum target a b) (type (integer 0 31) degree n))
+  (loop for i of-type fixnum from 0 to (min degree (1- n))
+        do (let ((x (flush (aref re (+ a i)))) (y (flush (aref im (+ a i)))))
+             (unless (and (zerop x) (zerop y))
+               (loop for j of-type fixnum from 0 to (min degree (- n i 1))
+                     do (let ((u (flush (aref re (+ b j)))) (v (flush (aref im (+ b j)))) (at (+ target i j 1)))
+                          (declare (type fixnum at))
+                          (incf (aref re at) (- (* x u) (* y v)))
+                          (incf (aref im at) (+ (* x v) (* y u)))))))))
 
-(defun polynomial (constant degree)
-  "A fresh polynomial in r of degree at most DEGREE: CONSTANT r^0."
-  (let ((p (make-array (1+ degree) :element-type '(complex double-float) :initial-element #C(0d0 0d0))))
-    (setf (aref p 0) constant)
-    p))
-
-(defun add-shifted-product (target a b degree)
-  "Add r A B to the polynomial TARGET, all three of degree at most DEGREE,
-dropping powers of r above DEGREE."
-  (declare (type polynomial target a b) (type fixnum degree))
-  (dotimes (i degree target)
-    (let ((x (aref a i)))
-      (unless (zerop x)
-        (loop for j from 0 below (- degree i)
-              do (let ((y (aref b j)))
-                   (unless (zerop y)
-                     (setf (aref target (+ i j 1)) (+ (aref target (+ i j 1)) (flush (* x y)))))))))))
-
-(defun multiply-polynomials (a b degree)
-  "A fresh polynomial: A B with the powers of r above DEGREE dropped."
-  (declare (type polynomial a b) (type fixnum degree))
-  (let ((p (polynomial #C(0d0 0d0) degree)))
-    (dotimes (i (1+ degree) p)
-      (let ((x (aref a i)))
-        (unless (zerop x)
-          (loop for j from 0 to (- degree i)
-                do (setf (aref p (+ i j)) (+ (aref p (+ i j)) (flush (* x (aref b j)))))))))))
-
-(defun pairs-term (a size loops subset)
-  "The term of SUBSET, a bit mask of the SIZE/2 removals, in the
-polynomial-space form of Bjorklund's algorithm on the scaled SIZE x SIZE
-array A, SIZE even: the coefficient of r^(SIZE/2) of the product of the
-removals' factors.  Removal k takes the indices 2k and 2k+1 (p and q).
-When k is in SUBSET, its factor is 1 + r (A[p,q] + g_p g_q), and every
-later pair and loop gains what passes through p and q:
+(defun pairs-term (re im size loops subset start-re start-im)
+  "The parts of the term of SUBSET, a bit mask of the N = SIZE/2 removals, in
+the polynomial-space form of Bjorklund's algorithm on SCALED-ENTRIES
+START-RE and START-IM of even size SIZE: the coefficient of r^N of the
+product of the removals' factors.  RE and IM are the workspace.  Removal k
+takes the indices 2k and 2k+1 (p and q).  When k is in SUBSET, its factor is
+1 + r (A[p,q] + g_p g_q), and every later pair and loop gains what passes
+through p and q:
   A[j,k] += r (A[p,j] A[q,k] + A[p,k] A[q,j]),
   g_j    += r (g_p A[q,j] + g_q A[p,j]),
 the second line being the extension to loops (docs/hafnians.md).  A
 removal outside SUBSET leaves everything as it is."
+  (declare (type parts re im start-re start-im) (type (integer 2 62) size)
+           (type (unsigned-byte 31) subset) (optimize speed))
   (let* ((n (floor size 2))
-         (pairs (make-array (list size size) :initial-element nil))
-         (g (make-array size))
-         (h (polynomial #C(1d0 0d0) n)))
-    (dotimes (i size)
-      (setf (aref g i) (polynomial (if loops (aref a i i) #C(0d0 0d0)) n))
-      (loop for j from (1+ i) below size
-            do (setf (aref pairs i j) (polynomial (aref a i j) n))))
-    (dotimes (k n)
-      (when (logbitp k subset)
-        (let* ((p (* 2 k))
-               (q (1+ p))
-               (factor (polynomial #C(1d0 0d0) n)))
-          (add-shifted-product factor (aref pairs p q) (polynomial #C(1d0 0d0) n) n)
-          (add-shifted-product factor (aref g p) (aref g q) n)
-          (setf h (multiply-polynomials h factor n))
-          (loop for j from (1+ q) below size
-                do (loop for l from (1+ j) below size
-                         do (let ((target (aref pairs j l)))
-                              (add-shifted-product target (aref pairs p j) (aref pairs q l) n)
-                              (add-shifted-product target (aref pairs p l) (aref pairs q j) n)))
-                   (add-shifted-product (aref g j) (aref g p) (aref pairs q j) n)
-                   (add-shifted-product (aref g j) (aref g q) (aref pairs p j) n)))))
-    (aref h n)))
+         (width (1+ n))
+         (extra (* size size width))
+         (h extra)
+         (factor (+ extra width))
+         (product (+ factor width))
+         (degree 0))             ; no polynomial of the workspace is of higher degree
+    (declare (type (integer 1 31) n) (type (integer 2 32) width) (type fixnum extra h factor product)
+             (type (integer 0 31) degree))
+    (flet ((at (i j)
+             (declare (type (integer 0 61) i j))
+             (the fixnum (* (+ (* i size) j) width))))
+      (declare (inline at))
+      (fill re 0d0)
+      (fill im 0d0)
+      (dotimes (i (* size size))
+        (setf (aref re (* i width)) (aref start-re i)
+              (aref im (* i width)) (aref start-im i)))
+      (setf (aref re h) 1d0)
+      (dotimes (k n)
+        (when (logbitp k subset)
+          (let* ((p (* 2 k))
+                 (q (1+ p))
+                 (pq (at p q)))
+            (declare (type (integer 0 61) p q))
+            (fill re 0d0 :start factor)
+            (fill im 0d0 :start factor)
+            (setf (aref re factor) 1d0)
+            (dotimes (i n)
+              (setf (aref re (+ factor i 1)) (aref re (+ pq i))
+                    (aref im (+ factor i 1)) (aref im (+ pq i))))
+            (when loops
+              (add-shifted-product re im factor (at p p) (at q q) degree n))
+            ;; H becomes H times the factor.
+            (dotimes (i width)
+              (let ((x (flush (aref re (+ h i)))) (y (flush (aref im (+ h i)))))
+                (unless (and (zerop x) (zerop y))
+                  (loop for j of-type fixnum from 0 to (- n i)
+                        do (let ((u (flush (aref re (+ factor j)))) (v (flush (aref im (+ factor j)))))
+                             (incf (aref re (+ product i j)) (- (* x u) (* y v)))
+                             (incf (aref im (+ product i j)) (+ (* x v) (* y u))))))))
+            (dotimes (i width)
+              (setf (aref re (+ h i)) (aref re (+ product i))
+                    (aref im (+ h i)) (aref im (+ product i))))
+            (loop for j of-type fixnum from (1+ q) below size
+                  do (loop for l of-type fixnum from (1+ j) below size
+                           do (add-shifted-product re im (at j l) (at p j) (at q l) degree n)
+                              (add-shifted-product re im (at j l) (at p l) (at q j) degree n))
+                     (when loops
+                       (add-shifted-product re im (at j j) (at p p) (at q j) degree n)
+                       (add-shifted-product re im (at j j) (at q q) (at p j) degree n)))
+            (setf degree (min n (1+ (* 2 degree))))))))
+    (values (aref re (+ h n)) (aref im (+ h n)))))
 
-(defun pairs-sum (a size loops)
-  "The loop hafnian (the hafnian when LOOPS is false) of the scaled SIZE x
-SIZE array A, SIZE even and at least 2, by Bjorklund's inclusion and
-exclusion over the subsets of the SIZE/2 removals."
-  (let ((n (floor size 2))
-        (total #C(0d0 0d0)))
-    (dotimes (subset (ash 1 n) total)
-      (let ((term (pairs-term a size loops subset)))
-        (if (evenp (- n (logcount subset)))
-            (setf total (+ total term))
-            (setf total (- total term)))))))
+(defun pairs-chunk (re im size loops first count)
+  "The parts of the sum of the terms (PAIRS-TERM) of the COUNT subsets of the
+SIZE/2 removals from FIRST, each with its sign, on SCALED-ENTRIES RE and IM
+of even size SIZE >= 2."
+  (declare (type (integer 2 62) size) (type (unsigned-byte 31) first count))
+  (let* ((n (floor size 2))
+         (room (* (+ (* size size) 3) (1+ n)))
+         (work-re (make-parts room))
+         (work-im (make-parts room))
+         (total-re 0d0)
+         (total-im 0d0))
+    (declare (type double-float total-re total-im))
+    (loop for subset from first below (+ first count)
+          do (multiple-value-bind (x y) (pairs-term work-re work-im size loops subset re im)
+               (declare (type double-float x y))
+               (if (evenp (- n (logcount subset)))
+                   (setf total-re (+ total-re x) total-im (+ total-im y))
+                   (setf total-re (- total-re x) total-im (- total-im y)))))
+    (values total-re total-im)))
 
-(defun padded (a size)
-  "A with one more index, a loop of weight 1 paired with nothing: the loop
-hafnian of an odd-sized matrix, as one of even size."
-  (let ((b (make-array (list (1+ size) (1+ size)) :element-type '(complex double-float)
-                                                  :initial-element #C(0d0 0d0))))
-    (dotimes (i size)
-      (dotimes (j size)
-        (setf (aref b i j) (aref a i j))))
-    (setf (aref b size size) #C(1d0 0d0))
-    b))
+(defconstant +pairs-chunk+ 8
+  "The subsets in a chunk of the :PAIRS sum.  A term of it costs about as
+much as thousands of the other sums' terms.")
 
 (defun compute (matrix size method loops)
   "The (loop) hafnian of MATRIX, checked and of size SIZE, by METHOD."
   (cond ((zerop size) #C(1d0 0d0))
         ((and (not loops) (oddp size)) #C(0d0 0d0))
         (t
-         (multiple-value-bind (a scale) (scaled-entries matrix size loops)
-           (if (zerop scale)
-               #C(0d0 0d0)
-               (let ((value (if (eq method :signs)
-                                (sign-sum a size loops)
-                                (if (oddp size)
-                                    (pairs-sum (padded a size) (1+ size) loops)
-                                    (pairs-sum a size loops)))))
-                 ;; Each term has SIZE/2 factors of SCALE.
-                 (let ((factor (expt scale (/ size 2d0))))
-                   (complex (* (realpart value) factor) (* (imagpart value) factor)))))))))
+         (let* ((signs (eq method :signs))
+                (order (if (and (oddp size) (not signs)) (1+ size) size)))
+           (multiple-value-bind (re im e) (scaled-entries matrix size order loops)
+             (if (null e)
+                 #C(0d0 0d0)
+                 (multiple-value-bind (total-re total-im)
+                     (if signs
+                         (sum-terms (lambda (first count) (signs-chunk re im size loops first count))
+                                    (ash 1 (1- size)))
+                         (sum-terms (lambda (first count) (pairs-chunk re im order loops first count))
+                                    (ash 1 (floor order 2)) +pairs-chunk+))
+                   ;; Each term has SIZE/2 factors of 4^e.
+                   (let ((exponent (- (* size e) (if signs (1- size) 0))))
+                     (complex (scaled-back total-re exponent) (scaled-back total-im exponent))))))))))
 
 (defun hafnian (matrix &key (method :pairs) (limit *hafnian-limit*))
   "The hafnian of the square complex matrix MATRIX, as a complex

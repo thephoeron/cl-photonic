@@ -263,6 +263,36 @@ size, with random signs."
         (expect (close-p (realpart value) (realpart exact)) (format nil "real part ~S" (realpart value)))
         (expect (close-p (imagpart value) (imagpart exact)) (format nil "imaginary part ~S" (imagpart value)))))))
 
+(deftest permanents-in-chunks
+    (:suite permanents :trials 60 :evidence (:max-failure-rate 1/20)
+     :claim "Both methods' sums can start at any term, and give the same bits whatever the order in which their chunks are computed, for matrices of 1 to 10 rows")
+  (with-factors ((n (integers 1 10)) (seed (seeds)) (ryser (booleans)))
+    (check-permanent-chunks (random-square seed n) n ryser)))
+
+(defun check-permanent-chunks (matrix n ryser)
+  "CHECK-CHUNKS on the kernel of Ryser's formula, or Glynn's, for MATRIX."
+  (multiple-value-bind (re im) (cl-photonic/permanents::matrix-parts matrix n ryser)
+    (when (cl-photonic/permanents::scale-lines re im n)
+      (check-chunks (if ryser
+                        (lambda (first count) (cl-photonic/permanents::ryser-chunk re im n first count))
+                        (lambda (first count) (cl-photonic/permanents::glynn-chunk re im n first count)))
+                    (ash 1 (if ryser n (1- n)))
+                    (min 16 cl-photonic/matrices::+chunk-terms+)))))
+
+(deftest permanents-of-several-chunks (:suite permanents :claim "Past one chunk of terms, at 14 rows by Ryser's formula and 15 by Glynn's, a unitary's permanent is still 0.3.0's within 1e-14, and its chunks' order still changes nothing")
+  (loop for (method n) in '((:ryser 14) (:glynn 15))
+        do (let ((u (random-unitary n :uniform (uniform-from n))))
+             (expect (< (abs (- (permanent u :method method)
+                                (cl-photonic/tests/reference::permanent u :method method)))
+                        1d-14)
+                     (format nil "~S" method))
+             (multiple-value-bind (re im) (cl-photonic/permanents::matrix-parts u n (eq method :ryser))
+               (cl-photonic/permanents::scale-lines re im n)
+               (check-chunks (if (eq method :ryser)
+                                 (lambda (first count) (cl-photonic/permanents::ryser-chunk re im n first count))
+                                 (lambda (first count) (cl-photonic/permanents::glynn-chunk re im n first count)))
+                             (ash 1 14) cl-photonic/matrices::+chunk-terms+)))))
+
 (deftest permanents-do-not-underflow (:suite permanents :claim "With underflow trapped, permanents too small for a double-float are zero, tiny ones that fit are right, and small entries that decide a permanent are kept")
   (flet ((diagonal-of (n x) (let ((m (make-complex-matrix n n))) (dotimes (i n m) (setf (aref m i i) (complex x 0d0))))))
     (dolist (method (permanent-methods))

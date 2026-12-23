@@ -256,6 +256,53 @@ zero."
         (expect-equal (cl-photonic/tests/reference::clifford-clifford re im (uniform-from draw-seed))
                       (cl-photonic/sampling::clifford-clifford re im (uniform-from draw-seed)))))))
 
+(deftest minors-in-chunks
+    (:suite sampling :trials 40 :evidence (:max-failure-rate 1/10)
+     :claim "The sampler's sum over subsets can start at any subset, and gives the same bits whatever the order in which its chunks are computed, for 1 to 8 columns")
+  (with-factors ((k (integers 1 8)) (seed (seeds)))
+    (let ((prng (make-prng seed)))
+      (check-minor-chunks (random-parts prng 8 k) (random-parts prng 8 k) k (prng-below prng k) 16))))
+
+(defun check-minor-chunks (re im k l chunk)
+  "CHECK-CHUNKS on minor L of the first K columns of RE and IM, from their
+first K - 1 rows."
+  (let ((rows (make-array k :element-type 'fixnum :initial-contents (loop for i below k collect i))))
+    (multiple-value-bind (block-re block-im) (cl-photonic/sampling::rows-of re im rows (1- k) k)
+      (flet ((minor (first count)
+               (let ((a (make-array k :element-type 'double-float))
+                     (b (make-array k :element-type 'double-float)))
+                 (cl-photonic/sampling::minors-chunk block-re block-im k first count a b)
+                 (values (aref a l) (aref b l)))))
+        (check-chunks #'minor (ash 1 k) chunk)))))
+
+(deftest minors-of-several-chunks (:suite sampling :claim "At 14 columns, four chunks, each minor is its chunks' sum along the fixed tree exactly, and 0.3.0's within 1e-14")
+  (let* ((k 14)
+         (u (random-unitary k :uniform (uniform-from 14)))
+         (re (make-array (list k k) :element-type 'double-float))
+         (im (make-array (list k k) :element-type 'double-float))
+         (rows (make-array k :element-type 'fixnum :initial-contents (loop for i below k collect i))))
+    (dotimes (i (* k k))
+      (setf (row-major-aref re i) (realpart (row-major-aref u i))
+            (row-major-aref im i) (imagpart (row-major-aref u i))))
+    (check-minor-chunks re im k 5 cl-photonic/matrices::+chunk-terms+)
+    (flet ((minors (function)
+             (let ((a (make-array k :element-type 'double-float)) (b (make-array k :element-type 'double-float)))
+               (funcall function re im rows k a b)
+               (concatenate 'vector a b))))
+      (let ((new (minors #'cl-photonic/sampling::column-deleted-minors)))
+        (expect (every (lambda (x y) (< (abs (- x y)) 1d-14))
+                       new (minors #'cl-photonic/tests/reference::column-deleted-minors)))
+        (multiple-value-bind (block-re block-im) (cl-photonic/sampling::rows-of re im rows (1- k) k)
+          (dotimes (l k)
+            (multiple-value-bind (x y)
+                (cl-photonic/matrices::sum-terms
+                 (lambda (first count)
+                   (let ((a (make-array k :element-type 'double-float)) (b (make-array k :element-type 'double-float)))
+                     (cl-photonic/sampling::minors-chunk block-re block-im k first count a b)
+                     (values (aref a l) (aref b l))))
+                 (ash 1 k))
+              (expect-equal (list x y) (list (aref new l) (aref new (+ k l)))))))))))
+
 (deftest table-method-matches-exact
     (:suite sampling :trials 1
      :claim "Bunched inputs are sampled by the :TABLE method, with METHOD-SUBSTITUTED signalled from the sampler, and :TABLE samples fit the exact distributions by Pearson's test, 4000 samples a case, 6 cases, family-wise alpha 10^-6 (Bonferroni)")
@@ -547,7 +594,7 @@ something else."
                        when (eq (symbol-package s) (find-package layer))
                          collect (symbol-name s))
                  #'string<)))
-    (expect-equal (list "*UNITARITY-TOLERANCE*" "COMPLEX-MATRIX-P" "ENSURE-UNITARY" "MAKE-PARTS" "PARTS") (imported-from '#:cl-photonic/matrices))
+    (expect-equal (list "*UNITARITY-TOLERANCE*" "+CHUNK-TERMS+" "COMPLEX-MATRIX-P" "ENSURE-UNITARY" "MAKE-PARTS" "PARTS") (imported-from '#:cl-photonic/matrices))
     (expect-equal (list "*PHOTON-LIMIT*" "GRAY-CODE" "LOWEST-BIT") (imported-from '#:cl-photonic/permanents))
     (expect-equal (list "*DISTINGUISHABILITY-LIMIT*" "FOCK-STATE-P" "LOSS-DILATION"
                         "LOSSY-OUTPUT-DISTRIBUTION" "OUTPUT-DISTRIBUTION")
