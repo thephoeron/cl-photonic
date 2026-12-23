@@ -25,6 +25,7 @@
                   #:cl-photonic/sources
                   #:cl-photonic/heralding
                   #:cl-photonic/adaptive
+                  #:cl-photonic/entanglement
                   #:cl-photonic/hardware
                   #:cl-photonic/devices
                   #:cl-photonic/reports))

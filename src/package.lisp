@@ -582,6 +582,60 @@ kept among many tries.")
       "Feed-forward: networks that depend on what detectors read while the light
 is on its way, with exact probabilities, distributions and samples.")
 
+(defpackage #:cl-photonic/entanglement
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:map-tasks)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:copy-matrix
+                #:identity-matrix
+                #:matrix*
+                #:qr-decomposition
+                #:unitaryp
+                #:ensure-unitary
+                #:finite-double)        ; internal
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:transition-amplitude
+                #:output-probability
+                #:lossy-output-probability
+                #:embed-unitary)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state-p
+                #:apply-network
+                #:gaussian-probability)
+  (:import-from #:cl-photonic/sources
+                #:photon-source-p
+                #:source-probability)
+  (:import-from #:cl-photonic/adaptive
+                #:make-adaptive-program)
+  (:export #:ghz-stabilizers
+           #:bell-stabilizers
+           #:cluster-stabilizers
+           #:measurement-network
+           #:stabilizer-fidelity
+           #:state-generator
+           #:state-generator-p
+           #:make-state-generator
+           #:state-generator-network
+           #:state-generator-input
+           #:state-generator-qubits
+           #:state-generator-stabilizers
+           #:state-generator-heralds
+           #:generator-program
+           #:generator-fidelity
+           #:state-generator-names
+           #:find-state-generator
+           #:fusion-types
+           #:fusion-network
+           #:fusion-result))
+(setf (documentation (find-package '#:cl-photonic/entanglement) t)
+      "Entangled dual-rail qubits: heralded generators of Bell and GHZ states,
+type-I and type-II fusion, and the fidelity with a Bell, GHZ or cluster state
+from photon counts.")
+
 (defpackage #:cl-photonic/hardware
   (:use #:cl #:cl-photonic/conditions)
   (:import-from #:cl-photonic/tasks
@@ -833,6 +887,7 @@ fidelity reports and exported phase settings.")
         #:cl-photonic/sources
         #:cl-photonic/heralding
         #:cl-photonic/adaptive
+        #:cl-photonic/entanglement
         #:cl-photonic/hardware
         #:cl-photonic/devices
         #:cl-photonic/reports)
