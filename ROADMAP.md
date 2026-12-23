@@ -176,13 +176,16 @@ merges and tags.
    one thread, with a warning. Approximate sampling past the photon limit, which this page
    had down for 0.6.0, was left out and has no release: it is a different
    kind of result and needs its own derivation and error bound.
-6. **0.7.0, a time-bin architecture.** Processors built from fibre delay
+6. **0.7.0, heralded sources and feed-forward.** Models for
+   measurement-based machines, built from the published literature: pair
+   sources with heralds, networks that change with what was read, circuits for
+   Bell and GHZ states and for fusion, and a device with feed-forward. Colin
+   moved it ahead of the time-bin release on 2026-12-23, for more support of
+   QuiX and to bring some support of PsiQuantum forward.
+7. **0.8.0, a time-bin architecture.** Processors built from fibre delay
    loops, as in ORCA's PT Series, behind the same protocol. With 0.3.0's
    states this covers squeezed as well as single-photon input. It ships as a
    generic model; a vendor preset is a desideratum.
-7. **0.8.0, heralded sources and feed-forward.** Models for
-   measurement-based machines, built from the published literature. Vendor
-   presets for such machines are desiderata.
 8. **0.9.0, constraint search (D11).** An optional system,
    `cl-photonic/search`, built on Screamer, for the hardware layer's search
    problems: mapping a circuit onto a processor with dead or weak phase
@@ -238,10 +241,10 @@ libraries, not planned yet. Figures were read on 2026-12-19 unless marked.
 | --- | --- | --- | --- | --- |
 | [QuiX Quantum](https://www.quixquantum.com/product/alquor-2) | Alquor 2.0: 8, 20 or 32 modes, insertion loss under 4 dB, average amplitude fidelity over 90 %, 1,000 phase shifters; the 20-mode paper's figures. [Carina](https://tollbit.nextplatform.com/compute/2026/07/29/with-the-carina-system-quix-pushes-photonic-quantum-computing-forward/5280744), a measurement-based machine for DLR, has no published figures. | No API or SDK published. | Preset and simulated device | The same. |
 | [Quandela](https://www.scaleway.com/en/docs/quantum-computing/additional-content/quandela-qpus.md) | Ascella 6 photons in 12 modes, Altair 10 in 20, Belenos 12 in 24 (dual-rail), each with gate and readout fidelities, which are results of the whole machine, some of them after error mitigation (Scaleway, dated 2025-11-21, read again 2026-12-23). [MosaiQ-24](https://www.quandela.com/qpus/belenos/): 24 qubits, 48 modes. Quantum-dot sources, with figures in [papers](docs/hardware.md#sources) for Ascella and Belenos only. | Quandela Cloud, [Scaleway](https://www.scaleway.com/en/docs/quantum-computing/how-to/use-quandela-qpus/) and [OVHcloud](https://thequantuminsider.com/2026/04/17/ovhcloud-quandela-belenos-quantum-platform/), all through [Perceval](https://pypi.org/project/perceval-quandela/) (MIT, 1.3.2). | Preset and simulated device | The same. |
-| [ORCA Computing](https://nvidia.github.io/cuda-quantum/latest/using/backends/hardware/photonic.html) | PT Series time-bin interferometers with one or two fibre delay loops. [PT-2](https://arxiv.org/abs/2605.30935) samples photon-subtracted squeezed states with a photon-number-resolving detector. | A REST server per installation, programmed as input state, loop lengths and beam-splitter angles. Systems are on-premises. | None | A generic time-bin model (0.7.0) with 0.3.0's states. |
+| [ORCA Computing](https://nvidia.github.io/cuda-quantum/latest/using/backends/hardware/photonic.html) | PT Series time-bin interferometers with one or two fibre delay loops. [PT-2](https://arxiv.org/abs/2605.30935) samples photon-subtracted squeezed states with a photon-number-resolving detector. | A REST server per installation, programmed as input state, loop lengths and beam-splitter angles. Systems are on-premises. | None | A generic time-bin model (0.8.0) with 0.3.0's states. |
 | [Aegiq](https://thequantuminsider.com/2025/09/25/aegiq-commissions-photonic-quantum-computer-at-the-uks-nqcc/) | Artemis at the UK's NQCC, on a processor QuiX built in LioniX silicon nitride, with quantum-dot sources. Modes and qubits not published. | Remote circuits for NQCC users through [Lightworks](https://pypi.org/project/lightworks/) (Apache-2.0, 2.3.6). | None | A simulated device on the QuiX model, with its size as an assumption. |
 | [TuringQ](https://finance.sina.com.cn/tech/2026-09-13/doc-inirscya7880220.shtml) (Shanghai) | Gen3, unveiled 2026-09-12: thin-film lithium niobate chips with space-time multiplexing, claimed to scale to 10,000 photons and 1,000,000 modes per chip; waveguide loss 0.03 dB/cm, component insertion loss under 0.1 dB, fibre-to-chip coupling 0.9 dB per facet. Checked by Gaussian boson sampling. Source in Chinese. [Gen2](https://eu.36kr.com/en/p/3656992648650888) has no published processor figures. | A "Liangqing" cloud platform is named, with no access details. [DeepQuantum](https://pypi.org/project/deepquantum/) (Apache-2.0, 4.5.0) simulates, with no hardware link named. | None | Its loss figures could inform a generic preset; its Gaussian boson sampling needs 0.3.0. |
-| [PsiQuantum](https://psiquantum.com/omega) | Omega chipset: component figures only (fusion fidelity 99.22 %, detector efficiency about 99 %, and others). | None. | None | Last in line: its component figures as reference settings for loss and fidelity, then, after 0.8.0, a model of its fusion-based, measurement-based design if published figures allow. |
+| [PsiQuantum](https://psiquantum.com/omega) | Omega chipset: component figures only (fusion fidelity 99.22 %, detector efficiency about 99 %, and others). | None. | None | Last in line: its component figures as reference settings for loss and fidelity, then, after 0.7.0, a model of its fusion-based, measurement-based design if published figures allow. |
 
 Startups with nothing on sale were not surveyed.
 
