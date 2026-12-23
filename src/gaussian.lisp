@@ -674,6 +674,10 @@ as many for a mixed one."
 ;;; ------------------------------------------------------------------
 ;;; Threshold detection: probabilities that sets of modes are dark
 
+(defconstant +mode-work+ 1000
+  "About how many steps (src/tasks.lisp) each mode costs in the probability that
+a few modes are dark.")
+
 (defun dark-probability (state modes)
   "q(T), the probability that every mode in the list MODES of STATE is dark:
 exp(-1/2 d_T+ Q_T^-1 d_T) / sqrt(det Q_T)."
@@ -687,8 +691,17 @@ exp(-1/2 d_T+ Q_T^-1 d_T) / sqrt(det Q_T)."
   (loop for i from 0 below (integer-length mask)
         when (logbitp i mask) collect i))
 
+(defun dark-values (state)
+  "A function of a bit mask of modes returning q of that set, computed for every
+set beforehand."
+  (let* ((modes (gaussian-modes state))
+         (values (map-tasks (lambda (mask) (dark-probability state (modes-of-mask mask)))
+                            (ash 1 modes) (* +mode-work+ modes))))
+    (lambda (mask) (svref values mask))))
+
 (defun dark-table (state)
-  "A function of a bit mask of modes returning q of that set, cached."
+  "A function of a bit mask of modes returning q of that set, computed when it
+is first asked for and kept.  For one thread: each task makes its own."
   (let ((cache (make-hash-table)))
     (lambda (mask)
       (or (gethash mask cache)
@@ -783,23 +796,30 @@ their sum (at least 0)."
     (if (eq detection :threshold)
         (progn
           (check-clicks 'gaussian-distribution m)
-          (let ((dark (dark-table state))
-                (all (1- (ash 1 m)))
-                (entries '())
-                (bound 0d0))
-            (dotimes (clicks (ash 1 m))
-              (multiple-value-bind (p error) (click-probability dark clicks (logandc2 all clicks))
-                (incf bound error)
-                (push (cons (loop for i below m collect (if (logbitp i clicks) 1 0)) p) entries)))
-            (values (sort entries #'pattern< :key #'car) bound)))
+          (let* ((dark (dark-values state))
+                 (all (1- (ash 1 m)))
+                 (results (list-tasks (lambda (clicks)
+                                        (multiple-value-bind (p error)
+                                            (click-probability dark clicks (logandc2 all clicks))
+                                          (cons error (cons (loop for i below m collect (if (logbitp i clicks) 1 0))
+                                                            p))))
+                                      (ash 1 m)
+                                      ;; 3^M terms over 2^M patterns
+                                      (* 20 (ceiling (expt 3 m) (ash 1 m))))))
+            (values (sort (mapcar #'cdr results) #'pattern< :key #'car)
+                    (reduce #'+ results :key #'car :initial-value 0d0))))
         (progn
           (unless (typep photons '(integer 0))
             (argument-fail 'gaussian-distribution 'photons photons
                            "a non-negative integer, the most photons to list"))
           (let* ((counting (counting state))
-                 (entries (mapcar (lambda (pattern)
-                                    (cons pattern (counting-probability 'gaussian-distribution counting pattern)))
-                                  (output-patterns m photons :at-most t))))
+                 (indices (min 62 (if (counting-pure counting) photons (* 2 photons))))
+                 (entries (mapcar-tasks (lambda (pattern)
+                                          (cons pattern
+                                                (counting-probability 'gaussian-distribution counting pattern)))
+                                        (output-patterns m photons :at-most t)
+                                        (+ +mode-work+ (* (ash 1 (ceiling indices 2)) (pairs-work indices)))
+                                        :inner (pairs-chunks indices))))
             (values entries (max 0d0 (- 1 (reduce #'+ entries :key #'cdr :initial-value 0d0)))))))))
 
 (defparameter +remainder+ 1d-12
@@ -846,11 +866,14 @@ signals PHOTON-LIMIT-EXCEEDED rather than being cut short."
   (check-detection 'gaussian-samples detection)
   (unless (typep count `(integer 0 (,array-dimension-limit)))
     (argument-fail 'gaussian-samples 'count count "a non-negative integer"))
-  (let ((source (sample-sources 'gaussian-samples random-state uniform))
-        (m (gaussian-modes state)))
-    (if (eq detection :threshold)
-        (let ((dark (dark-table state)))
-          (loop for i below count collect (click-sample dark m (funcall source i))))
-        (let ((countings (loop for k from 1 to m
-                               collect (counting (gaussian-marginal state (loop for i below k collect i))))))
-          (loop for i below count collect (count-sample countings (funcall source i)))))))
+  (multiple-value-bind (source any-order) (sample-sources 'gaussian-samples random-state uniform)
+    (let ((m (gaussian-modes state)))
+      (if (eq detection :threshold)
+          (block-tasks (lambda (low high)
+                         (let ((dark (dark-table state)))
+                           (loop for i from low below high collect (click-sample dark m (funcall source i)))))
+                       count (* +mode-work+ m) :in-order (not any-order))
+          (let ((countings (loop for k from 1 to m
+                                 collect (counting (gaussian-marginal state (loop for i below k collect i))))))
+            (list-tasks (lambda (i) (count-sample countings (funcall source i)))
+                        count (* 10 +mode-work+ m) :in-order (not any-order)))))))

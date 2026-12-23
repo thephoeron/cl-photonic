@@ -145,3 +145,127 @@ their floats have the same sign, exponent and digits."
       (expect (stringp (documentation s (if (boundp s) 'variable 'function))) (format nil "~S has a docstring" s))
       (expect (not (eq s (find-symbol (symbol-name s) +top-package+))) (format nil "~S stays internal" s)))
     (expect (null cl-photonic/tasks:*runner*))))
+
+;;; ------------------------------------------------------------------
+;;; Every loop of the library that is handed out
+;;;
+;;; Each job is a name and a function of no arguments that does the same
+;;; computation every time it is called.
+
+(defun first-photons (photons modes)
+  "One photon in each of the first PHOTONS of MODES modes."
+  (make-fock-state modes (loop for i below photons collect i)))
+
+(defun table-jobs (seed)
+  "Jobs over samples, patterns, dark modes, drives and points, small enough for
+many trials, drawn from the stream of SEED."
+  (let* ((stream (make-random-stream seed))
+         (u (random-unitary 4 :random-state (substream stream 1)))
+         (v (random-unitary 8 :random-state (substream stream 2)))
+         (lossy (matrix* u (matrix-times-real u 9/10)))
+         (input '(1 1 0 1))
+         (gram (uniform-gram-matrix 3 1/2))
+         (light (apply-network (displace (squeezed-vacuum '(1/2 1/3 0 1/4)) 2 1/5) lossy))
+         (source (make-photon-source 4 '(0 2 3) :mean-photons 9/10 :g2 1/10 :overlap 9/10))
+         (processor (make-processor 4 :coupler-errors (random-coupler-errors 4 1/20 :random-state (substream stream 3)))))
+    (flet ((draws () (substream stream 4)))
+      (list
+       (cons :samples (lambda () (boson-samples u input 9 :random-state (draws))))
+       (cons :samples-of-differing-photons (lambda () (boson-samples u input 9 :gram gram :random-state (draws))))
+       (cons :samples-with-loss (lambda () (lossy-boson-samples lossy input 9 :random-state (draws))))
+       (cons :samples-of-a-source (lambda () (source-samples lossy source 9 :random-state (draws))))
+       (cons :samples-of-counts (lambda () (gaussian-samples light 9 :random-state (draws))))
+       (cons :samples-of-clicks (lambda () (gaussian-samples light 40 :detection :threshold :random-state (draws))))
+       (cons :samples-from-a-device
+             (lambda ()
+               (let ((device (make-simulated-device processor :clock (constantly 0))))
+                 (inject device input)
+                 (mapcar #'sample-record-pattern (detect device 9 :random-state (draws))))))
+       (cons :table (lambda () (output-distribution u input)))
+       (cons :table-of-differing-photons (lambda () (output-distribution u input :gram gram)))
+       (cons :table-with-loss (lambda () (lossy-output-distribution lossy input)))
+       (cons :table-with-uniform-loss (lambda () (uniform-loss-output-distribution u input 4/5)))
+       (cons :table-of-counts (lambda () (multiple-value-list (gaussian-distribution light :photons 3))))
+       (cons :table-of-clicks (lambda () (multiple-value-list (gaussian-distribution light :detection :threshold))))
+       (cons :table-of-a-source (lambda () (source-distribution u source)))
+       (cons :table-of-a-source-with-loss (lambda () (source-distribution lossy source)))
+       (cons :lost-photons (lambda () (lossy-output-probability lossy input '(1 0 0 0))))
+       (cons :programming (lambda () (multiple-value-list (program-unitary processor u :iterations 2))))
+       (cons :walk (lambda () (quantum-walk (cycle-graph 4) input '(1/2 1 3/2 2))))
+       (cons :walk-on-a-processor
+             (lambda () (quantum-walk (line-graph 4) '(1 0 0 1) '(1/2 1) :processor processor :iterations 1)))
+       (cons :pairs (lambda () (loop-hafnian v)))))))
+
+(defun matrix-times-real (matrix factor)
+  "MATRIX with every entry times the real FACTOR, as a complex matrix."
+  (let ((result (copy-matrix matrix)))
+    (dotimes (i (array-total-size result) result)
+      (setf (row-major-aref result i) (* (coerce factor 'double-float) (row-major-aref result i))))))
+
+(defun sum-jobs (seed)
+  "Jobs over the chunks of one sum, each of the smallest size with several."
+  (let* ((stream (make-random-stream seed))
+         (u (random-unitary 14 :random-state (substream stream 1)))
+         (eight (first-photons 8 14)))
+    (list
+     (cons :glynn (lambda () (permanent u)))
+     (cons :ryser (lambda () (permanent u :method :ryser)))
+     (cons :sign-vectors (lambda () (loop-hafnian u :method :signs)))
+     (cons :pairs (lambda () (hafnian u)))
+     (cons :pairs-of-sign-vectors (lambda () (output-probability u eight eight :gram (uniform-gram-matrix 8 1/2))))
+     (cons :outcome-of-a-source
+           (lambda ()
+             (source-probability u (make-photon-source 14 '(0 1 2 3 4 5 6 7) :mean-photons 9/10 :g2 1/50 :overlap 9/10)
+                                 eight)))
+     (cons :minors-in-a-sample
+           (lambda () (boson-samples u (first-photons 13 14) 1 :random-state (substream stream 2))))
+     (cons :minors-with-a-random-state
+           ;; one shared source of numbers: the samples stay in order
+           (lambda ()
+             (boson-samples u (first-photons 13 14) 1 :uniform (let ((s (substream stream 3)))
+                                                                 (lambda () (stream-uniform s)))))))))
+
+(deftest any-order-gives-the-same-bits
+    (:suite tasks :trials 20
+     :claim "Samples, tables, programming and walks have the same bits when their tasks are done in a drawn order as when the caller's thread does them in turn; each hands out a loop")
+  (with-factors ((seed (integers 0 (1- (expt 2 32)))) (workers (integers 2 9)))
+    (loop for (name . job) in (table-jobs seed)
+          do (multiple-value-bind (result loops) (call-shuffled (make-prng seed) workers job)
+               (expect (same-bits-p (funcall job) result) (format nil "~A has the same bits" name))
+               (when (< workers 5)
+                 (expect (plusp loops) (format nil "~A hands out a loop" name)))))))
+
+(deftest any-order-gives-the-same-sums
+    (:suite tasks :trials 3
+     :claim "Permanents, hafnians, one outcome's probability and the sums inside a sample have the same bits when their chunks are summed in a drawn order")
+  (with-factors ((seed (integers 0 (1- (expt 2 32)))) (workers (integers 2 9)))
+    (loop for (name . job) in (sum-jobs seed)
+          do (multiple-value-bind (result loops) (call-shuffled (make-prng seed) workers job)
+               (expect (same-bits-p (funcall job) result) (format nil "~A has the same bits" name))
+               (expect (plusp loops) (format nil "~A hands out a loop" name))))))
+
+(deftest shared-numbers-stay-in-order
+    (:suite tasks :trials 20
+     :claim "With a Common Lisp random state or a function for :UNIFORM, samples are drawn one after another, so a runner in any order gives those that one thread gives, and never calls the function out of turn")
+  (with-factors ((seed (integers 0 (1- (expt 2 32)))))
+    (let* ((u (random-unitary 4 :random-state (make-random-stream seed)))
+           (state (make-random-state t))
+           (light (apply-network (squeezed-vacuum '(1/2 1/3 0 1/4)) u))
+           (source (make-photon-source 4 '(0 2 3) :mean-photons 9/10 :g2 1/10)))
+      (flet ((numbers () (let ((s (make-random-stream seed))) (lambda () (stream-uniform s)))))
+        (loop for (name . job)
+                in (list (cons :random-state (lambda () (boson-samples u '(1 1 0 1) 9 :random-state (make-random-state state))))
+                         (cons :uniform (lambda () (boson-samples u '(1 1 0 1) 9 :uniform (numbers))))
+                         (cons :source (lambda () (source-samples u source 9 :uniform (numbers))))
+                         (cons :counts (lambda () (gaussian-samples light 9 :uniform (numbers))))
+                         (cons :clicks (lambda () (gaussian-samples light 9 :detection :threshold :uniform (numbers)))))
+              do (expect-equal (funcall job) (call-shuffled (make-prng seed) 4 job)
+                               :description (format nil "~A" name)))))))
+
+(deftest which-samples-can-be-in-any-order
+    (:suite tasks :claim "SAMPLE-SOURCES says that samples can be drawn in any order for a random stream, and not for a random state or a :UNIFORM function")
+  (flet ((any-order-p (&rest arguments)
+           (nth-value 1 (apply #'cl-photonic/streams::sample-sources 'test arguments))))
+    (expect-equal t (any-order-p (make-random-stream 1) nil))
+    (expect-equal nil (any-order-p (make-random-stream 1) (constantly 1/2)))
+    (expect-equal nil (any-order-p (make-random-state t) nil))))

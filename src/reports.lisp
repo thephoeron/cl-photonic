@@ -393,6 +393,10 @@ COUPLING TIME times A's largest eigenvalue loses that many digits of its
               (setf (aref u j k) (flushed-120 z)))))
         (ensure-unitary u :operator 'walk-unitary)))))
 
+(defconstant +point-work+ (ash 1 18)
+  "The steps (src/tasks.lisp) one point of a walk is taken to need: programming
+a processor, or a table of probabilities.")
+
 (defun quantum-walk (graph input times &key (coupling 1) gram processor (iterations 20))
   "The continuous-time quantum walk of the Fock state INPUT on GRAPH (as
 for WALK-UNITARY, at coupling rate COUPLING) at each time of TIMES, a list
@@ -423,7 +427,8 @@ arriving.  Returns the report (:QUANTUM-WALK :GRAPH rows :COUPLING c
           :coupling (plain-real coupling)
           :input (copy-list input)
           :points
-          (mapcar (lambda (time)
+          (mapcar-tasks
+                  (lambda (time)
                     (let* ((u (walk-unitary a time :coupling coupling))
                            (ideal (as-operator ('quantum-walk) (output-distribution u input :gram gram))))
                       (append (list :time (plain-real time) :distribution (plain-table ideal))
@@ -441,7 +446,8 @@ arriving.  Returns the report (:QUANTUM-WALK :GRAPH rows :COUPLING c
                                           :survival survival
                                           :total-variation (when programmed (total-variation programmed ideal))
                                           :programmed (plain-table programmed))))))))
-                  times))))
+                  times
+                  +point-work+))))
 
 ;;; ------------------------------------------------------------------
 ;;; F9.2  Reports

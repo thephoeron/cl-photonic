@@ -221,8 +221,9 @@ from a random state or by STREAM-UNIFORM from a random stream."
 draw that sample from.  With a random stream for RANDOM-STATE, and no
 UNIFORM, each sample has the substream of its number of one FORK of the
 stream, so the samples can be drawn in any order; otherwise they share one
-source, in turn."
+source, in turn.  The second value is true when they can be drawn in any
+order."
   (if (and (null uniform) (random-stream-p random-state))
       (let ((fork (fork random-state)))
-        (lambda (i) (uniform-source operator (substream fork i) nil)))
-      (constantly (uniform-source operator random-state uniform))))
+        (values (lambda (i) (uniform-source operator (substream fork i) nil)) t))
+      (values (constantly (uniform-source operator random-state uniform)) nil)))

@@ -517,10 +517,11 @@ swap.  The second value is 0d0, for SUM-CHUNKS."
 
 (defun sign-pairs-sum (re im n)
   "The sum over pairs of sign vectors, SIGN-PAIRS-CHUNK's, in chunks of about
-+CHUNK-TERMS+ pairs: a fixed number of vectors d for each N."
++CHUNK-TERMS+ pairs: a fixed number of vectors d for each N.  The terms of
+one vector d are half as many pairs as there are vectors, on average."
   (let ((vectors (ash 1 (1- n))))
     (values (sum-terms (lambda (first count) (sign-pairs-chunk re im n first count))
-                       vectors (max 1 (floor +chunk-terms+ vectors))))))
+                       vectors (* n (ceiling vectors 2)) (max 1 (floor +chunk-terms+ vectors))))))
 
 (defun input-norm (input gram)
   "The squared norm of the input state: for each mode of INPUT, the
@@ -697,18 +698,31 @@ probability.  Zero when the photon counts differ."
         (cdr (first (interference-distribution unitary nil input (list output) gram)))
         (probability unitary input output))))
 
+(defconstant +pattern-work+ 1000
+  "The steps (src/tasks.lisp) one output pattern takes besides its sum.")
+
+(defun probability-work (photons)
+  "About how many steps one PROBABILITY of PHOTONS photons takes, and the chunks
+of its sum; for more than 62 photons, which no limit allows, those of 62."
+  (let ((terms (ash 1 (max 0 (1- (min photons 62))))))
+    (values (+ +pattern-work+ (* 2 (min photons 62) terms))
+            (ceiling terms +chunk-terms+))))
+
 (defun interference-distribution (transmission lost-light input patterns gram)
   "The distribution over PATTERNS from INPUT through TRANSMISSION and
 LOST-LIGHT, as for INTERFERENCE-PROBABILITY."
-  (let ((norm (input-norm input gram)))
-    (mapcar (lambda (p) (cons p (interference-probability transmission lost-light input p gram norm)))
-            patterns)))
+  (let* ((norm (input-norm input gram))
+         (n (reduce #'+ input))
+         (pairs (ash 1 (* 2 (max 0 (1- n))))))
+    (mapcar-tasks (lambda (p) (cons p (interference-probability transmission lost-light input p gram norm)))
+                  patterns (+ +pattern-work+ (* n pairs)) :inner (ceiling pairs +chunk-terms+))))
 
 (defun distribution (unitary input patterns gram)
   "The distribution over PATTERNS from INPUT through UNITARY."
   (if gram
       (interference-distribution unitary nil input patterns gram)
-      (mapcar (lambda (p) (cons p (probability unitary input p))) patterns)))
+      (multiple-value-bind (work chunks) (probability-work (reduce #'+ input))
+        (mapcar-tasks (lambda (p) (cons p (probability unitary input p))) patterns work :inner chunks))))
 
 (defun output-distribution (unitary input &key gram)
   "Every output pattern of the Fock state INPUT through the network
@@ -949,10 +963,11 @@ step, whatever their number."
       (cond ((minusp lost) 0d0)
             (gram (cdr (first (interference-distribution transmission (lost-light w modes)
                                                          input (list output) gram))))
-            (t (loop for environment in (patterns-with modes lost)
-                     sum (probability w wide-input (append output environment))
-                       into total
-                     finally (return (+ 0d0 total))))))))
+            (t (multiple-value-bind (work chunks) (probability-work photons)
+                 (reduce #'+ (mapcar-tasks (lambda (environment)
+                                             (probability w wide-input (append output environment)))
+                                           (patterns-with modes lost) work :inner chunks)
+                         :initial-value 0d0)))))))
 
 (defun lossy-output-distribution (transmission input &key gram)
   "Every output pattern of INPUT through the lossy network TRANSMISSION,
@@ -1028,7 +1043,8 @@ INTERFERENCE-PROBABILITY, which is exact."
   (if gram
       (multiple-value-bind (transmission lost-light) (uniform-loss-amplitudes unitary efficiency)
         (interference-distribution transmission lost-light input patterns gram))
-      (mapcar (lambda (p) (cons p (uniform-loss-probability unitary input p efficiency))) patterns)))
+      (mapcar-tasks (lambda (p) (cons p (uniform-loss-probability unitary input p efficiency)))
+                    patterns (* +pattern-work+ (ash 1 (min 62 (reduce #'+ input)))))))
 
 (defun uniform-loss-output-probability (unitary input output transmission &key gram)
   "The probability of detecting OUTPUT when INPUT enters the network

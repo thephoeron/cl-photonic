@@ -561,10 +561,11 @@ the pulses' polynomial.  The second value is 0d0, for SUM-CHUNKS."
 
 (defun signed-pulses-sum (re im square n pulses pulse)
   "The sum of SIGNED-PULSES-CHUNK over every sign vector, in chunks of about
-+CHUNK-TERMS+ pairs of vectors: a fixed number of vectors for each N."
++CHUNK-TERMS+ pairs of vectors: a fixed number of vectors for each N.  A pair
+takes a pass over the N + 1 powers of z for each pulse."
   (let ((vectors (ash 1 (1- n))))
     (values (sum-terms (lambda (first count) (signed-pulses-chunk re im square n pulses pulse first count))
-                       vectors (max 1 (floor +chunk-terms+ vectors))))))
+                       vectors (* pulses (1+ n) (ceiling vectors 2)) (max 1 (floor +chunk-terms+ vectors))))))
 
 (defun factorial-product (pattern)
   "The product of the factorials of PATTERN's entries, an integer."
@@ -694,7 +695,10 @@ survive the uniform loss: patterns of at least that many photons only."
                               (output-patterns (%modes source) most :at-most t))))
     (multiple-value-bind (f e) (kept-chance source survival)
       (if lossless
-          (mapcar (lambda (p) (cons p (unitary-outcome network source survival p f e))) patterns)
+          (let ((pairs (ash 1 (* 2 (max 0 (1- most))))))
+            (mapcar-tasks (lambda (p) (cons p (unitary-outcome network source survival p f e))) patterns
+                          (+ 1000 (* pairs most (length (%inputs source))))
+                          :inner (ceiling pairs +chunk-terms+)))
           (summed-distribution network source survival patterns f e)))))
 
 (defun normalised (operator source entries)
@@ -831,25 +835,30 @@ random stream; with a stream, each sample has a SUBSTREAM of its own."
   (check-limit 'source-samples 0 *photon-limit* '*photon-limit* 62)
   (multiple-value-bind (survival network lossless) (light-path 'source-samples transmission source)
     (check-kept 'source-samples source survival)
-    (let* ((stream (sample-sources 'source-samples random-state uniform))
-           (modes (%modes source))
-           (unitary (if lossless network (loss-dilation network)))
-           (fewest (%fewest-photons source))
-           (chances (photon-chances source survival))
-           (ratios (reach-ratios chances fewest)))
-      (flet ((run (uniform)
-               (let ((pattern (make-list modes :initial-element 0)))
-                 (dolist (group (photon-groups source (draw-photons chances ratios fewest uniform) uniform)
-                                (detect-pattern pattern detection))
-                   (check-limit 'source-samples (length group) *photon-limit* '*photon-limit* 62)
-                   (when group
-                     (map-into pattern #'+ pattern
-                               (clifford-clifford-sample unitary (coerce group 'vector) nil uniform modes)))))))
-        (loop for i below count
-              collect (loop with uniform = (funcall stream i)
-                            repeat +most-draws+
-                            for pattern = (run uniform)
-                            when (>= (reduce #'+ pattern) fewest)
-                              return pattern
-                            finally (argument-fail 'source-samples 'source source
-                                                   "a source whose FEWEST-PHOTONS the detectors can report behind this network")))))))
+    (multiple-value-bind (stream any-order) (sample-sources 'source-samples random-state uniform)
+      (let* ((modes (%modes source))
+             (unitary (if lossless network (loss-dilation network)))
+             (fewest (%fewest-photons source))
+             (chances (photon-chances source survival))
+             (ratios (reach-ratios chances fewest))
+             ;; about how many photons a run has
+             (photons (max fewest (floor (* survival (photon-source-mean-photons source)
+                                            (length (%inputs source)))))))
+        (flet ((run (uniform)
+                 (let ((pattern (make-list modes :initial-element 0)))
+                   (dolist (group (photon-groups source (draw-photons chances ratios fewest uniform) uniform)
+                                  (detect-pattern pattern detection))
+                     (check-limit 'source-samples (length group) *photon-limit* '*photon-limit* 62)
+                     (when group
+                       (map-into pattern #'+ pattern
+                                 (clifford-clifford-sample unitary (coerce group 'vector) nil uniform modes)))))))
+          (list-tasks (lambda (i)
+                        (loop with uniform = (funcall stream i)
+                              repeat +most-draws+
+                              for pattern = (run uniform)
+                              when (>= (reduce #'+ pattern) fewest)
+                                return pattern
+                              finally (argument-fail 'source-samples 'source source
+                                                     "a source whose FEWEST-PHOTONS the detectors can report behind this network")))
+                      count (sample-work photons)
+                      :inner (minors-chunks photons) :in-order (not any-order)))))))

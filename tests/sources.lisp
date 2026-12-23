@@ -527,4 +527,4 @@ divided by their sum."
                               "INTERFERENCE-DISTRIBUTION")
                         #'string<)
                   (imported-from '#:cl-photonic/photons))
-    (expect-equal (list "CLIFFORD-CLIFFORD-SAMPLE") (imported-from '#:cl-photonic/sampling))))
+    (expect-equal (list "CLIFFORD-CLIFFORD-SAMPLE" "MINORS-CHUNKS" "SAMPLE-WORK") (imported-from '#:cl-photonic/sampling))))

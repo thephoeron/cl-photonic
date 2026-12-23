@@ -60,6 +60,8 @@
            #:spread-p
            #:map-tasks
            #:list-tasks
+           #:mapcar-tasks
+           #:block-tasks
            #:fold-tasks))
 (setf (documentation (find-package '#:cl-photonic/tasks) t)
       "Numbered tasks: how the layers say which parts of a loop may be computed
@@ -82,6 +84,9 @@ Lisp, and the source of uniform numbers of every layer that draws.")
 
 (defpackage #:cl-photonic/matrices
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:spread-p
+                #:fold-tasks)
   (:import-from #:cl-photonic/streams
                 #:uniform-source)
   ;; Arithmetic for the kernels of the layers above, which import it by
@@ -198,6 +203,9 @@ samples.")
   (:import-from #:cl-photonic/permanents
                 #:gray-code
                 #:lowest-bit)
+  ;; Shared with the Gaussian layer, and not part of the interface.
+  (:intern #:pairs-work
+           #:pairs-chunks)
   (:export #:hafnian
            #:loop-hafnian
            #:hafnian-methods
@@ -209,6 +217,8 @@ them.")
 
 (defpackage #:cl-photonic/photons
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:mapcar-tasks)
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
                 #:make-complex-matrix
@@ -268,6 +278,11 @@ ancillas, heralding and postselection.")
 
 (defpackage #:cl-photonic/gaussian
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:map-tasks
+                #:list-tasks
+                #:mapcar-tasks
+                #:block-tasks)
   (:import-from #:cl-photonic/streams
                 #:sample-sources)
   (:import-from #:cl-photonic/matrices
@@ -275,7 +290,10 @@ ancillas, heralding and postselection.")
                 #:*unitarity-tolerance*)
   (:import-from #:cl-photonic/hafnians
                 #:loop-hafnian
-                #:*hafnian-limit*)
+                #:*hafnian-limit*
+                ;; internal: what one takes
+                #:pairs-work
+                #:pairs-chunks)
   (:import-from #:cl-photonic/photons
                 #:fock-state-p
                 #:detection-types
@@ -310,6 +328,10 @@ quadrature moments.")
 
 (defpackage #:cl-photonic/sampling
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:spread-p
+                #:list-tasks
+                #:fold-tasks)
   (:import-from #:cl-photonic/streams
                 #:sample-sources)
   (:import-from #:cl-photonic/matrices
@@ -330,7 +352,9 @@ quadrature moments.")
                 #:loss-dilation
                 #:*distinguishability-limit*)
   ;; Shared with the sources layer, and not part of the interface.
-  (:intern #:clifford-clifford-sample)
+  (:intern #:clifford-clifford-sample
+           #:sample-work
+           #:minors-chunks)
   (:export #:sampling-methods
            #:boson-samples
            #:lossy-boson-samples
@@ -341,6 +365,9 @@ loss and partial distinguishability.")
 
 (defpackage #:cl-photonic/sources
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:list-tasks
+                #:mapcar-tasks)
   (:import-from #:cl-photonic/streams
                 #:sample-sources)
   (:import-from #:cl-photonic/matrices
@@ -380,8 +407,10 @@ loss and partial distinguishability.")
                 #:lost-light
                 #:interference-distribution)
   (:import-from #:cl-photonic/sampling
-                ;; internal: one draw of a group of photons
-                #:clifford-clifford-sample)
+                ;; internal: one draw of a group of photons, and what it takes
+                #:clifford-clifford-sample
+                #:sample-work
+                #:minors-chunks)
   (:export #:photon-source
            #:photon-source-p
            #:make-photon-source
@@ -404,6 +433,8 @@ behind lossless and lossy networks, and the runs that hold enough photons.")
 
 (defpackage #:cl-photonic/hardware
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:map-tasks)
   (:import-from #:cl-photonic/streams
                 #:uniform-source)
   (:import-from #:cl-photonic/matrices
@@ -560,6 +591,8 @@ sample records.")
 
 (defpackage #:cl-photonic/reports
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:mapcar-tasks)
   (:import-from #:cl-photonic/matrices
                 #:*unitarity-tolerance*
                 #:complex-matrix-p

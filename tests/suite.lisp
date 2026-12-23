@@ -117,5 +117,5 @@ exactly."
             do (setf (aref values i) (multiple-value-list (funcall kernel (* i chunk) (min chunk terms)))))
       (expect-equal (multiple-value-list
                      (cl-photonic/matrices::sum-chunks (lambda (i) (values-list (aref values i))) chunks))
-                    (multiple-value-list (cl-photonic/matrices::sum-terms kernel terms chunk))
+                    (multiple-value-list (cl-photonic/matrices::sum-terms kernel terms 1 chunk))
                     :description (format nil "~D chunks from the last" chunks)))))

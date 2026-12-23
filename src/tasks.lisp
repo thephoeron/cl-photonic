@@ -83,6 +83,28 @@ otherwise, or when IN-ORDER is true, by the caller's thread one after another."
   (declare (ignore inner in-order))
   (coerce (apply #'map-tasks function count work keys) 'list))
 
+(defun mapcar-tasks (function list work &key (inner 1))
+  "The values of FUNCTION on the elements of LIST, as a fresh list in their
+order, by MAP-TASKS."
+  (let ((items (coerce list 'simple-vector)))
+    (list-tasks (lambda (i) (funcall function (svref items i))) (length items) work :inner inner)))
+
+(defun block-tasks (function count work &key in-order)
+  "The lists that FUNCTION returns for blocks of neighbours of the integers from
+0 below COUNT, each about WORK steps, appended in order.  FUNCTION is called
+with LOW and HIGH for the numbers from LOW below HIGH, so that a block can
+share what it computes: once for all of them in the caller's thread, or for
+four blocks a worker by *RUNNER*."
+  (let ((blocks (if *runner* (min count (* 4 (runner-workers *runner*))) 1)))
+    (if (or in-order (< blocks 2) (not (spread-p blocks (* work (ceiling count blocks)))))
+        (funcall function 0 count)
+        (reduce #'append
+                (run-tasks *runner*
+                           (lambda (b)
+                             (funcall function (floor (* b count) blocks) (floor (* (1+ b) count) blocks)))
+                           blocks)
+                :from-end t))))
+
 (defun fold-tasks (function join count)
   "Compute COUNT parts, numbered from 0, as tasks of *RUNNER*, which is there
 (SPREAD-P), and join them along the binary tree that halves the range.  FUNCTION,

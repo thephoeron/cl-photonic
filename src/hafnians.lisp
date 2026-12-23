@@ -323,6 +323,15 @@ of even size SIZE >= 2."
   "The subsets in a chunk of the :PAIRS sum.  A term of it costs about as
 much as thousands of the other sums' terms.")
 
+(defun pairs-work (size)
+  "About how many steps (src/tasks.lisp) one term of the :PAIRS sum takes for
+indices of even number SIZE: timed on SBCL from 12 to 24 indices."
+  (floor (expt size 4) 12))
+
+(defun pairs-chunks (size)
+  "The chunks of the :PAIRS sum for SIZE indices."
+  (ceiling (ash 1 (ceiling size 2)) +pairs-chunk+))
+
 (defun compute (matrix size method loops)
   "The (loop) hafnian of MATRIX, checked and of size SIZE, by METHOD."
   (cond ((zerop size) #C(1d0 0d0))
@@ -336,9 +345,9 @@ much as thousands of the other sums' terms.")
                  (multiple-value-bind (total-re total-im)
                      (if signs
                          (sum-terms (lambda (first count) (signs-chunk re im size loops first count))
-                                    (ash 1 (1- size)))
+                                    (ash 1 (1- size)) size)
                          (sum-terms (lambda (first count) (pairs-chunk re im order loops first count))
-                                    (ash 1 (floor order 2)) +pairs-chunk+))
+                                    (ash 1 (floor order 2)) (pairs-work order) +pairs-chunk+))
                    ;; Each term has SIZE/2 factors of 4^e.
                    (let ((exponent (- (* size e) (if signs (1- size) 0))))
                      (complex (scaled-back total-re exponent) (scaled-back total-im exponent))))))))))

@@ -521,9 +521,11 @@ level +SAMPLING-FAMILY-ALPHA+."
   (let ((imported (loop for s being the present-symbols of '#:cl-photonic/gaussian
                         unless (member (symbol-package s) (list (find-package '#:cl-photonic/gaussian)
                                                                 (find-package '#:cl-photonic/conditions)
+                                                                (find-package '#:cl-photonic/tasks)
                                                                 (find-package '#:common-lisp)))
                           collect (symbol-name s))))
     (expect-equal (sort (list "COMPLEX-MATRIX-P" "*UNITARITY-TOLERANCE*" "LOOP-HAFNIAN" "*HAFNIAN-LIMIT*"
+                              "PAIRS-WORK" "PAIRS-CHUNKS"
                               "FOCK-STATE-P" "DETECTION-TYPES" "OUTPUT-PATTERNS" "SAMPLE-SOURCES")
                         #'string<)
                   (sort imported #'string<))))
