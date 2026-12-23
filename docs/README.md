@@ -20,10 +20,14 @@ or with the layers it builds on.
 | [Photons](photons.md) | `cl-photonic/photons` |
 | [Gaussian states](gaussian.md) | `cl-photonic/gaussian` |
 | [Sampling](sampling.md) | `cl-photonic/sampling` |
+| [Photon sources](sources.md) | `cl-photonic/sources` |
 | [Hardware](hardware.md) | `cl-photonic/hardware` |
 | [Devices](devices.md) | `cl-photonic/devices` |
 | [Reports](reports.md) | `cl-photonic/reports` |
 | [Conformance suite](conformance.md) | `cl-photonic/conformance`, a separate system |
+
+[The model against Ascella's published results](ascella.md) compares the
+sources and hardware layers with a real machine, and says where they miss.
 
 How each layer was planned and built is in [notes/](../notes/).
 

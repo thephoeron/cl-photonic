@@ -73,21 +73,30 @@ as well as what passed.
 | `detection-keeps-to-the-time-limit` | One `detect` of *runs* runs keeps to `device-time-limit`. |
 | `characterisation-is-recorded` | `characterise-device` returns a matrix of the device's modes and the calibration it then keeps. |
 | `bad-arguments-are-refused` | Phases, targets, inputs and run counts no device can take signal a `photonic-error`. |
-| `input-types-answer` | `device-input-types` lists kinds of input the protocol knows, `:fock` and `:gaussian`, each once and at least one. |
+| `input-types-answer` | `device-input-types` lists kinds of input the protocol knows, `:fock`, `:gaussian` and `:source`, each once and at least one. |
 | `gaussian-records-are-complete` | For a Gaussian input, `detect` returns as many records as asked, each with the device's name and detector model and the injected state. |
 | `gaussian-distribution-is-one` | For a Gaussian input on threshold detectors, `exact-distribution` gives every click pattern once, with probabilities that sum to 1; on number-resolving detectors it signals `unsupported-operation`. |
 | `gaussian-samples-fit-the-distribution` | For a Gaussian input on threshold detectors, how often each click pattern occurs is consistent with its exact probability. |
+| `source-records-are-complete` | For a photon source, `detect` returns as many records as asked, each with the device's name and detector model and the injected source, and with no fewer photons than its rule asks for. |
+| `source-distribution-is-one` | For a photon source, `exact-distribution` gives each pattern at most once, none with fewer photons than its rule or more than two a pulse, with probabilities that sum to 1. |
+| `source-samples-fit-the-distribution` | For a photon source, how often each pattern occurs is consistent with its exact probability. |
 
-The last three run only on a device whose `device-input-types` include
-`:gaussian`, and are skipped otherwise. They inject up to three squeezed
+The three `source-` tests run only on a device whose `device-input-types`
+include `:source`, and are skipped otherwise. They inject as many pulses as the
+suite injects photons, one at least, of half a photon to one, with a *g*² of up to
+0.4 and any overlap, half the time with a rule that keeps only the runs with a
+photon.
+
+The three `gaussian-` tests run only on a device whose `device-input-types`
+include `:gaussian`, and are skipped otherwise. They inject up to three squeezed
 and displaced modes (squeezing at most 0.5 and displacement at most 0.5,
 or 0.3 for number-resolving detectors, so that samples almost never need
 more photons than a mixed state's limit allows), sent through a
 Haar-random unitary, and, on a universal device, program another. A device of more than 10 modes skips
 the click-table tests, whose tables have 2^*M* patterns.
 
-`samples-fit-the-distribution` and `gaussian-samples-fit-the-distribution`
-apply the exact binomial test to each pattern, with the significance level shared out over the patterns, so a
+`samples-fit-the-distribution`, `gaussian-samples-fit-the-distribution` and
+`source-samples-fit-the-distribution` apply the exact binomial test to each pattern, with the significance level shared out over the patterns, so a
 device whose samples follow its exact distribution fails a trial with a
 chance of at most 1e-6.
 
@@ -129,10 +138,10 @@ each operation it supports:
 
 ## How the suite is tested
 
-The cl-falsify suite `conformance` has 6 tests. Simulated devices with both
+The cl-falsify suite `conformance` has 7 tests. Simulated devices with both
 layouts, conventions and detector models, with loss and with coupler
-errors, pass, and so do the QuiX device and a device written with the
-protocol's exports alone. Then 29 devices, each broken in one way, must
+errors, pass, and so do the QuiX device, Quandela's Altair and a device written
+with the protocol's exports alone. Then 32 devices, each broken in one way, must
 each fail the test aimed at that way, and every test of the suite must
 catch at least one of them.
 

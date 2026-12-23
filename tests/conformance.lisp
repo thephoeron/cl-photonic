@@ -56,6 +56,11 @@ passed to CHECK-DEVICE."
                       '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
                       :trials 1 :runs 200 :photons 1 :seed 1))
 
+(deftest the-altair-device-conforms (:suite conformance :claim "The simulated device on Quandela's 20-mode Altair preset passes the conformance suite")
+  (expect-conformance "Altair" (lambda () (make-quandela-device :altair))
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
+                      :trials 1 :runs 200 :photons 1 :seed 1))
+
 (defclass fixed-chip (device)
   ((input :initform nil :accessor fixed-chip-input
           :documentation "The Fock state injected."))
@@ -108,7 +113,8 @@ phases to set, two photons at most and a time limit."))
                       '("PHASES-ARE-KEPT" "PROGRAMMING-REACHES-THE-TARGET" "PROGRAMMED-PHOTONS-GO-WHERE-SENT"
                         "DISTRIBUTION-IS-ONE" "SAMPLES-FIT-THE-DISTRIBUTION" "SIMULATED-SAMPLES-REPLAY"
                         "CHARACTERISATION-IS-RECORDED" "GAUSSIAN-RECORDS-ARE-COMPLETE"
-                        "GAUSSIAN-DISTRIBUTION-IS-ONE" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
+                        "GAUSSIAN-DISTRIBUTION-IS-ONE" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION"
+                        "SOURCE-RECORDS-ARE-COMPLETE" "SOURCE-DISTRIBUTION-IS-ONE" "SOURCE-SAMPLES-FIT-THE-DISTRIBUTION")
                       :trials 5 :runs 10 :seed 1)
   (expect-conformance "a bare device" (lambda () (make-instance 'stub-device :name "Stub"))
                       (set-difference (mapcar #'symbol-name *conformance-tests*)
@@ -216,8 +222,8 @@ with three faults."
 
 (defmethod detect ((device broken-device) count &key (random-state *random-state*) uniform)
   "Records missing, misnamed, with photons too many or too few, drawn anew
-each time, late or refused, or with another Gaussian input, with nine
-faults."
+each time, late or refused, or with another Gaussian input or source, with
+ten faults."
   (flet ((altered (function)
            (mapcar function (call-next-method))))
     (case (broken-device-fault device)
@@ -238,6 +244,14 @@ faults."
                                                           :timestamp (sample-record-timestamp record)
                                                           :input (vacuum-state 2))
                                       record))))
+      (:source-input (altered (lambda (record)
+                                (if (photon-source-p (sample-record-input record))
+                                    (make-sample-record :pattern (sample-record-pattern record)
+                                                        :detection (sample-record-detection record)
+                                                        :device (sample-record-device record)
+                                                        :timestamp (sample-record-timestamp record)
+                                                        :input (make-photon-source 2 '(0 1)))
+                                    record))))
       (t (setf (broken-device-records device) (call-next-method))))))
 
 (defmethod exact-distribution ((device broken-device))
@@ -279,7 +293,10 @@ light for a Gaussian input on number-resolving detectors, with the fault
     (:input-types "INPUT-TYPES-ANSWER")
     (:gaussian-input "GAUSSIAN-RECORDS-ARE-COMPLETE")
     (:gaussian-table "GAUSSIAN-DISTRIBUTION-IS-ONE")
-    (:loses-photons "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION" :threshold))
+    (:loses-photons "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION" :threshold)
+    (:source-input "SOURCE-RECORDS-ARE-COMPLETE")
+    (:halved "SOURCE-DISTRIBUTION-IS-ONE")
+    (:loses-photons "SOURCE-SAMPLES-FIT-THE-DISTRIBUTION"))
   "Each fault of a BROKEN-DEVICE, with the name of the conformance test that
 must catch it and, when it isn't number-resolving, its detector model.")
 

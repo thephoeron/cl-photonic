@@ -8,20 +8,26 @@ thermo-optically tuned cells, with the imperfections a real chip has
 programs it to realise a unitary, and simulates how such a chip is
 characterised with coherent light. It has presets for QuiX Quantum's
 published 20-mode processor and for the published envelope of its Alquor
-2.0 product. It is pure Common Lisp. It uses `common-lisp` and
+2.0 product, and for four of Quandela's processors, two of them with their
+photon sources. It is pure Common Lisp. It uses `common-lisp` and
 `cl-photonic/conditions`, and imports three symbols from
 [`cl-photonic/matrices`](matrices.md) (`complex-matrix-p`,
-`make-complex-matrix`, `ensure-unitary`) and eleven from
+`make-complex-matrix`, `ensure-unitary`), six from
+[`cl-photonic/sources`](sources.md) (`make-photon-source`,
+`overlap-from-visibility`, `photon-source-inputs`,
+`photon-source-mean-photons`, `photon-source-g2`, `photon-source-overlap`)
+and eleven from
 [`cl-photonic/meshes`](meshes.md) (`cell-conventions`, `mesh-p`,
 `mesh-modes`, `mesh-cells`, `mesh-convention`, `mesh-cell-mode`,
 `mesh-cell-theta`, `mesh-cell-phi`, `layout-modes`,
 `clements-decomposition`, `reck-decomposition`).
 
-The model is a generic one built from the published figures, not QuiX's
-own: QuiX's calibration and compensation methods are not published. Every
-figure a preset takes from no source is marked as an assumption in the
+The model is a generic one built from the published figures, not the
+vendors' own: their calibration and compensation methods are not published.
+Every figure a preset takes from no source is marked as an assumption in the
 preset's source list, for the user to set. The references were checked
-on 2026-12-18; what was read for each is under [Sources](#sources).
+on 2026-12-18, and Quandela's on 2026-12-23; what was read for each is under
+[Sources](#sources).
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them. The examples use a 3-mode processor with
@@ -243,7 +249,7 @@ be reached exactly (a Mach-Zehnder whose couplers aren't 50:50 can't
 fully extinguish a mode), and the search may stop in a local optimum: in
 200 test runs on 3 to 5 modes with coupler errors of spread 0.02 rad,
 about 1 in 60 stayed above 1e-8. Each step costs one transfer matrix per
-element, so a 20-mode processor takes about 1.3 s a step on SBCL.
+element, so a 20-mode processor takes about 0.3 s a step on SBCL.
 
 ```lisp
 (defparameter *q*
@@ -304,6 +310,81 @@ each mode's total is that.
 (multiple-value-bind (mean losses) (insertion-loss (alquor-processor 32))
   (list mean (length losses) (remove-duplicates losses)))
 ;; => (4.000000000000001d0 32 (4.000000000000001d0))
+```
+
+### `quandela-processor` *name* `&key` *coupler-errors* *crosstalk* *phase-responses*
+
+A model of the chip of one of Quandela's processors, each a Clements mesh of
+`:ps-then-tbs` cells. *name* is one of these; photons are the most the machine
+is offered with:
+
+| Name | Modes | Photons | What the model holds |
+|---|---|---|---|
+| `:ascella` | 12 | 6 | The chip's published 45 % transmission as excess loss, and its couplers' published average reflectivity, 56.7 %, as every coupler's error |
+| `:altair` | 20 | 10 | The size alone |
+| `:belenos` | 24 | 12 | The size alone; its whole loss is in its source |
+| `:mosaiq-24` | 48 | 24 | The size alone |
+
+`processor-sources` lists every figure with where it comes from, or marks it as
+an assumption. The published layout is only a count of parts: Ascella's 132
+couplers are those of a 12-mode square mesh, and its 126 phase shifters are the
+model's 132 elements less the six that sit straight after an input, where they
+change no photon count. Belenos's 552 couplers fit a 24-mode square mesh too, but
+its 676 phase shifters are 124 more than the model's, and where they sit is not
+published. Published gate fidelities are results of whole machines, so they
+are listed and not modelled.
+
+*coupler-errors* replaces Ascella's couplers, or gives the others some; `nil`
+means none. With its published couplers Ascella's model can't realise a
+permutation well ([comparison](ascella.md#the-chip)). *crosstalk* and
+*phase-responses* are as for `make-processor`.
+
+```lisp
+(defparameter *ascella* (quandela-processor :ascella))
+(list (processor-modes *ascella*) (processor-element-count *ascella*) (elt (processor-coupler-errors *ascella*) 0))
+;; => (12 132 0.06720214634755772d0)
+(values (insertion-loss *ascella*))
+;; => 3.4678748622465627d0
+(find :coupler-errors (processor-sources (quandela-processor :altair)) :key #'first)
+;; => (:COUPLER-ERRORS :NONE :ASSUMPTION "not published")
+```
+
+### `quandela-source` *name* `&key` *inputs* *mean-photons* *g2* *overlap* *extra-photon* *fewest-photons*
+
+The [photon source](sources.md) of one of the two processors with published
+source figures, and as the second value a fresh list of those figures in the
+form of `processor-sources`:
+
+| Name | Pulses | Mean photons | *g*²(0) | Overlap |
+|---|---|---|---|---|
+| `:ascella` | 6 | 0.084/0.45, the whole transmission over the chip's | 0.00732 | 0.9438 |
+| `:belenos` | 12 | 0.0484, the whole transmission | 0.019 | 0.9603, from a visibility of 0.923 |
+
+The mean photon number holds every loss that `quandela-processor`'s model
+leaves out, the detectors' included, so the two together lose what the machine
+does. Every keyword replaces the preset's figure, and the list then says so.
+Pulses enter every other mode by default. They are figures of one time each, and
+the machines drift: for Ascella a paper of 2025, revised in 2026, gives a *g*² of
+0.0195 and an indistinguishability of 0.864, and both machines' later figures
+are in the list, unused.
+
+Belenos's overlap rests on an assumption: the visibility was published without
+saying whether it is raw or corrected, and the preset takes it as raw. Its
+figures come from papers of users who quote the platform's readings, not from
+Quandela.
+
+No source figures were found for Altair and MosaiQ-24, so for them the function
+signals `argument-error`. They take ideal photons, or a source of your own
+figures.
+
+```lisp
+(defparameter *source* (quandela-source :belenos :fewest-photons 12))
+(list (photon-source-modes *source*) (photon-source-mean-photons *source*) (photon-source-overlap *source*))
+;; => (24 0.0484d0 0.9603347167410393d0)
+(find :overlap (nth-value 1 (quandela-source :belenos)) :key #'first)
+;; => (:OVERLAP 0.9603347167410393d0 :ASSUMPTION "from the visibility, taken as raw")
+(quandela-source :altair)
+;; signals ARGUMENT-ERROR: QUANDELA-SOURCE: the argument NAME should be :ASCELLA or :BELENOS, whose source figures are published; for the others use MAKE-PHOTON-SOURCE, but it is :ALTAIR.
 ```
 
 ## Characterisation
@@ -397,8 +478,10 @@ against the ones of 0.3.0, bit for bit; the
 presets against the published figures; characterisation and
 reconstruction, exact and with noise; chi-squared tests of the Poisson
 and Gaussian samplers; every argument error; hostile arguments; strict
-float traps; and a check that every export is tested. Under sb-cover
-186 of the 190 branches of `src/hardware.lisp` are taken; the four left are in
+float traps; and a check that every export is tested. The Quandela presets have
+a suite of their own, `quandela`, of 7 tests: every figure with its source, the
+devices, and the [comparison](ascella.md) with Ascella's published results.
+Under sb-cover 192 of the 196 branches of `src/hardware.lisp` are taken; the four left are in
 the separate copy of the inline function `flush`, which nothing calls. Each of
 the deliberate breaks of the layer in
 `tests/tools/deliberate-breaks.lisp` is caught.
@@ -447,5 +530,16 @@ the deliberate breaks of the layer in
   scanned relative phase, gives the phases (Eqs. 4 to 7), with the first
   row and column made real: 2*N* − 1 settings in all. The method of
   `reconstruct-transfer-matrix` is a variant, as described there.
+- **Quandela's Ascella:** N. Maring et al., *Nature Photonics* 18, 603–609 (2024),
+  doi:10.1038/s41566-024-01403-4; arXiv:2306.00874, v1 only. What was read in
+  which version is on the [comparison page](ascella.md#sources). Later figures:
+  M. Rambach et al., arXiv:2512.08318 v2, no journal reference.
+- **Quandela's Belenos:** H. Thomas et al., arXiv:2510.07240 v3 (2026-11-25),
+  doi:10.1103/d6k4-4xrz, for the chip and the detectors; that passage isn't in
+  v1, and the published text was not compared. The source:
+  J. C. López Carreño et al., arXiv:2605.10471 v1; E. Tully et al.,
+  arXiv:2606.18408 v2 and arXiv:2608.18153 v1, none with a journal reference.
+- **Sizes and gate fidelities:** Scaleway's Quandela page, dated 2025-11-21,
+  and Quandela's MosaiQ page, both read on 2026-12-23.
 
 See also: [the documentation index](README.md).

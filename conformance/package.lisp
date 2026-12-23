@@ -22,6 +22,10 @@
                 #:squeeze
                 #:displace
                 #:apply-network)
+  (:import-from #:cl-photonic/sources
+                #:make-photon-source
+                #:photon-source-inputs
+                #:photon-source-fewest-photons)
   (:import-from #:cl-photonic/matrices
                 #:make-complex-matrix
                 #:identity-matrix

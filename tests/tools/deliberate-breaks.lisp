@@ -44,9 +44,9 @@ only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
     (dolist (name '("package" "conditions" "streams" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
-                    "sampling" "hardware" "devices" "reports" "cl-photonic" "conformance/conformance"
-                    "tests/statistics" "tests/permanents" "tests/hafnians" "tests/photons" "tests/sampling"
-                    "tests/gaussian" "tests/hardware" "tests/devices" "tests/reports"))
+                    "sampling" "sources" "hardware" "devices" "reports" "cl-photonic" "conformance/conformance"
+                    "tests/statistics" "tests/permanents" "tests/hafnians" "tests/photons" "tests/sampling" "tests/sources"
+                    "tests/gaussian" "tests/hardware" "tests/devices" "tests/quandela" "tests/reports"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -586,9 +586,30 @@ with OLD replaced by NEW."
     ("lossy samples count the loss modes' photons in the network's modes"
      ((:edit "sampling" "(let ((mode (floor row d)))" "(let ((mode (mod (floor row d) modes)))"))
      (cl-photonic/tests::lossy-sampling-matches-exact cl-photonic/tests::sampling-known))
-    ("a bunched input goes to Clifford-Clifford, unsubstituted"
-     ((:edit "sampling" "(when (and (eq method :clifford-clifford) (not (collision-free-p input)))" "(when nil"))
-     (cl-photonic/tests::table-method-matches-exact cl-photonic/tests::sampled-patterns-are-possible))
+    ("a partly overlapping pair in one mode goes to Clifford-Clifford, unsubstituted"
+     ((:edit "sampling" "(when (and (eq method :clifford-clifford) (not (orthonormal-modes-p input-modes gram)))" "(when nil"))
+     (cl-photonic/tests::table-method-matches-exact cl-photonic/tests::substitution-needs-a-partial-overlap))
+    ("photons in different modes must not overlap partly either"
+     ((:edit "sampling" "while (= (aref input-modes j) (aref input-modes k))" "while t"))
+     (cl-photonic/tests::substitution-needs-a-partial-overlap))
+    ("only neighbouring photons in a mode are compared"
+     ((:edit "sampling" "for j from (1- k) downto 0" "for j from (1- k) downto (max 0 (1- k))"))
+     (cl-photonic/tests::substitution-needs-a-partial-overlap))
+    ("orthogonal photons in one mode fall back to the table"
+     ((:edit "sampling" "(or (<= overlap +overlap-tolerance+)
+                                      (<= (- 1 overlap) +overlap-tolerance+))" "(<= (- 1 overlap) +overlap-tolerance+)"))
+     (cl-photonic/tests::substitution-needs-a-partial-overlap))
+    ("a mode's several photons are entered once"
+     ((:edit "sampling" "nconc (make-list n :initial-element i)" "nconc (make-list (min n 1) :initial-element i)"))
+     (cl-photonic/tests::bunched-sampling-matches-exact cl-photonic/tests::sampled-patterns-are-possible))
+    ("the sampler's weights are the moduli, seen without drawing"
+     ((:edit "sampling" "(setf (aref weights i) (squared-modulus zr zi))" "(setf (aref weights i) (sqrt (squared-modulus zr zi)))"))
+     (cl-photonic/tests::algorithm-b-is-exact))
+    ("the uniform numbers are taken in another order"
+     ((:edit "sampling" "for i from (1- (length v)) downto 1
+          do" "for i from 1 below (length v)
+          do"))
+     (cl-photonic/tests::samples-keep-their-values))
     ("the :TABLE method draws every pattern alike"
      ((:edit "sampling" "(weights (map 'vector (lambda (e) (coerce (cdr e) 'double-float)) distribution))"
              "(weights (map 'vector (constantly 1d0) distribution))"))
@@ -810,7 +831,7 @@ with OLD replaced by NEW."
      ((:edit "devices" ":pattern (detect-pattern pattern detection)" ":pattern pattern"))
      (cl-photonic/tests::devices-threshold-records cl-photonic/tests::devices-samples-fit-exact-distribution))
     ("DETECT ignores the Gram matrix"
-     ((:edit "devices" "input count :gram (%gram device)" "input count :gram nil"))
+     ((:edit "devices" ":gram (%gram device) :random-state random-state" ":gram nil :random-state random-state"))
      (cl-photonic/tests::devices-samples-fit-exact-distribution cl-photonic/tests::devices-detect-matches-sampling))
     ("every record has its own timestamp"
      ((:edit "devices" ":timestamp time
@@ -1203,6 +1224,163 @@ with OLD replaced by NEW."
     ("the normal equations leave out the diagonal"
      ((:edit "hardware" "(loop for b of-type fixnum from a below p" "(loop for b of-type fixnum from (1+ a) below p"))
      (cl-photonic/tests::hardware-programming-keeps-its-bits))
+    ;; The sources layer (0.5.0).
+    ("the ratio b/a is taken for small g2 only, g2/2"
+     ((:edit "sources" "(/ g2 (+ (- 1 g2) (sqrt (max 0d0 (- 1 (* 2 g2))))))" "(/ g2 2)"))
+     (cl-photonic/tests::source-figures-known cl-photonic/tests::sources-match-fock-space))
+    ("a main photon is in the shared state with probability M, not its root"
+     ((:edit "sources" ":shared (sqrt overlap)" ":shared overlap"))
+     (cl-photonic/tests::sources-match-fock-space cl-photonic/tests::source-visibility-is-the-measured-one))
+    ("the visibility forgets that extra photons don't interfere"
+     ((:edit "sources" "(if (eq extra-photon :identical) 1d0 (/ 1 (expt (+ 1 (extra-ratio g2)) 2)))" "(progn extra-photon g2 1d0)"))
+     (cl-photonic/tests::source-visibility-is-the-measured-one cl-photonic/tests::ascella-visibility))
+    ("the visibility forgets g2"
+     ((:edit "sources" "(- (* (%overlap source) (interference-share (%g2 source) (%extra-photon source))) (%g2 source))"
+             "(* (%overlap source) (interference-share (%g2 source) (%extra-photon source)))"))
+     (cl-photonic/tests::source-visibility-is-the-measured-one))
+    ("an extra photon interferes like the main one"
+     ((:edit "sources" "(* extra (if identical hr dd))" "(* extra (+ (* 0 (if identical 1 0)) hr))"))
+     (cl-photonic/tests::sources-match-fock-space cl-photonic/tests::single-sum-matches-every-set))
+    ("a pair in the shared state misses its norm of 2"
+     ((:edit "sources" "(* shared 0.5d0 (- (* gr gr) (* gi gi)))" "(* shared (- (* gr gr) (* gi gi)))"))
+     (cl-photonic/tests::sources-match-fock-space))
+    ("a pair of one pulse is private or shared photon by photon"
+     ((:edit "sources" "(floored (* both (+ (* shared 0.5d0 (- (* gr gr) (* gi gi))) (* private dd dd))))"
+             "(floored (* both 0.5d0 (- (* hr hr) (* hi hi))))"))
+     (cl-photonic/tests::sources-match-fock-space))
+    ("private photons are left out of the single sum"
+     ((:edit "sources" "(hr (+ (* shared gr) (* private dd)))" "(hr (* shared gr))"))
+     (cl-photonic/tests::sources-match-fock-space cl-photonic/tests::sources-without-errors))
+    ("the product takes the coefficient of a power too few"
+     ((:edit "sources" "(after (* degree (- pulses i 1)))" "(after (* degree (max 0 (- pulses i 2))))"))
+     (cl-photonic/tests::sources-match-fock-space cl-photonic/tests::single-sum-matches-every-set))
+    ("a pair of sign vectors is counted once"
+     ((:edit "sources" "(if (evenp h) (- sum (* 2 last)) (+ sum (* 2 last)))" "(if (evenp h) (- sum last) (+ sum last))"))
+     (cl-photonic/tests::single-sum-matches-every-set))
+    ("a chunk of the single sum starts from the vector of ones"
+     ((:edit "sources" "initially (dotimes (j n) (add-line j (sign outer j) a-re a-im))" "initially (dotimes (j n) (add-line j 1d0 a-re a-im))"))
+     (cl-photonic/tests::pulse-sums-in-chunks))
+    ("the output's factorials are forgotten"
+     ((:edit "sources" "(coerce (factorial-product output) 'double-float)" "1d0"))
+     (cl-photonic/tests::sources-match-fock-space))
+    ("loss is kept out of the source"
+     ((:edit "sources" "(let* ((survival (min 1d0 largest))" "(let* ((survival 1d0)"))
+     (cl-photonic/tests::source-loss-moves-through-the-network))
+    ("any lossy network counts as lossless"
+     ((:edit "sources" "(<= (unitarity-deviation rest) *unitarity-tolerance*)" "t"))
+     (cl-photonic/tests::source-loss-moves-through-the-network cl-photonic/tests::fewest-photons-conditions))
+    ("in the sum over sets, a pulse's identical pair is told apart from the shared photons"
+     ((:edit "sources" "(list (* a b x) common common)" "(list (* a b x) own own)"))
+     (cl-photonic/tests::source-loss-moves-through-the-network))
+    ("in the sum over sets, an extra photon alone never happens"
+     ((:edit "sources" "(list (* b (- 1 a)) unlike)" "(list 0d0 unlike)"))
+     (cl-photonic/tests::source-loss-moves-through-the-network))
+    ("the probabilities of kept runs aren't divided by the chance to be kept"
+     ((:edit "sources" "(multiple-value-bind (f e) (kept-chance source survival)
+      (if lossless" "(multiple-value-bind (f e) (values 1d0 0)
+      (if lossless"))
+     (cl-photonic/tests::fewest-photons-conditions cl-photonic/tests::rare-runs-keep-their-probabilities))
+    ("clicks are kept by the number of photons behind them"
+     ((:edit "sources" "(delete-if (lambda (e) (< (reduce #'+ (car e)) fewest))
+                                   (detect-distribution counts detection))" "(detect-distribution counts detection)"))
+     (cl-photonic/tests::fewest-photons-conditions))
+    ("outcomes of more than one photon a pulse are scaled like the others"
+     ((:edit "sources" "(cond ((and (> photons (length (%inputs source))) e2)" "(cond ((and nil e2)"))
+     (cl-photonic/tests::rare-runs-keep-their-probabilities))
+    ("the ratios of the draw forget their last step"
+     ((:edit "sources" "(* (/ (aref next (1- k)) (reach (1- k))) (reach k))" "(reach k)"))
+     (cl-photonic/tests::reach-ratios-are-exact cl-photonic/tests::source-samples-match-exact))
+    ("the photons are drawn without the condition that enough survive"
+     ((:edit "sources" "(if (plusp needed)" "(if (progn needed nil)"))
+     (cl-photonic/tests::source-samples-known))
+    ("every main photon is sampled in the shared state"
+     ((:edit "sources" "(x (%shared source))
+         (shared '())" "(x (+ 1 (* 0 (%shared source))))
+         (shared '())"))
+     (cl-photonic/tests::source-samples-match-exact))
+    ("an extra photon is sampled in the shared state"
+     ((:edit "sources" "(when extra
+                     (push (list mode) others))" "(when extra
+                     (push mode shared))"))
+     (cl-photonic/tests::source-samples-match-exact))
+    ("samples that the detectors report too little of are kept"
+     ((:edit "sources" "when (>= (reduce #'+ pattern) fewest)" "when t"))
+     (cl-photonic/tests::source-samples-match-exact))
+    ("a source's inputs are its own list"
+     ((:edit "sources" "(copy-list (%inputs source)))" "(%inputs source))"))
+     (cl-photonic/tests::source-figures-known))
+    ("photons in states of their own count towards *PHOTON-LIMIT*"
+     ((:edit "sources" "(check-limit 'source-samples (length group)" "(check-limit 'source-samples (length chances)"))
+     (cl-photonic/tests::sources-limits))
+    ("a simulated device doesn't say that it takes photon sources"
+     ((:edit "devices" "(list :fock :gaussian :source))" "(list :fock :gaussian))"))
+     (cl-photonic/tests::devices-gaussian-input-known))
+    ("a device takes a source of any number of modes"
+     ((:edit "devices" "(and (photon-source-p input) (= (photon-source-modes input) modes))" "(photon-source-p input)"))
+     (cl-photonic/tests::devices-source-input-known))
+    ("a photon source with a Gram matrix is taken, and the matrix ignored"
+     ((:edit "devices" "(when gram
+             (argument-fail 'inject 'gram gram \"NIL: a photon source gives its photons' overlap itself\"))" ""))
+     (cl-photonic/tests::devices-source-input-known))
+    ("a source's rule counts photons, not a threshold device's clicks"
+     ((:edit "devices" "(source-samples (device-matrix device) input count
+                                              :detection detection"
+             "(source-samples (device-matrix device) input count
+                                              :detection :number-resolving"))
+     (cl-photonic/tests::devices-source-matches-sources))
+    ("a device's table for a source is of photon counts"
+     ((:edit "devices" "(source-distribution (device-matrix device) input :detection (%detection device))"
+             "(source-distribution (device-matrix device) input)"))
+     (cl-photonic/tests::devices-source-matches-sources))
+    ("a sample record takes a source of any number of modes"
+     ((:edit "devices" "((photon-source-p input) (photon-source-modes input))" "((photon-source-p input) (length pattern))"))
+     (cl-photonic/tests::devices-source-input-known))
+    ("a report of records leaves the source out"
+     ((:edit "reports" "((photon-source-p input) (export-photon-source input))" "((photon-source-p input) nil)"))
+     (cl-photonic/tests::reports-photon-sources))
+    ("a photon source report drops the kind of extra photon"
+     ((:edit "reports" ":extra-photon (photon-source-extra-photon source)" ":extra-photon :distinguishable"))
+     (cl-photonic/tests::reports-photon-sources))
+    ("a photon source report with a figure missing is read"
+     ((:edit "reports" "(= (length report) 15)" "t")
+      (:edit "reports" "(loop for name in (list* :modes :inputs figures)
+                       always (member name (rest report)))" "t"))
+     (cl-photonic/tests::reports-photon-source-errors))
+    ("the conformance suite doesn't know photon sources"
+     ((:edit "conformance/conformance" "'(:fock :gaussian :source)" "'(:fock :gaussian)"))
+     (cl-photonic/tests::broken-devices-are-caught))
+    ;; The Quandela presets (0.5.0).
+    ("Ascella's chip loses nothing"
+     ((:edit "hardware" "(loss (if transmission (- (* 10 (log transmission 10d0))) 0d0))" "(loss (if transmission 0d0 0d0))"))
+     (cl-photonic/tests::quandela-processors-known cl-photonic/tests::quandela-sources-known))
+    ("Ascella's couplers are given their reflectivity's angle, not its error"
+     ((:edit "hardware" "(- (asin (sqrt reflectivity)) (/ +pi+ 4))" "(- (/ +pi+ 4) (asin (sqrt reflectivity)))"))
+     (cl-photonic/tests::quandela-processors-known))
+    ("Belenos has Ascella's modes"
+     ((:edit "hardware" ":name \"Quandela Belenos (Thomas et al. 2026)\" :modes 24" ":name \"Quandela Belenos (Thomas et al. 2026)\" :modes 12"))
+     (cl-photonic/tests::quandela-processors-known))
+    ("Ascella's source leaves out the light its chip's model loses"
+     ((:edit "hardware" ":pulses 6 :mean-photons ,(/ 0.084d0 0.45d0)" ":pulses 6 :mean-photons 0.084d0"))
+     (cl-photonic/tests::quandela-sources-known))
+    ("Belenos's visibility is taken for its overlap"
+     ((:edit "hardware" ":g2 0.019d0 :overlap ,(overlap-from-visibility 0.923d0 0.019d0)" ":g2 0.019d0 :overlap 0.923d0"))
+     (cl-photonic/tests::quandela-sources-known))
+    ("a replaced figure stays in the source's list"
+     ((:edit "hardware" "(remove-if (lambda (figure) (member (first figure) given)) (mapcar" "(progn given (mapcar"))
+     (cl-photonic/tests::quandela-sources-known))
+    ("the presets hand out their own figures"
+     ((:edit "hardware" "(mapcar #'copy-list (getf preset :figures))" "(getf preset :figures)"))
+     (cl-photonic/tests::quandela-sources-known))
+    ("Altair's source is quietly Belenos's"
+     ((:edit "hardware" "(preset (or (rest (assoc name *quandela-sources*))" "(preset (or (rest (assoc (if (eq name :altair) :belenos name) *quandela-sources*))"))
+     (cl-photonic/tests::quandela-sources-known))
+    ("a simulated Ascella counts photons"
+     ((:edit "devices" "(eq (second (find :detectors (processor-sources processor) :key #'first))
+                                                  :threshold)" "nil"))
+     (cl-photonic/tests::quandela-devices-known))
+    ("the conformance suite takes any source in a record for the injected one"
+     ((:edit "conformance/conformance" "(expect (eq source (sample-record-input record)) \"the injected source\")" ""))
+     (cl-photonic/tests::broken-devices-are-caught))
 ))
 
 (defun undo-package-breaks ()

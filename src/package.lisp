@@ -219,6 +219,10 @@ them.")
                 #:gray-code
                 #:lowest-bit
                 #:advance-product)
+  ;; Shared with the sources layer, and not part of the interface.
+  (:intern #:hermitian-functions
+           #:lost-light
+           #:interference-distribution)
   (:export #:fock-state-p
            #:make-fock-state
            #:occupied-modes
@@ -311,6 +315,8 @@ quadrature moments.")
                 #:lossy-output-distribution
                 #:loss-dilation
                 #:*distinguishability-limit*)
+  ;; Shared with the sources layer, and not part of the interface.
+  (:intern #:clifford-clifford-sample)
   (:export #:sampling-methods
            #:boson-samples
            #:lossy-boson-samples
@@ -318,6 +324,69 @@ quadrature moments.")
 (setf (documentation (find-package '#:cl-photonic/sampling) t)
       "Boson sampling: Clifford-Clifford sampling, and sampling with
 loss and partial distinguishability.")
+
+(defpackage #:cl-photonic/sources
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/streams
+                #:sample-sources)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:copy-matrix
+                #:identity-matrix
+                #:matrix*
+                #:adjoint
+                #:unitarity-deviation
+                #:*unitarity-tolerance*
+                ;; internal arithmetic for the kernels
+                #:parts
+                #:make-parts
+                #:floored
+                #:part-exponent
+                #:larger-exponent
+                #:scaled-part
+                #:scaled-back
+                #:+chunk-terms+
+                #:sum-terms)
+  (:import-from #:cl-photonic/permanents
+                #:*photon-limit*
+                ;; internal: Gray codes
+                #:gray-code
+                #:lowest-bit)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:output-patterns
+                #:detection-types
+                #:detect-pattern
+                #:detect-distribution
+                #:loss-dilation
+                #:gram-matrix
+                #:*distinguishability-limit*
+                ;; internal: eigenvalues, and one set of photons
+                #:hermitian-functions
+                #:lost-light
+                #:interference-distribution)
+  (:import-from #:cl-photonic/sampling
+                ;; internal: one draw of a group of photons
+                #:clifford-clifford-sample)
+  (:export #:photon-source
+           #:photon-source-p
+           #:make-photon-source
+           #:photon-source-modes
+           #:photon-source-inputs
+           #:photon-source-mean-photons
+           #:photon-source-g2
+           #:photon-source-overlap
+           #:photon-source-extra-photon
+           #:photon-source-fewest-photons
+           #:source-visibility
+           #:overlap-from-visibility
+           #:source-probability
+           #:source-distribution
+           #:source-samples))
+(setf (documentation (find-package '#:cl-photonic/sources) t)
+      "Pulsed single-photon sources such as quantum dots, with their extra
+photons and partial overlap: exact probabilities, distributions and samples
+behind lossless and lossy networks, and the runs that hold enough photons.")
 
 (defpackage #:cl-photonic/hardware
   (:use #:cl #:cl-photonic/conditions)
@@ -341,6 +410,13 @@ loss and partial distinguishability.")
                 #:layout-modes
                 #:clements-decomposition
                 #:reck-decomposition)
+  (:import-from #:cl-photonic/sources
+                #:make-photon-source
+                #:photon-source-inputs
+                #:photon-source-mean-photons
+                #:photon-source-g2
+                #:photon-source-overlap
+                #:overlap-from-visibility)
   (:export #:phase-response
            #:make-phase-response
            #:phase-response-p
@@ -377,10 +453,12 @@ loss and partial distinguishability.")
            #:reconstruct-transfer-matrix
            #:quix-20-mode-processor
            #:alquor-processor
+           #:quandela-processor
+           #:quandela-source
            #:random-coupler-errors))
 (setf (documentation (find-package '#:cl-photonic/hardware) t)
       "Models of programmable photonic processors: processor
-descriptions, QuiX Quantum presets from their published figures,
+descriptions, QuiX Quantum and Quandela presets from their published figures,
 programming under imperfections and simulated characterisation.")
 
 (defpackage #:cl-photonic/devices
@@ -407,6 +485,12 @@ programming under imperfections and simulated characterisation.")
                 #:apply-network
                 #:gaussian-distribution
                 #:gaussian-samples)
+  (:import-from #:cl-photonic/sources
+                #:photon-source
+                #:photon-source-p
+                #:photon-source-modes
+                #:source-distribution
+                #:source-samples)
   (:import-from #:cl-photonic/hardware
                 #:processor-p
                 #:processor-name
@@ -417,7 +501,9 @@ programming under imperfections and simulated characterisation.")
                 #:programming-distance
                 #:program-unitary
                 #:characterise
-                #:quix-20-mode-processor)
+                #:processor-sources
+                #:quix-20-mode-processor
+                #:quandela-processor)
   (:export #:device
            #:device-name
            #:device-modes
@@ -440,6 +526,7 @@ programming under imperfections and simulated characterisation.")
            #:simulated-device-processor
            #:make-simulated-device
            #:make-quix-device
+           #:make-quandela-device
            #:sample-record
            #:make-sample-record
            #:sample-record-p
@@ -454,7 +541,8 @@ programming under imperfections and simulated characterisation.")
            #:records-distribution))
 (setf (documentation (find-package '#:cl-photonic/devices) t)
       "The device protocol, as generic functions every vendor
-architecture implements, its simulated QuiX device, and raw sample records.")
+architecture implements, its simulated QuiX and Quandela devices, and raw
+sample records.")
 
 (defpackage #:cl-photonic/reports
   (:use #:cl #:cl-photonic/conditions)
@@ -496,6 +584,16 @@ architecture implements, its simulated QuiX device, and raw sample records.")
                 #:gaussian-number-matrix
                 #:gaussian-pair-matrix
                 #:make-gaussian-state)
+  (:import-from #:cl-photonic/sources
+                #:photon-source-p
+                #:make-photon-source
+                #:photon-source-modes
+                #:photon-source-inputs
+                #:photon-source-mean-photons
+                #:photon-source-g2
+                #:photon-source-overlap
+                #:photon-source-extra-photon
+                #:photon-source-fewest-photons)
   (:export #:hom-dip
            #:interference-experiment
            #:line-graph
@@ -510,6 +608,8 @@ architecture implements, its simulated QuiX device, and raw sample records.")
            #:import-phase-setting
            #:export-gaussian-state
            #:import-gaussian-state
+           #:export-photon-source
+           #:import-photon-source
            #:write-report
            #:read-report))
 (setf (documentation (find-package '#:cl-photonic/reports) t)
@@ -529,6 +629,7 @@ fidelity reports and exported phase settings.")
         #:cl-photonic/photons
         #:cl-photonic/gaussian
         #:cl-photonic/sampling
+        #:cl-photonic/sources
         #:cl-photonic/hardware
         #:cl-photonic/devices
         #:cl-photonic/reports)

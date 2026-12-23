@@ -9,8 +9,8 @@ result as a report: a plain s-expression of lists, reals, strings,
 keywords, `t` and `nil`, with no arrays, structures or complex numbers,
 so that it can be printed, saved, read back by any Lisp and compared with
 `equal`. It also turns probability tables, sample lists, sample records
-and fidelities into reports, and exports a processor's phase setting and a
-Gaussian state as plain data and reads them back.
+and fidelities into reports, and exports a processor's phase setting, a
+Gaussian state and a photon source as plain data and reads them back.
 
 It is pure Common Lisp. It uses `common-lisp` and
 `cl-photonic/conditions`, and imports five symbols from
@@ -23,7 +23,9 @@ It is pure Common Lisp. It uses `common-lisp` and
 `processor-modes`, `processor-layout`, `processor-convention`,
 `element-phases`, `transfer-matrix`, `program-unitary`,
 `amplitude-fidelity`), nine from [`cl-photonic/devices`](devices.md)
-(`sample-record-p` and the eight `sample-record-` readers) and six from
+(`sample-record-p` and the eight `sample-record-` readers), nine from
+[`cl-photonic/sources`](sources.md) (`photon-source-p`, the seven readers of its
+figures and `make-photon-source`) and six from
 [`cl-photonic/gaussian`](gaussian.md) (`gaussian-state-p`,
 `gaussian-modes`, `gaussian-mean`, `gaussian-number-matrix`,
 `gaussian-pair-matrix`, `make-gaussian-state`).
@@ -234,7 +236,7 @@ deeper than 100 lists. Integers stay integers and every other real is a
 double-float; a complex matrix entry is the list (real imaginary). Each
 report's first element says what it is: `:hom-dip`, `:interference`,
 `:quantum-walk`, `:probability-table`, `:sample-list`, `:fidelity`,
-`:phase-setting` or `:gaussian-state`.
+`:phase-setting`, `:gaussian-state` or `:photon-source`.
 
 ### `report-p` *object*
 
@@ -272,7 +274,8 @@ its pattern, detection, device, phases, calibration, timestamp, input and
 simulated flag. Records whose calibration is not plain data are refused.
 An empty list gives `(:sample-list :count 0 :samples ())`. A record's
 Gaussian input is written as `export-gaussian-state` writes it, and
-`import-gaussian-state` reads it back.
+`import-gaussian-state` reads it back; a photon source is written and read back
+by `export-photon-source` and `import-photon-source`.
 
 ```lisp
 (sample-report '((1 1 0) (0 2 0)))
@@ -373,6 +376,29 @@ anything else, and the gaussian layer's `argument-error`, from
 ;; => 0.2715403174076219d0
 ```
 
+### `export-photon-source` *source*
+
+The photon source *source* of the [sources layer](sources.md) as a report of
+its figures.
+
+```lisp
+(export-photon-source (make-photon-source 2 '(0 1) :mean-photons 1/2 :g2 1/50 :overlap 9/10))
+;; => (:PHOTON-SOURCE :MODES 2 :INPUTS (0 1) :MEAN-PHOTONS 0.5d0 :G2 0.02d0
+;;     :OVERLAP 0.9d0 :EXTRA-PHOTON :DISTINGUISHABLE :FEWEST-PHOTONS 0)
+```
+
+### `import-photon-source` *report*
+
+The photon source that *report*, as `export-photon-source` writes it,
+describes, made by `make-photon-source`, which checks its figures. Signals
+`argument-error` naming *report* for anything else, and naming the figure for
+one that no source has.
+
+```lisp
+(photon-source-g2 (import-photon-source (export-photon-source (quandela-source :belenos))))
+;; => 0.019d0
+```
+
 ### `write-report` *report* `&optional` *stream*
 
 Writes *report* to *stream* (by default `*standard-output*`) as one
@@ -433,7 +459,7 @@ notes).
 
 ## How the layer is tested
 
-The cl-falsify suite `reports` has 19 tests: the HOM dip on balanced
+The cl-falsify suite `reports` has 21 tests: the HOM dip on balanced
 cells against (1 − s² exp(−(τ/τc)²))/2, on Haar-random and uniformly lossy
 2 x 2 matrices against the closed form and the photons layer, and its
 known reports; the interference experiment against the photons layer's
@@ -445,12 +471,13 @@ sites, weighted graphs and arrays; quantum-walk reports against the
 photons layer, with and without a processor; probability, sample,
 fidelity and phase-setting reports, and every report written and read
 back; Gaussian states and the records of a device with a Gaussian input
-written, read back and imported with the same moments within 1e-15, and
+written, read back and imported with the same moments within 1e-15, photon
+sources likewise with the same figures, and
 imports that are refused; `read-report` refusing `#.`, stray symbols, unfinished and
 non-report text; every argument error; hostile arguments; strict float
 traps; and a check that every export is tested and every import used.
 Under sb-cover every branch of `src/reports.lisp` is taken, and each of
-the 47 deliberate breaks of the layer in
+the deliberate breaks of the layer in
 `tests/tools/deliberate-breaks.lisp` is caught.
 
 ## Sources
