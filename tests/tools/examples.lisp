@@ -211,7 +211,7 @@ differences."
     (sb-ext:process-exit-code process)))
 
 (if (boundp 'cl-user::*examples-child*)
-    (asdf:load-system "cl-photonic")
+    (ql:quickload "cl-photonic/parallel" :silent t) ; for docs/parallel.md
     (let ((total 0))
       (dolist (file (directory (merge-pathnames "docs/*.md" (uiop:getcwd))))
         (incf total (child file)))

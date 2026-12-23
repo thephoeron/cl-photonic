@@ -13,7 +13,7 @@
 
 (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))
 (push (uiop:getcwd) asdf:*central-registry*)
-(ql:quickload "cl-photonic/tests" :silent t)
+(ql:quickload "cl-photonic/parallel-tests" :silent t)
 
 (defpackage #:cl-photonic/breaks (:use #:cl))
 (in-package #:cl-photonic/breaks)
@@ -35,7 +35,10 @@ NAME.lisp of the system."
   "Load the real source again, over whatever a break changed.  The
 DEFVARs of *UNITARITY-TOLERANCE*, *CELL-CONVENTION*, *PHOTON-LIMIT*,
 *DISTINGUISHABILITY-LIMIT*, *HAFNIAN-LIMIT* and *PURITY-TOLERANCE* set them
-only when they are unbound, so they are made unbound first."
+only when they are unbound, so they are made unbound first, and so are the
+variables of the tasks layer."
+  (makunbound 'cl-photonic/tasks:*runner*)
+  (makunbound 'cl-photonic/tasks:*least-work*)
   (makunbound 'cl-photonic/matrices:*unitarity-tolerance*)
   (makunbound 'cl-photonic/hafnians:*hafnian-limit*)
   (makunbound 'cl-photonic/gaussian::*purity-tolerance*)
@@ -43,10 +46,11 @@ only when they are unbound, so they are made unbound first."
   (makunbound 'cl-photonic/permanents:*photon-limit*)
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
-    (dolist (name '("package" "conditions" "streams" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
+    (dolist (name '("package" "conditions" "tasks" "streams" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
                     "sampling" "sources" "hardware" "devices" "reports" "cl-photonic" "conformance/conformance"
                     "tests/statistics" "tests/permanents" "tests/hafnians" "tests/photons" "tests/sampling" "tests/sources"
-                    "tests/gaussian" "tests/hardware" "tests/devices" "tests/quandela" "tests/reports"))
+                    "tests/gaussian" "tests/hardware" "tests/devices" "tests/quandela" "tests/reports"
+                    "tests/tasks" "parallel/workers" "parallel/lparallel"))
       (load (source name)))))
 
 (defun apply-break (form)
@@ -1381,6 +1385,78 @@ with OLD replaced by NEW."
     ("the conformance suite takes any source in a record for the injected one"
      ((:edit "conformance/conformance" "(expect (eq source (sample-record-input record)) \"the injected source\")" ""))
      (cl-photonic/tests::broken-devices-are-caught))
+    ;; 0.6.0: tasks and threads
+    ("a runner's results come back in reverse"
+     ((:edit "tasks" "      (run-tasks *runner* function count)" "      (reverse (run-tasks *runner* function count))"))
+     (cl-photonic/tests::map-tasks-keeps-the-order))
+    ("a loop that must stay in order is handed out"
+     ((:edit "tasks" "(if (and (not in-order) (spread-p count work inner))" "(if (and (or in-order t) (spread-p count work inner))"))
+     (cl-photonic/tests::map-tasks-keeps-the-order cl-photonic/tests::shared-numbers-stay-in-order))
+    ("loops too small to be worth it are handed out"
+     ((:edit "tasks" "(>= (* count work) *least-work*)" "t"))
+     (cl-photonic/tests::which-loop-is-handed-out))
+    ("an outer loop with fewer tasks than workers always keeps the inner ones from them"
+     ((:edit "tasks" "(>= count inner)" "t"))
+     (cl-photonic/tests::which-loop-is-handed-out cl-photonic/tests::one-level-of-tasks))
+    ("the parts of a cut tree are joined in the wrong places"
+     ((:edit "tasks" "(join-from 0 count +cut-depth+)" "(reduce join parts)"))
+     (cl-photonic/tests::trees-can-be-cut-anywhere cl-photonic/tests::any-order-gives-the-same-sums))
+    ("the two halves of a cut tree are swapped"
+     ((:edit "tasks" "(funcall join left right)" "(funcall join right left)"))
+     (cl-photonic/tests::trees-can-be-cut-anywhere))
+    ("the tree is cut unevenly, by the number of workers"
+     ((:edit "tasks" "(let ((middle (ash (+ low high) -1)))
+                     (cut low middle" "(let ((middle (min (1- high) (+ low (runner-workers *runner*)))))
+                     (cut low middle"))
+     (cl-photonic/tests::trees-can-be-cut-anywhere))
+    ("samples from a random stream take its numbers in turn"
+     ((:edit "streams" "(uniform-source operator (substream fork i) nil)" "(uniform-source operator (progn i fork) nil)"))
+     (cl-photonic/tests::any-order-gives-the-same-bits))
+    ("samples from a random state are said to come in any order"
+     ((:edit "streams" "(values (constantly (uniform-source operator random-state uniform)) nil)" "(values (constantly (uniform-source operator random-state uniform)) t)"))
+     (cl-photonic/tests::which-samples-can-be-in-any-order cl-photonic/tests::shared-numbers-stay-in-order))
+    ("the columns of the Jacobian share the drives they step"
+     ((:edit "hardware" "(let* ((d (copy-seq drives))" "(let* ((d drives)"))
+     (cl-photonic/tests::any-order-gives-the-same-bits))
+    ("click samples draw their numbers mode by mode"
+     ((:edit "gaussian" "(aref numbers (+ (* i modes) k)) before)" "(aref numbers (+ (* k count) i)) before)"))
+     (cl-photonic/tests::click-samples-in-turn))
+    ("click samples leave one probability of the table uncomputed"
+     ((:edit "gaussian" "(setf (gethash mask table) q))" "(setf (gethash mask table) (if (= mask 3) 1d0 q)))"))
+     (cl-photonic/tests::gaussian-samples-fit))
+    ("a worker doesn't see the caller's limits"
+     ((:edit "parallel/lparallel" "(progv *carried-variables* values" "(progn values"))
+     (cl-photonic/parallel-tests::workers-see-the-callers-variables cl-photonic/parallel-tests::a-samplers-errors))
+    ("one variable isn't carried to the workers"
+     ((:edit "parallel/lparallel" "    cl-photonic/hafnians:*hafnian-limit*
+" ""))
+     (cl-photonic/parallel-tests::no-variable-is-forgotten))
+    ("the caller gets the error of the highest task"
+     ((:edit "parallel/lparallel" "(< (car failure) (car failed)))" "(or (null condition) (> (car failure) (car failed))))"))
+     (cl-photonic/parallel-tests::threads-signal-the-first-error))
+    ("an error in a worker is lost"
+     ((:edit "parallel/lparallel" "    (when condition (error condition))" ""))
+     (cl-photonic/parallel-tests::threads-signal-the-first-error cl-photonic/parallel-tests::a-samplers-errors))
+    ("a block leaves out its last task"
+     ((:edit "parallel/lparallel" "(loop while (< i high)" "(loop while (< i (max (1+ low) (1- high)))"))
+     (cl-photonic/parallel-tests::threads-signal-the-first-error cl-photonic/parallel-tests::threads-give-the-same-bits))
+    ("a thread more than asked for"
+     ((:edit "parallel/lparallel" "(lparallel:make-kernel count" "(lparallel:make-kernel (1+ count)"))
+     (cl-photonic/parallel-tests::threads-end-with-the-body))
+    ("lparallel's own kernel is replaced"
+     ((:edit "parallel/lparallel" "(let ((kernel (lparallel:make-kernel count :name \"cl-photonic\")))"
+             "(let ((kernel (setf lparallel:*kernel* (lparallel:make-kernel count :name \"cl-photonic\"))))"))
+     (cl-photonic/parallel-tests::threads-end-with-the-body))
+    ("one worker keeps the ones around it"
+     ((:edit "parallel/workers" "(cond ((= count 1)
+         (let ((*runner* nil)) (funcall function)))" "(cond ((= count 1) (funcall function))"))
+     (cl-photonic/parallel-tests::workers-and-values))
+    ("no workers are taken for one"
+     ((:edit "parallel/workers" "`(integer 1 ,+most-workers+)" "`(integer 0 ,+most-workers+)"))
+     (cl-photonic/parallel-tests::workers-errors))
+    ("a Lisp without threads doesn't say so"
+     ((:edit "parallel/workers" "(warn 'method-substituted " "(list 'method-substituted "))
+     (cl-photonic/parallel-tests::a-lisp-without-threads))
 ))
 
 (defun undo-package-breaks ()
@@ -1434,10 +1510,13 @@ with OLD replaced by NEW."
         (unless falsified (incf unnoticed)))
       (undo-package-breaks)
       (restore)))
-  (let ((report (cl-falsify:run 'cl-photonic/tests:all :print nil)))
-    (format t "~&After restoring: ~:[the suite FAILS~;the whole suite passes~]~@[ (~{~(~A~)~^, ~})~].~%"
-            (cl-falsify:report-passed-p report)
-            (mapcar #'cl-falsify:result-name
-                    (remove-if-not (lambda (r) (member (cl-falsify:result-status r) '(:failed :errored)))
-                                   (cl-falsify:report-results report))))
-    (uiop:quit (if (and (zerop unnoticed) (cl-falsify:report-passed-p report)) 0 1))))
+  (let* ((reports (list (cl-falsify:run 'cl-photonic/tests:all :print nil)
+                        (cl-falsify:run 'cl-photonic/parallel-tests:all :print nil)))
+         (passed (every #'cl-falsify:report-passed-p reports)))
+    (format t "~&After restoring: ~:[a suite FAILS~;both whole suites pass~]~@[ (~{~(~A~)~^, ~})~].~%"
+            passed
+            (loop for report in reports
+                  append (mapcar #'cl-falsify:result-name
+                                 (remove-if-not (lambda (r) (member (cl-falsify:result-status r) '(:failed :errored)))
+                                                (cl-falsify:report-results report)))))
+    (uiop:quit (if (and (zerop unnoticed) passed) 0 1))))

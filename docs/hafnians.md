@@ -10,7 +10,7 @@ is pure Common Lisp. It uses `common-lisp` and `cl-photonic/conditions`, and
 imports `complex-matrix-p` from [`cl-photonic/matrices`](matrices.md), with
 nine internal helpers of the matrices and permanents layers for the
 [arithmetic](permanents.md#arithmetic-scaling-and-chunks) that the kernels
-share.
+share. Its sums can use several [threads](parallel.md), with the same results.
 
 ## What is computed
 
@@ -97,7 +97,8 @@ trapped, on entries of 10⁻¹⁰⁰ and a pair of 10⁻²⁰⁰ among ones. The
 added in fixed chunks along a fixed tree, 8 subsets a chunk for `:pairs` and
 2¹² sign vectors for `:signs`, as
 [permanents](permanents.md#arithmetic-scaling-and-chunks) are, so the order in
-which chunks are computed changes no bit. Under sb-cover 48 of the 54 branches
+which chunks are computed, by one [thread](parallel.md) or several, changes no
+bit. Under sb-cover 48 of the 54 branches
 of `src/hafnians.lisp` are taken. The six left belong to two inline
 functions, `flush` and `add-shifted-product`: sb-cover counts the separate
 copy of each that nothing calls, and not the copies inlined where they are

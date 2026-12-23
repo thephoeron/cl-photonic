@@ -417,6 +417,20 @@ level +SAMPLING-FAMILY-ALPHA+."
           (expect (every (lambda (s) (every (lambda (n) (<= n 1)) s)) a)))))
     (expect-equal '() (gaussian-samples state 0))))
 
+(deftest click-samples-in-turn
+    (:suite gaussian :trials 20
+     :claim "Samples of clicks, which go through the modes together, are the ones drawn one after another from the same uniform numbers, a number a mode: bit for bit the same decisions, in the same order")
+  (with-factors ((seed (seeds)) (modes (integers 1 5)) (count (integers 1 12)))
+    (let* ((prng (make-prng seed)) (numbers (prng-below prng (expt 2 40))) (drawn 0)
+           (state (prepared-state (loop repeat modes collect (/ (prng-below prng 10) 10d0))
+                                  (make-list modes :initial-element 0d0) (make-list modes :initial-element #C(0.3d0 0.1d0))
+                                  (random-contraction prng modes)))
+           (together (uniform-from numbers)) (alone (uniform-from numbers)))
+      (expect-equal (loop repeat count append (gaussian-samples state 1 :detection :threshold :uniform alone))
+                    (gaussian-samples state count :detection :threshold
+                                                  :uniform (lambda () (incf drawn) (funcall together))))
+      (expect-equal (* modes count) drawn :description "numbers drawn"))))
+
 ;;; ------------------------------------------------------------------
 ;;; Limits and hostile arguments
 

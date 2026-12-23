@@ -241,7 +241,8 @@ Drives whose transfer matrix best matches *target*: start from
 `mesh-drives` of *target*'s decomposition in the processor's layout and
 convention, then take up to *iterations* (default 20, an integer from 0
 to 10000) Levenberg-Marquardt steps on the programming distance, with a
-forward-difference Jacobian; a drive that would leave [0, 1000] stops
+forward-difference Jacobian, whose columns several [threads](parallel.md) can
+share; a drive that would leave [0, 1000] stops
 at the bound. Returns the drives, their distance and the starting
 distance. The final distance is never above the starting one. This is a
 generic local method, not QuiX's. With coupler errors some targets can't

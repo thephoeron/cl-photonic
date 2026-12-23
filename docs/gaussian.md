@@ -12,7 +12,9 @@ probabilities, distributions and samples. It uses `common-lisp` and
 `loop-hafnian` and `*hafnian-limit*` from [`cl-photonic/hafnians`](hafnians.md),
 and `fock-state-p`, `detection-types` and `output-patterns` from
 [`cl-photonic/photons`](photons.md). One internal function, the source of
-uniform numbers, comes from [`cl-photonic/streams`](streams.md).
+uniform numbers, comes from [`cl-photonic/streams`](streams.md), and two that
+estimate a hafnian's work from the hafnians layer. Tables and samples can use
+several [threads](parallel.md), with the same results.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them.
@@ -177,7 +179,10 @@ samples. For clicks, the probability that mode *k* is dark comes from the
 formula above, and a click is everything else.
 
 Each sample takes one uniform number a mode, so the same uniform sequence
-gives the same samples. The marginal states are mixed in general, so each
+gives the same samples. Samples of clicks draw all their numbers first, sample
+after sample, and then go through the modes together, so that each probability
+that a set of modes is dark is computed once for all of them. When one of them
+passes the limit on clicks, all the numbers have been drawn by then. The marginal states are mixed in general, so each
 probability needs a loop hafnian of twice the photon count.
 
 The tests compare 4000 samples of each kind with the exact distribution by

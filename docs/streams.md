@@ -46,7 +46,7 @@ was drawn from *stream*, which it leaves alone.
 ```
 
 A stream isn't meant to be drawn from by two threads at once. Give each its
-own substream.
+own substream, as the samplers do when they use [threads](parallel.md).
 
 ### `random-stream-p` *object*
 

@@ -2,7 +2,8 @@
 
 cl-photonic has one package per layer, a package for its conditions, and
 the top-level package `cl-photonic`, which exports every symbol the others
-export. The conformance suite is a system and a package of its own. The
+export. The conformance suite and the [threads](parallel.md) are each a system and a
+package of their own. The
 [README](../README.md#stable-surface) lists the symbols that are stable.
 Each layer uses only `common-lisp` and `cl-photonic/conditions`. A
 layer that builds on another imports just the symbols it needs from it, as
@@ -25,6 +26,7 @@ or with the layers it builds on.
 | [Devices](devices.md) | `cl-photonic/devices` |
 | [Reports](reports.md) | `cl-photonic/reports` |
 | [Conformance suite](conformance.md) | `cl-photonic/conformance`, a separate system |
+| [Threads](parallel.md) | `cl-photonic/parallel`, a separate system |
 
 [The model against Ascella's published results](ascella.md) compares the
 sources and hardware layers with a real machine, and says where they miss.

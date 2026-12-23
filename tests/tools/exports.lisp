@@ -14,19 +14,25 @@
 ;;;; is counted.  The top-level
 ;;;; package cl-photonic must export exactly the layers' symbols, and the
 ;;;; table of the stable surface in README.md must name exactly the symbols
-;;;; that the suite in tests/stable.lisp tests.  Prints each symbol that is
+;;;; that the suite in tests/stable.lisp tests.  The package
+;;;; cl-photonic/parallel, of a system of its own, must be documented the same
+;;;; way and not be re-exported.  Prints each symbol that is
 ;;;; missing and exits 1 if any is.
 
 (load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))
 (push (uiop:getcwd) asdf:*central-registry*)
-(ql:quickload "cl-photonic/tests" :silent t)
+(ql:quickload '("cl-photonic/tests" "cl-photonic/parallel") :silent t)
 
 (defpackage #:cl-photonic/exports (:use #:cl))
 (in-package #:cl-photonic/exports)
 
 (defparameter *layers*
   '("conditions" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian" "sampling"
-    "hardware" "devices" "reports" "streams" "sources"))
+    "hardware" "devices" "reports" "streams" "sources")
+  "The layers whose symbols cl-photonic exports too.")
+
+(defparameter *separate* '("parallel")
+  "The packages with a page of their own that it doesn't re-export.")
 
 (defun page-lines (file)
   "The lines of FILE, in lower case."
@@ -65,13 +71,13 @@ backquotes."
         append (mapcar (lambda (s) (string-downcase (symbol-name s))) symbols)))
 
 (let ((missing 0) (all '()))
-  (dolist (layer *layers*)
+  (dolist (layer (append *layers* *separate*))
     (let* ((package (find-package (format nil "CL-PHOTONIC/~:@(~A~)" layer)))
            (lines (page-lines (merge-pathnames (format nil "docs/~A.md" layer) (uiop:getcwd))))
            (symbols (externals package))
            (undocumented (remove-if (lambda (s) (named-p s lines)) symbols))
            (headed (count-if (lambda (s) (named-p s lines :headings-only t)) symbols)))
-      (setf all (append symbols all))
+      (unless (member layer *separate* :test #'string=) (setf all (append symbols all)))
       (format t "~&~A: ~D exported, ~D with a heading, ~D in a section~@[; missing: ~{~(~A~)~^, ~}~].~%"
               layer (length symbols) headed (- (length symbols) (length undocumented) headed)
               undocumented)

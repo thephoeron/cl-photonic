@@ -19,7 +19,8 @@ from [`cl-photonic/matrices`](matrices.md) (`complex-matrix-p`,
 [`cl-photonic/permanents`](permanents.md) (`permanent`,
 `*photon-limit*`), with eleven internal helpers of those two layers for the
 [arithmetic](permanents.md#arithmetic-scaling-and-chunks) that the kernels
-share.
+share. Its sums and tables can use several [threads](parallel.md), with the same
+results.
 
 Every example below was run against the library on SBCL 2.6.11; printed
 results are as SBCL prints them. The examples use a balanced beam

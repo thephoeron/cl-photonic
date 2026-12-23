@@ -7,7 +7,8 @@ formulas, both in Gray-code order, and sets the photon count past which
 the library refuses an exact permanent. It is pure Common Lisp. It uses
 `common-lisp` and `cl-photonic/conditions`, and imports `complex-matrix-p`
 from [`cl-photonic/matrices`](matrices.md), with eight internal helpers for
-the [arithmetic](#arithmetic-scaling-and-chunks) that the kernels share.
+the [arithmetic](#arithmetic-scaling-and-chunks) that the kernels share. Its
+sums can use several [threads](parallel.md), with the same results.
 
 The permanent of an *n*×*n* matrix *A* is the sum, over the permutations
 σ of 0 … *n*−1, of the products *a*₀,σ(0) *a*₁,σ(1) ⋯ *a*ₙ₋₁,σ(n−1): the
@@ -71,8 +72,8 @@ guard them in three ways:
 - **Fixed chunks.** The terms are added in chunks of 2¹², each starting from
   sums computed directly, and the chunks' sums are added along the binary tree
   that halves their range. Neither depends on anything but *n*, so the chunks
-  can be computed in any order and give the same bits: what a parallel run
-  (0.6.0 in the [roadmap](../ROADMAP.md)) will need.
+  can be computed in any order, by several [threads](parallel.md) too, and give
+  the same bits.
 
 The scaling is one pass over the lines, which is enough for matrices without
 zeros. A matrix that mixes zeros with entries many orders of magnitude apart
