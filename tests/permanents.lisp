@@ -305,7 +305,17 @@ size, with random signs."
         ;; every term holds one entry of the dark column, or of the dark row
         (expect (< (abs (- 1 (/ (realpart (p (cm '(1 1d-200) '(1 1d-200)))) 2d-200))) 1d-15) "a dark column")
         (expect (< (abs (- 1 (/ (realpart (p (cm '(1 1) '(1d-200 1d-200)))) 2d-200))) 1d-15) "a dark row")
-        (expect (< (abs (- 1 (/ (realpart (p (cm '(1d200 1) '(1 1d-200)))) 2))) 1d-14) "entries of 1e200 and 1e-200")))))
+        (expect (< (abs (- 1 (/ (realpart (p (cm '(1d200 1) '(1 1d-200)))) 2))) 1d-14) "entries of 1e200 and 1e-200")
+        ;; Two lines of ones, and 11 more with a single one, in the same place,
+        ;; among entries of 2^-90, so no line is scaled.  Some terms have 12
+        ;; factors of about 2^-90; the permanent, 13! 2^-900, is far below a rounding.
+        (dolist (transpose '(nil t))
+          (let ((m (make-complex-matrix 13 13)))
+            (dotimes (i 13)
+              (dotimes (j 13)
+                (setf (aref m (if transpose j i) (if transpose i j))
+                      (complex (if (or (< i 2) (zerop j)) 1d0 (scale-float 1d0 -90)) 0d0))))
+            (expect (< (abs (p m)) 1d-9) (format nil "products of 12 dark sums~:[~;, transposed~]" transpose))))))))
 
 ;;; ------------------------------------------------------------------
 ;;; F4.2  The photon limit

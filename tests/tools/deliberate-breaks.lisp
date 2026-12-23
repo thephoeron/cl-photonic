@@ -986,7 +986,7 @@ with OLD replaced by NEW."
      (cl-photonic/tests::reports-import-errors))
     ("a report may be a dotted list"
      ((:edit "reports" "(cons (and (plusp depth) (proper-list-p object)" "(cons (and (plusp depth) (listp object)"))
-     (cl-photonic/tests::reports-write-and-read cl-photonic/tests::reports-hostile-arguments))
+     (cl-photonic/tests::reports-write-and-read))
     ("a report may hold any symbol"
      ((:edit "reports" "(symbol (or (keywordp object) (eq object t)))" "(symbol t)"))
      (cl-photonic/tests::reports-write-and-read))

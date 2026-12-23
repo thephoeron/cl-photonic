@@ -388,7 +388,7 @@ taken. The two left are a Cholesky pivot that isn't positive, which no
 state gives, since *Q* = *G* + [[0, 0], [0, *I*]] is positive definite
 whenever *G* is positive semidefinite, and the
 semidefiniteness check finding a residual entry too large where every
-diagonal entry passed, which no test reaches. Each of the 9 deliberate
+diagonal entry passed, which no test reaches. Each of the deliberate
 breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
 ## Sources
