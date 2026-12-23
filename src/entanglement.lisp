@@ -571,7 +571,7 @@ of unlike sign, a^2 - b^2 = (a + b) (a - b), turn that into a Bell state."
           for z = (transition-amplitude network input
                                         (loop for k below 6 collect (cond ((< k 2) 2) ((= k m) 2) (t 0))))
           ;; a phase e^(ip) on mode M turns the amplitude z of its pair by 2 p
-          do (setf (aref shifts m m) (cis (- (/ (if (evenp m) 0 pi) 2) (/ (phase z) 2)))))
+          do (setf (aref shifts m m) (cis (- (if (evenp m) 0d0 (coerce (/ pi 2) 'double-float)) (/ (phase z) 2)))))
     (two-term-generator (matrix* (beside (identity-matrix 2) (balanced-splitter) (balanced-splitter)) shifts network)
                         input '((2 4) (3 5)) '(((2 2))))))
 
