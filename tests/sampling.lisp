@@ -464,7 +464,9 @@ matrix GRAM, through UNITARY, as a hash table of probabilities by pattern."
            (u3 (haar (prng-below prng (expt 2 40)) 3))
            (u4 (haar (prng-below prng (expt 2 40)) 4))
            (tr (random-contraction prng 3))
-           (gram (gram-matrix (random-states prng 3 2)))
+           (h (sqrt 0.5d0))
+           ;; every pair partly overlaps, with a complex triad phase
+           (gram (gram-matrix (list '(1 0) '(0.6d0 #C(0 0.8d0)) (list h h))))
            (cases
              (capturing-substitutions (substitutions)
                (list (list :overlapping-3 (boson-samples u3 '(2 1 0) +chi-squared-samples+ :uniform uniform :gram gram)
