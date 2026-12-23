@@ -575,13 +575,13 @@ the pulses' polynomial.  The second value is 0d0, for SUM-CHUNKS."
 (defun unitary-outcome (network source survival output kept-f kept-e)
   "The probability of OUTPUT, by number-resolving detection, for SOURCE's
 photons that survive with probability SURVIVAL and then go through the unitary
-NETWORK, over the probability KEPT-F 2^KEPT-E of a run that is kept."
+NETWORK, over the probability KEPT-F 2^KEPT-E of a run that is kept.  The
+pulses can hold as many photons as OUTPUT has."
   (let* ((n (reduce #'+ output))
          (inputs (%inputs source))
          (pulses (length inputs))
          (pulse (source-pulse source survival n)))
-    (cond ((> n (most-photons source)) 0d0)
-          ((zerop n)
+    (cond ((zerop n)
            (multiple-value-bind (f e)
                (scaled-product (make-list pulses :initial-element (pulse-none pulse)))
              (scaled-back (/ f kept-f) (- (+ e (* pulses (pulse-one-exponent pulse))) kept-e))))
@@ -659,12 +659,11 @@ loss may differ from mode to mode: the sum over every set of photons."
        (multiple-value-bind (f e) (scaled-product weights)
          (let ((weight (scaled-back (/ f kept-f) (- e kept-e)))
                (photons (reduce #'+ input)))
-           (when (plusp weight)
-             (loop for (pattern . p) in (interference-distribution
-                                         network lost-light input
-                                         (remove-if (lambda (p) (> (reduce #'+ p) photons)) patterns)
-                                         (gram-matrix states))
-                   do (incf (gethash pattern totals) (* weight (if (< p 1d-150) 0d0 p))))))))
+           (loop for (pattern . p) in (interference-distribution
+                                       network lost-light input
+                                       (remove-if (lambda (p) (> (reduce #'+ p) photons)) patterns)
+                                       (gram-matrix states))
+                 do (incf (gethash pattern totals) (* weight (if (< p 1d-150) 0d0 p)))))))
      source survival)
     (mapcar (lambda (p) (cons p (gethash p totals))) patterns)))
 
@@ -688,11 +687,11 @@ because no photon survives."
   "The distribution of the counts of number-resolving detectors for SOURCE
 through NETWORK (LIGHT-PATH), given that at least FEWEST-PHOTONS photons
 survive the uniform loss: patterns of at least that many photons only."
+  (check-limit operator (most-photons source) *distinguishability-limit* '*distinguishability-limit* 20)
   (let* ((fewest (%fewest-photons source))
-         (most (most-photons source))
+         (most (if (zerop survival) 0 (most-photons source)))
          (patterns (delete-if (lambda (p) (< (reduce #'+ p) fewest))
-                              (output-patterns (%modes source) (if (zerop survival) 0 most) :at-most t))))
-    (check-limit operator most *distinguishability-limit* '*distinguishability-limit* 20)
+                              (output-patterns (%modes source) most :at-most t))))
     (multiple-value-bind (f e) (kept-chance source survival)
       (if lossless
           (mapcar (lambda (p) (cons p (unitary-outcome network source survival p f e))) patterns)

@@ -5,8 +5,9 @@
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
 ;;;; The timing tables of docs/permanents.md, docs/photons.md,
-;;;; docs/sampling.md, docs/hafnians.md and docs/hardware.md, in Markdown, on
-;;;; any Lisp with Quicklisp installed.  From the repository root, on SBCL:
+;;;; docs/sampling.md, docs/hafnians.md, docs/hardware.md and docs/sources.md,
+;;;; in Markdown, on any Lisp with Quicklisp installed.  From the repository
+;;;; root, on SBCL:
 ;;;;   sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp
 ;;;; and on another Lisp, load this file.
 ;;;;
@@ -85,6 +86,15 @@ functions to time, one for each column."
   "One photon in each of the first PHOTONS of MODES modes."
   (make-fock-state modes (loop for i below photons collect i)))
 
+(defun pulses-like-belenos (pulses)
+  "A source of PULSES pulses into every other mode of twice as many, with the
+published figures of Belenos's, that keeps the runs of at least PULSES photons."
+  (let ((belenos (quandela-source :belenos)))
+    (make-photon-source (* 2 pulses) (loop for i below pulses collect (* 2 i))
+                        :mean-photons (photon-source-mean-photons belenos)
+                        :g2 (photon-source-g2 belenos) :overlap (photon-source-overlap belenos)
+                        :fewest-photons pulses)))
+
 (format t "~&~A ~A, ~A, *PHOTON-LIMIT* ~D, *DISTINGUISHABILITY-LIMIT* ~D, *HAFNIAN-LIMIT* ~D~%"
         (lisp-implementation-type) (lisp-implementation-version) (machine-version)
         *photon-limit* *distinguishability-limit* *hafnian-limit*)
@@ -140,7 +150,18 @@ functions to time, one for each column."
            (let* ((stream (make-random-stream n))
                   (u (random-unitary n :random-state stream))
                   (processor (make-processor n :coupler-errors (random-coupler-errors n 1/20 :random-state stream))))
-             (list (lambda () (program-unitary processor u :iterations 1)))))))
+             (list (lambda () (program-unitary processor u :iterations 1))))))
+  ;; docs/sources.md: N pulses with Belenos's published figures into every
+  ;; other mode of a Haar-random unitary of 2N modes, only runs with at least
+  ;; N photons kept: the probability of one photon in each of the first N
+  ;; modes, and one sample
+  (table "Photon sources" "Photons" '("One outcome" "One sample") '(2 4 6 8 9 10 11 12 13 14 16 18 20)
+         (lambda (n)
+           (let ((u (random-unitary (* 2 n) :random-state (make-random-stream n)))
+                 (source (pulses-like-belenos n))
+                 (stream (make-random-stream n)))
+             (list (lambda () (source-probability u source (first-modes n (* 2 n))))
+                   (lambda () (source-samples u source 1 :random-state stream)))))))
 (format t "~&TIMING-DONE~%")
 (finish-output)
 (uiop:quit 0)

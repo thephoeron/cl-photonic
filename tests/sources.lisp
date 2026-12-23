@@ -417,6 +417,9 @@ divided by their sum."
       (expect-equal '(source-probability 6 2)
                     (refusal (lambda () (source-probability lossy (pulses 3 :g2 0.1) '(1 1 0)))))
       (expect-equal '(source-distribution 3 2) (refusal (lambda () (source-distribution (identity-matrix 3) (pulses 3))))))
+    ;; before listing its patterns, of which this source has 32,247,603,683,100
+    (expect-equal '(source-distribution 24 13)
+                  (refusal (lambda () (source-distribution (identity-matrix 24) (quandela-source :belenos)))))
     (let ((*photon-limit* 2))
       (expect-equal '(source-samples 3 2) (refusal (lambda () (source-samples (identity-matrix 3) (pulses 3) 1))))
       (expect-equal :no-error (refusal (lambda () (source-samples (identity-matrix 3) (pulses 3 :overlap 0) 1)))
