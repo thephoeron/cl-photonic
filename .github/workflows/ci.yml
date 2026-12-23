@@ -109,9 +109,10 @@ jobs:
           grep -qx 'CL-PHOTONIC-PARALLEL-TESTS-PASSED' parallel.log
 
       - name: Run them with the later lparallel
-        # Not on ABCL, which atomics, needed by it, doesn't support, nor where
-        # there are no threads.
-        if: contains(fromJSON('["sbcl", "ccl", "ecl", "clasp"]'), matrix.lisp)
+        # Not on ABCL, which atomics, needed by it, doesn't support; nor on
+        # Clasp, whose compare-and-swap on vectors loses updates, so that it
+        # hung there (docs/parallel.md); nor where there are no threads.
+        if: contains(fromJSON('["sbcl", "ccl", "ecl"]'), matrix.lisp)
         timeout-minutes: 20
         env:
           NEWER_LPARALLEL: ${{ github.workspace }}/newer-lparallel

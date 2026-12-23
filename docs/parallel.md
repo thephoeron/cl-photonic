@@ -148,7 +148,8 @@ these:
 
 | Lisp | The release | The later sources (commit 0cb11aa) |
 |---|---|---|
-| SBCL, Clozure CL, ECL, Clasp | Yes, in CI | Yes, in CI |
+| SBCL, Clozure CL, ECL | Yes, in CI | Yes, in CI |
+| Clasp 3.0.1-432 | Yes, in CI | No: they can hang, a fault of Clasp's (below) |
 | ABCL | Yes, in CI | No: atomics, which they need, doesn't support ABCL |
 | LispWorks 8.1.2 for Windows | Not run | Yes, run by hand on 2026-12-23 |
 | CLISP (Ubuntu's package) | No threads: built without them | The same |
@@ -165,6 +166,19 @@ on one thread. The results are the same.
 ECL 21.2.1 crashed in 8 of 1110 fresh starts when the first workers of all started
 together; the cause isn't known. So there the first `with-workers` starts and ends
 one worker by itself before its own, and 1900 fresh starts then had no crash.
+
+On Clasp, use the release of lparallel. The later sources count waiting workers by
+compare-and-swap on a vector's element, and in Clasp 3.0.1-432 that loses updates:
+four threads adding 1 to an element 500,000 times each gave about 1,860,000 in place
+of 2,000,000, without any library. That would explain what was seen: one worker is
+left asleep while none is counted, and ending it never returns. The suite hung in
+both of its CI runs, and lparallel alone here in five tries of five, at the latest
+after 1,181 kernels.
+
+Clasp also keeps the memory of a thread that is joined after it has ended, as most
+workers are. With the release of lparallel a session here stopped after about 8,170
+uses of `with-workers` with four workers, at Linux's limit of 65,530 memory maps.
+One `with-workers` around all the work avoids that.
 
 ### LispWorks
 

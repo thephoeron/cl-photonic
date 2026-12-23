@@ -431,8 +431,8 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
 - **lparallel:** whether `preduce` combines in a fixed order wasn't checked,
   which is why cl-photonic fixes the order itself and doesn't use it. Its GitHub
   repository has changed since the Quicklisp release under the same version number;
-  the release and commit 0cb11aa of 2026-04-26 were tested, the latter not on ABCL,
-  where it doesn't load.
+  the release and commit 0cb11aa of 2026-04-26 were tested. The latter doesn't load
+  on ABCL, and can hang on Clasp, whose compare-and-swap on vectors loses updates.
   Whether bordeaux-threads could be made to load on CMUCL wasn't looked into.
 
 ## Sources
