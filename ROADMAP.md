@@ -1,7 +1,7 @@
 # cl-photonic roadmap
 
-This page plans cl-photonic from version 0.5 onward, and records what 0.2,
-0.3 and 0.4 settled. It covers what the library will compute next, how each new result
+This page plans cl-photonic from version 0.6 onward, and records what 0.2 to
+0.5 settled. It covers what the library will compute next, how each new result
 will be checked, and which vendors' processors it can model. The decisions
 it records are Colin's, made from 2026-12-19 to 2026-12-23. Everything here
 that depends on a vendor publishing something, or on a vendor's
@@ -10,14 +10,15 @@ commitment.
 
 ## Where cl-photonic stands
 
-Version 0.4.0 simulates linear optics exactly, with single photons, partly
-distinguishable ones up to 13 by default, or
-Gaussian light (squeezed, displaced and thermal), models QuiX Quantum's
-published processors, and has a stable device protocol with a conformance
-suite. It drives no real hardware.
+Version 0.5.0 simulates linear optics exactly, with single photons, partly
+distinguishable ones up to 13 by default, the light of a quantum-dot source, or
+Gaussian light (squeezed, displaced and thermal), models QuiX Quantum's and
+Quandela's published processors, and has a stable device protocol with a
+conformance suite. It drives no real hardware.
 
 - **Hardware:** presets for QuiX's 20-mode processor and for the published
-  envelope of Alquor 2.0 (8, 20 and 32 modes). No other vendor.
+  envelope of Alquor 2.0 (8, 20 and 32 modes), and for Quandela's Ascella,
+  Altair, Belenos and MosaiQ-24. No other vendor.
 - **Devices:** one protocol of generic functions, through which a device
   also says what it supports, and one implementation of it, the simulated
   device.
@@ -142,15 +143,27 @@ merges and tags.
    CLISP met. Incremental transfer matrices and a Cholesky solve were left out:
    they would change the drives' last digits, crosstalk breaks the incremental
    form, and typed loops alone made a step about nine times faster.
-4. **0.5.0, Quandela presets and simulated devices (D6).** Ascella, Altair
-   and Belenos from Scaleway's published figures, MosaiQ-24 from Quandela's,
-   and a quantum-dot source model (imperfect indistinguishability and
-   multi-photon emission). Every unsourced figure is marked as an
-   assumption, as the QuiX presets do. Gate: Belenos's 12 partly
-   distinguishable photons, so any one outcome's probability at 12 photons,
-   and samples of them. 0.4.0 gives both, in less than a tenth of a second
-   each on SBCL. A whole table is out of reach whatever the method: 12 photons
-   in 24 modes have 834,451,800 outcomes.
+4. **0.5.0, Quandela presets and simulated devices (D6) (built).** A new layer,
+   [photon sources](docs/sources.md), models a quantum dot's pulses: photons
+   that overlap only partly, extra photons, loss, and the rule that keeps only
+   the runs with enough photons. A device takes a source through `inject`, as it
+   takes a Gaussian state. [Presets](docs/hardware.md#presets) give the chips of
+   Ascella, Altair, Belenos and MosaiQ-24, and the sources of Ascella and
+   Belenos; no source figures were found for the other two, so they have no
+   default source. The figures come from papers more than from Scaleway's page,
+   which gives sizes and gate fidelities but no source, loss or chip figure, and
+   every unsourced one is marked as an assumption. The model is
+   [compared with Ascella's published results](docs/ascella.md): the 4- and
+   6-photon indistinguishability agree, the controlled-NOT doesn't quite, and
+   the gap isn't explained. Gate, met: for Belenos's figures, extra photons
+   included, samples of at least 12 detected photons in 0.02 s each, and any one
+   such outcome's probability in 1.2 s, on SBCL. This page used to say that 0.4.0
+   met the gate already. It left out the extra photons, which are in most of
+   Belenos's 12-photon runs and put two photons in one input mode. The sampler
+   now takes such inputs without a table, and one outcome takes a single sum
+   that grows with the photons detected, not with those the source might have
+   given. A whole table stays out of reach whatever the method: 12 photons in 24
+   modes have 834,451,800 outcomes.
 5. **0.6.0, structured parallelism (D7).** An optional system,
    `cl-photonic/parallel`, built on lparallel, that runs the chunked kernels
    of 0.3.0 and 0.4.0 where the Lisp has threads. The core stays
@@ -206,17 +219,18 @@ permission.
 Tiers: **preset** (a hardware model from published figures), **simulated
 device** (a preset behind the device protocol) and **live driver** (the
 protocol talking to real hardware). Quandela is the only vendor besides
-QuiX whose processors cl-photonic can model from published figures next:
-it publishes figures per processor and runs a public cloud. No vendor
+QuiX whose processors cl-photonic models from published figures: papers
+give figures per processor, though not for all of them, and it runs a public
+cloud. No vendor
 publishes a documented interface that a pure Lisp driver could use today.
 The list names only vendors whose processors cl-photonic plans to model.
 Continuous-variable and optimisation machines will be supported in separate
 libraries, not planned yet. Figures were read on 2026-12-19 unless marked.
 
-| Vendor | Hardware and published figures | Public access | Tier in 0.1.0 | Tier in reach without permission |
+| Vendor | Hardware and published figures | Public access | Tier in 0.5.0 | Tier in reach without permission |
 | --- | --- | --- | --- | --- |
 | [QuiX Quantum](https://www.quixquantum.com/product/alquor-2) | Alquor 2.0: 8, 20 or 32 modes, insertion loss under 4 dB, average amplitude fidelity over 90 %, 1,000 phase shifters; the 20-mode paper's figures. [Carina](https://tollbit.nextplatform.com/compute/2026/07/29/with-the-carina-system-quix-pushes-photonic-quantum-computing-forward/5280744), a measurement-based machine for DLR, has no published figures. | No API or SDK published. | Preset and simulated device | The same. |
-| [Quandela](https://www.scaleway.com/en/docs/quantum-computing/additional-content/quandela-qpus.md) | Ascella 6 photons in 12 modes, Altair 10 in 20, Belenos 12 in 24 (dual-rail), each with gate and readout fidelities (Scaleway, validated 2025-11-21). [MosaiQ-24](https://www.quandela.com/qpus/belenos/): 24 qubits, 48 modes. Quantum-dot sources. | Quandela Cloud, [Scaleway](https://www.scaleway.com/en/docs/quantum-computing/how-to/use-quandela-qpus/) and [OVHcloud](https://thequantuminsider.com/2026/04/17/ovhcloud-quandela-belenos-quantum-platform/), all through [Perceval](https://pypi.org/project/perceval-quandela/) (MIT, 1.3.2). | None | Preset and simulated device (0.5.0). |
+| [Quandela](https://www.scaleway.com/en/docs/quantum-computing/additional-content/quandela-qpus.md) | Ascella 6 photons in 12 modes, Altair 10 in 20, Belenos 12 in 24 (dual-rail), each with gate and readout fidelities, which are results of the whole machine, some of them after error mitigation (Scaleway, dated 2025-11-21, read again 2026-12-23). [MosaiQ-24](https://www.quandela.com/qpus/belenos/): 24 qubits, 48 modes. Quantum-dot sources, with figures in [papers](docs/hardware.md#sources) for Ascella and Belenos only. | Quandela Cloud, [Scaleway](https://www.scaleway.com/en/docs/quantum-computing/how-to/use-quandela-qpus/) and [OVHcloud](https://thequantuminsider.com/2026/04/17/ovhcloud-quandela-belenos-quantum-platform/), all through [Perceval](https://pypi.org/project/perceval-quandela/) (MIT, 1.3.2). | Preset and simulated device | The same. |
 | [ORCA Computing](https://nvidia.github.io/cuda-quantum/latest/using/backends/hardware/photonic.html) | PT Series time-bin interferometers with one or two fibre delay loops. [PT-2](https://arxiv.org/abs/2605.30935) samples photon-subtracted squeezed states with a photon-number-resolving detector. | A REST server per installation, programmed as input state, loop lengths and beam-splitter angles. Systems are on-premises. | None | A generic time-bin model (0.7.0) with 0.3.0's states. |
 | [Aegiq](https://thequantuminsider.com/2025/09/25/aegiq-commissions-photonic-quantum-computer-at-the-uks-nqcc/) | Artemis at the UK's NQCC, on a processor QuiX built in LioniX silicon nitride, with quantum-dot sources. Modes and qubits not published. | Remote circuits for NQCC users through [Lightworks](https://pypi.org/project/lightworks/) (Apache-2.0, 2.3.6). | None | A simulated device on the QuiX model, with its size as an assumption. |
 | [TuringQ](https://finance.sina.com.cn/tech/2026-09-13/doc-inirscya7880220.shtml) (Shanghai) | Gen3, unveiled 2026-09-12: thin-film lithium niobate chips with space-time multiplexing, claimed to scale to 10,000 photons and 1,000,000 modes per chip; waveguide loss 0.03 dB/cm, component insertion loss under 0.1 dB, fibre-to-chip coupling 0.9 dB per facet. Checked by Gaussian boson sampling. Source in Chinese. [Gen2](https://eu.36kr.com/en/p/3656992648650888) has no published processor figures. | A "Liangqing" cloud platform is named, with no access details. [DeepQuantum](https://pypi.org/project/deepquantum/) (Apache-2.0, 4.5.0) simulates, with no hardware link named. | None | Its loss figures could inform a generic preset; its Gaussian boson sampling needs 0.3.0. |
@@ -318,11 +332,11 @@ lparallel nor bordeaux-threads enters the core.
 | --- | --- | --- |
 | Exact permanents only; 25 photons at most | Permanents in chunks since 0.4.0, run in parallel by the optional system; opt-in approximate sampling past the limit, labelled as such | 0.6.0 |
 | Partly distinguishable photons: 8 at most | Done: 13 by default, by a faster method, so Belenos's 12 fit | 0.4.0 |
-| Clifford and Clifford's sampler needs one photon per input mode | Unchanged unless a vendor's inputs need it; the exact fallback stays | none planned |
+| Clifford and Clifford's sampler needs one photon per input mode | Done: it doesn't. The algorithm holds for photons that share a mode in identical or orthogonal states ([proof](docs/sampling.md#exact-boson-sampling)); only a partly overlapping pair in one mode needs the exact fallback, which stays | 0.5.0 |
 | One thread | The optional parallel system where the Lisp has threads | 0.6.0 |
 | No live device | See [Desiderata](#desiderata) | none promised |
 | CLISP and ABCL underflow in Gram-weighted permanents | Done: the kernels scale their input exactly, so no product comes near the smallest double-float | 0.4.0 |
-| Generic hardware model, not QuiX's own calibration | Stays: vendors don't publish calibration. Presets keep marking each assumption | none |
+| Generic hardware model, not the vendors' own calibration | Stays: vendors don't publish calibration. Presets keep marking each assumption | none |
 
 ## Decisions
 
@@ -346,9 +360,22 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
   devices.
 - **Quandela's circuit format:** read in Perceval's source only. Whether the
   cloud accepts anything but protocol-buffer circuits is unknown.
-- **Quandela's Canopus:** none of the pages read lists it.
-- **Scaleway's Quandela figures:** last validated 2025-11-21; they may be
+- **Quandela's Canopus:** Quandela's cloud page and 2026 catalogue list it, with
+  24 photons in 48 modes, and it isn't out yet: the catalogue says mid-2026 and
+  the cloud page, read on 2026-12-23, early 2027. No preset.
+- **Scaleway's Quandela figures:** dated 2025-11-21; they may be
   out of date.
+- **Belenos's source figures:** from papers by users who quote the platform's
+  own readings, in arXiv versions without a journal reference. Whether its
+  visibility is raw or corrected isn't said; the preset takes it as raw.
+- **Altair's and MosaiQ-24's sources:** no figure was found on Scaleway's
+  Quandela pages or on Quandela's site. Some may be published elsewhere.
+- **Ascella's controlled-NOT:** measured about three standard errors above the
+  model, unexplained.
+- **The 0.5.0 papers:** no published text was compared with its arXiv version,
+  except for the figures of Maring et al. that [the comparison](docs/ascella.md#sources)
+  names. Whether the sampler's proof for several photons in one mode is new wasn't
+  looked into.
 - **ORCA's PT-2:** the only paper read is arXiv:2605.30935 v2 (2026-06-01),
   with no journal reference or DOI, so there is no published version to
   compare. It gives no mode or photon counts.
@@ -370,7 +397,7 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
   and without loops; not proved beyond that.
 - **The click-probability rounding bound:** an estimate checked against the
   brute force, not a proof.
-- **LispWorks:** 0.4.0 was not run on it; CI covers seven other Lisps.
+- **LispWorks:** 0.5.0 was not run on it; CI covers seven other Lisps.
 - **TuringQ's figures:** from a Chinese-language news report of the Gen3
   launch, not from TuringQ's own pages.
 - **The vendor survey:** searches were in English, apart from one
@@ -419,7 +446,10 @@ table above.
   `screamer.asd`, README, CHANGELOG and LICENSE (MIT, one-clause, from Siskind
   and McAllester; maintained by Swapneil Singh; depends on alexandria,
   serapeum, trivia and iterate)
-- cl-photonic's own `src/` and `tests/`, and the timing tables in [docs/](docs/README.md), at version 0.1.0
+- cl-photonic's own `src/` and `tests/`, and the timing tables in [docs/](docs/README.md)
+- The papers behind the Quandela presets are listed with the
+  [hardware layer](docs/hardware.md#sources), and those behind the source model
+  with the [sources layer](docs/sources.md#sources)
 
 ## About this roadmap
 

@@ -21,11 +21,14 @@ records. It is pure Common Lisp. It uses `common-lisp` and
 from [`cl-photonic/sampling`](sampling.md) (`lossy-boson-samples`,
 `sample-distribution`), six from [`cl-photonic/gaussian`](gaussian.md)
 (`gaussian-state`, `gaussian-state-p`, `gaussian-modes`, `apply-network`,
-`gaussian-distribution`, `gaussian-samples`) and ten from [`cl-photonic/hardware`](hardware.md)
-(`processor-p`, `processor-name`, `processor-modes`,
+`gaussian-distribution`, `gaussian-samples`), five from
+[`cl-photonic/sources`](sources.md) (`photon-source`, `photon-source-p`,
+`photon-source-modes`, `source-distribution`, `source-samples`) and twelve
+from [`cl-photonic/hardware`](hardware.md)
+(`processor-p`, `processor-name`, `processor-modes`, `processor-sources`,
 `processor-element-count`, `transfer-matrix`, `mesh-drives`,
 `programming-distance`, `program-unitary`, `characterise`,
-`quix-20-mode-processor`).
+`quix-20-mode-processor`, `quandela-processor`).
 
 No live device is implemented: a live device needs a vendor's control
 software, which is outside this library. The protocol is written so that
@@ -167,10 +170,11 @@ Sets the light the device takes: the Fock state *input*, with the photons'
 internal states given by the Gram matrix *gram* as in the photons layer
 (indistinguishable photons when it is `nil`), or, on a device whose
 `device-input-types` include `:gaussian`, a Gaussian state of the
-[gaussian layer](gaussian.md), with no *gram*. Returns *input*. A simulated
-device checks a Fock state and *gram* as the sampling layer does, and
-takes a Gaussian state of its modes; with a Gaussian state and a *gram* it
-signals `argument-error`.
+[gaussian layer](gaussian.md), or, where they include `:source`, a photon source
+of the [sources layer](sources.md), either with no *gram*. Returns *input*. A
+simulated device checks a Fock state and *gram* as the sampling layer does, and
+takes a Gaussian state or a photon source of its modes; with either and a *gram*
+it signals `argument-error`.
 
 ```lisp
 (inject *device* '(1 1 0))
@@ -185,7 +189,8 @@ layer's `lossy-boson-samples` from its transfer matrix, loss included, and
 passes each through its detector model; *random-state* and *uniform* are
 as for the sampling layer. For a Gaussian input it draws them with the
 gaussian layer's `gaussian-samples` from the state through its transfer
-matrix (`apply-network`), for its detector model. Every record of one call
+matrix (`apply-network`), for its detector model, and for a photon source with
+the sources layer's `source-samples`. Every record of one call
 carries the same timestamp, read once from the device's clock.
 
 ```lisp
@@ -263,6 +268,30 @@ T
 
 (inject *device* '(1 1 0))
 ;; => (1 1 0)
+```
+
+For a photon source, a simulated device gives the sources layer's
+`source-distribution` through its transfer matrix, up to that layer's
+[photon limit](sources.md#limits), which counts the photons the pulses can hold.
+Belenos's 12 pulses can hold 24, so its table is refused, while its samples are
+not. `source-probability`, with the device's transfer matrix, gives one outcome:
+
+```lisp
+(defparameter *belenos* (make-quandela-device :belenos :clock (constantly 3975000000)))
+
+(< (nth-value 1 (program-device *belenos* (random-unitary 24 :random-state (make-random-stream 1)))) 1d-12)
+T
+
+(photon-source-p (inject *belenos* (quandela-source :belenos :fewest-photons 12)))
+T
+
+(mapcar #'sample-record-pattern (detect *belenos* 2 :random-state (make-random-stream 1)))
+((0 1 0 0 2 0 0 3 0 1 2 0 0 0 0 0 0 1 0 0 0 1 0 1)
+ (1 0 0 0 1 0 0 3 0 0 0 0 0 0 1 1 0 0 0 0 0 2 2 1))
+
+(exact-distribution *belenos*)
+;; signals PHOTON-LIMIT-EXCEEDED:
+;; EXACT-DISTRIBUTION: 24 photons exceed the limit of 13 for exact computation.
 ```
 
 ### `characterise-device` *device* `&key` *photons* *detector-noise* *random-state* *uniform*
@@ -346,7 +375,8 @@ operation may still work, and otherwise signals `photon-limit-exceeded`. A
 simulated device's limits are `*photon-limit*` and, with *gram*,
 `*distinguishability-limit*` if that is smaller; past the second it can
 still `detect` partly distinguishable photons in separate modes, but not
-give their exact distribution.
+give their exact distribution. The limit speaks of Fock states; for a photon
+source the [sources layer's](sources.md#limits) hold.
 
 ```lisp
 (device-photon-limit *device*)
@@ -371,13 +401,14 @@ NIL
 
 The kinds of light `inject` takes on the device, as a fresh list of
 keywords: `:fock` for Fock states, the default and the only kind before
-0.3.0, and `:gaussian` for Gaussian states of the
-[gaussian layer](gaussian.md). A device written for 0.2.0 is still
-described correctly by the default. A simulated device takes both.
+0.3.0, `:gaussian` for Gaussian states of the
+[gaussian layer](gaussian.md), and, since 0.5.0, `:source` for photon sources of
+the [sources layer](sources.md). A device written for 0.2.0 is still
+described correctly by the default. A simulated device takes all three.
 
 ```lisp
 (device-input-types *device*)
-(:FOCK :GAUSSIAN)
+(:FOCK :GAUSSIAN :SOURCE)
 
 (device-input-types (make-instance 'fixed-chip :name "Fixed chip"))
 (:FOCK)
@@ -432,6 +463,23 @@ alone, without detectors, so the detector model is the user's choice.
 8.665765577708824d-16
 ```
 
+### `make-quandela-device` *name* `&key` *detection* *clock*
+
+A simulated device on the hardware layer's `quandela-processor` of the name
+*name*: `:ascella`, `:altair`, `:belenos` or `:mosaiq-24`. *detection* defaults to
+`:threshold` for Ascella, whose detectors are published, and to
+`:number-resolving` for the others. Belenos mixes 16 detectors that count
+photons with 8 that only click, which a simulated device can't, so its default
+sees more than the machine does. Inject the hardware layer's `quandela-source`
+for the machine's own light, as with *belenos* above. A Fock state is ideal light
+that only the chip dims.
+
+```lisp
+(let ((device (make-quandela-device :ascella)))
+  (list (device-name device) (device-modes device) (device-detection device)))
+("Simulated Quandela Ascella" 12 :THRESHOLD)
+```
+
 ## Sample records
 
 ### structure `sample-record`
@@ -442,8 +490,8 @@ model), `sample-record-device` (the device's name), `sample-record-phases`
 (its phase setting, a vector of drives), `sample-record-calibration` (the
 calibration reference in effect), `sample-record-timestamp` (a universal
 time), `sample-record-input` (the input injected: a Fock state, or a
-Gaussian state, which the record keeps as it is, since nothing changes
-one) and
+Gaussian state or photon source, which the record keeps as it is, since nothing
+changes one) and
 `sample-record-simulated-p`; `sample-record-p` tests for one. Each record
 has its own copies, so changing the device afterwards changes no record.
 
@@ -453,8 +501,8 @@ A sample record, for a live device's implementation to return from
 `detect`. *pattern* is a list of non-negative integers (each 0 or 1 for
 threshold detection), *phases* a sequence of reals (kept as a vector of
 double-floats), *calibration* a property list, *timestamp* a universal
-time and *input* a Fock state or a Gaussian state of as many modes as
-*pattern*.
+time and *input* a Fock state, a Gaussian state or a photon source of as many
+modes as *pattern*.
 
 ```lisp
 (make-sample-record :pattern '(1 0 1) :device "My chip" :phases '(0 1/2) :timestamp 3975000000
@@ -500,7 +548,7 @@ no product comes near the smallest double-float
 
 ## How the layer is tested
 
-The cl-falsify suite `devices` has 21 tests: a lossless device programmed
+The cl-falsify suite `devices` has 23 tests: a lossless device programmed
 to a Haar-random unitary's mesh against the photons layer's distribution
 of that unitary, with both detector models; a lossy device with coupler
 errors, crosstalk and partial distinguishability against the photons
@@ -511,24 +559,25 @@ distribution for five inputs; records, threshold records and
 a Gaussian input, with `detect` against the gaussian layer's samples of the
 state through the transfer matrix from the same deviates and
 `exact-distribution` against its click table, or its refusal with
-number-resolving detectors;
+number-resolving detectors; a photon source, with `detect` and
+`exact-distribution` against the sources layer's from the same deviates;
 every operation on a device that implements none of the protocol; what
 devices say they support, and simulated devices held to their photon
 limits; errors
 of the lower layers signalled again under the device's operator; hostile
 arguments; strict float traps; and a check that every export is tested.
-Under sb-cover 74 of the 76 branches of `src/devices.lisp` are taken. The
-two left are the type check of a sample record's input slot, which since
-0.3.0 takes a Gaussian state as well as a list, failing; `make-sample-record`
+Under sb-cover 86 of the 88 branches of `src/devices.lisp` are taken. The
+two left are the type check of a sample record's input slot, which takes a
+Gaussian state or a photon source as well as a list, failing; `make-sample-record`
 checks the input first, so nothing reaches it. Each of the deliberate
 breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
 ## Sources
 
 The layer adds no physics of its own: its simulated device is the
-hardware layer's model sampled by the sampling layer, or by the gaussian
-layer for a Gaussian input, so its sources are those of
-[hardware](hardware.md), [sampling](sampling.md), [photons](photons.md)
-and [gaussian](gaussian.md).
+hardware layer's model sampled by the sampling layer, or by the gaussian or
+the sources layer for an input of theirs, so its sources are those of
+[hardware](hardware.md), [sampling](sampling.md), [photons](photons.md),
+[gaussian](gaussian.md) and [photon sources](sources.md).
 
 See also: [the documentation index](README.md).

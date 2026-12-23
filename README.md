@@ -2,15 +2,16 @@
 
 A Common Lisp framework for photonic quantum computing: simulation of
 programmable linear-optical processors, hardware models (QuiX Quantum's
-published processors first), and a vendor device protocol, meant as a
+and Quandela's published processors), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: version 0.4.0: faster and reproducible. Probabilities of [partly
-distinguishable photons](docs/photons.md#partial-distinguishability) up to 13
-photons where 8 was the limit, sampling and processor programming several times
-faster, [random streams](docs/streams.md) that give the same numbers on every
-Lisp, and a fix for the underflow that CLISP met in 0.3.0; built on 0.3.0's [Gaussian
-states](docs/gaussian.md) and 0.2.0's [stable surface](#stable-surface) for
+**Status: version 0.5.0: Quandela's processors and their light. A [photon
+source](docs/sources.md) with partly overlapping photons, extra photons and
+loss; [presets](docs/hardware.md#presets) and simulated devices for Ascella,
+Altair, Belenos and MosaiQ-24; and [a comparison](docs/ascella.md) with
+Ascella's published results, which the model matches in part. Built on 0.4.0's
+[random streams](docs/streams.md) and speed, 0.3.0's [Gaussian
+states](docs/gaussian.md), and 0.2.0's [stable surface](#stable-surface) for
 open-blackfire and [conformance suite](docs/conformance.md).** Every layer below is
 documented page by page in [docs/](docs/README.md), tested with
 cl-falsify, and measured for branch coverage on SBCL. What it does, layer by
@@ -38,6 +39,11 @@ layer:
   algorithm for indistinguishable, partially distinguishable and lossy
   photons, each sample from a substream of its own when a random stream is
   given, with χ² tests of the samples against the exact distributions.
+- **Photon sources**: a quantum dot's pulses, whose photons overlap only partly
+  and now and then come in twos, with loss and a rule that keeps only the runs
+  with enough photons; one outcome's probability by a single sum whose cost
+  grows with the photons detected, distributions and samples, each checked
+  against sums over every set of photons.
 - **Gaussian states**: squeezed, displaced and thermal light through
   lossless and lossy networks; exact photon-count and click probabilities,
   distributions and samples, each probability checked against a sum in the
@@ -45,25 +51,27 @@ layer:
 - **Hardware**: processor models with phase responses, thermal
   crosstalk, coupler errors and loss; programming a processor to a
   unitary by its mesh and by Levenberg-Marquardt refinement;
-  characterisation with shot and detector noise; and presets for QuiX
-  Quantum's published 20-mode processor and its announced Alquor 2.0.
+  characterisation with shot and detector noise; presets for QuiX
+  Quantum's published 20-mode processor and its announced Alquor 2.0, and for
+  Quandela's Ascella, Altair, Belenos and MosaiQ-24, the first and third with
+  their photon sources.
 - **Devices**: a protocol of generic functions that every vendor
   architecture's devices implement, a simulated device on any processor
   of the hardware layer, and sample records that keep each run's pattern,
   detector model, phases, calibration, timestamp and input. A device says
   which operations it supports, whether it can be programmed to any
   unitary, its photon and time limits, and whether it takes Gaussian
-  states as well as Fock states.
+  states and photon sources as well as Fock states.
 - **Reports**: the Hong-Ou-Mandel dip on any cell, multi-photon
   interference across a unitary programmed on a processor,
   continuous-time quantum walks, and every result, sample list, phase
-  setting and Gaussian state as a plain s-expression that can be written, read back without
-  evaluation and compared.
+  setting, Gaussian state and photon source as a plain s-expression that can be
+  written, read back without evaluation and compared.
 - **Conformance**: a separate system, `cl-photonic/conformance`, that runs
   any device through cl-falsify tests of what the protocol promises.
 
 - [docs/](docs/README.md): the API documentation, one page per layer.
-- [ROADMAP.md](ROADMAP.md): the plan from 0.3 on, how each new result will
+- [ROADMAP.md](ROADMAP.md): the plan from 0.6 on, how each new result will
   be derived and checked by brute force, vendor support, and the decisions
   behind it.
 - [notes/](notes/): how the library was planned and built: the approved
@@ -108,12 +116,14 @@ minor version may change it. The same goes for the arguments and return
 values that the table leaves out. Provisional exports include `device-operations`,
 `device-universal-p`, `device-photon-limit` and `device-time-limit`, new in
 0.2.0, `device-input-types` and the hafnians and Gaussian layers, new in
-0.3.0, the streams layer, new in 0.4.0, and the conformance suite, until
+0.3.0, the streams layer, new in 0.4.0, the sources layer and the Quandela
+presets, new in 0.5.0, and the conformance suite, until
 open-blackfire's back end calls them. 0.3.0 widened two stable calls without breaking them: `inject` and
 `make-sample-record` also take a Gaussian state as the input, and
 `exact-distribution` may return a rounding bound as a second value for one.
 0.4.0 widened one more: `detect` also takes a random stream for
-*random-state*, whose numbers are the same on every Lisp. The `stable` suite in `tests/stable.lisp` makes each call in the
+*random-state*, whose numbers are the same on every Lisp. 0.5.0 widened two
+again: `inject` and `make-sample-record` also take a photon source. The `stable` suite in `tests/stable.lisp` makes each call in the
 table and checks what it promises.
 
 ## Packages
@@ -130,12 +140,13 @@ table and checks what it promises.
 | `cl-photonic/photons` | Fock states, detection, loss, distinguishability |
 | `cl-photonic/gaussian` | squeezed, displaced and thermal light |
 | `cl-photonic/sampling` | boson sampling |
-| `cl-photonic/hardware` | processor models and QuiX presets |
+| `cl-photonic/sources` | photon sources with their errors |
+| `cl-photonic/hardware` | processor models, QuiX and Quandela presets |
 | `cl-photonic/devices` | the device protocol and sample records |
 | `cl-photonic/reports` | experiments and plain-data reports |
 | `cl-photonic/conformance` | the conformance suite, in its own system and not re-exported |
 
-Each of the eleven layers uses only `common-lisp` and
+Each of the twelve layers uses only `common-lisp` and
 `cl-photonic/conditions`. A layer that builds on another imports just the
 exported symbols it needs from it (the meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the hafnians layer imports one from the matrices layer, the
@@ -144,18 +155,23 @@ and two from the permanents layer, the Gaussian layer imports two from
 the matrices layer, two from the hafnians layer and three from the photons
 layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
-photons layer, and the hardware layer imports three from the matrices
-layer and eleven from the meshes layer, and the devices layer imports two
+photons layer, the sources layer imports seven from the matrices layer, one
+from the permanents layer and eight from the photons layer, the hardware layer
+imports three from the matrices layer, eleven from the meshes layer and six from
+the sources layer, the devices layer imports two
 from the meshes layer, one from the permanents layer, six from the photons
 layer, two from the sampling
-layer, six from the Gaussian layer and ten from the hardware layer, and the reports layer imports
+layer, six from the Gaussian layer, five from the sources layer and twelve from
+the hardware layer, and the reports layer imports
 five from the matrices layer, four from the photons layer, nine from the
-hardware layer, nine from the devices layer and six from the Gaussian layer), so each layer is usable
+hardware layer, nine from the devices layer, six from the Gaussian layer and nine
+from the sources layer), so each layer is usable
 alone or with the layers it builds on. Two sets of internal functions are
 shared the same way, by name: the kernels' arithmetic, which lives in the
 matrices and permanents layers, and the source of uniform numbers, which the
-matrices, hardware, sampling and Gaussian layers import from the streams
-layer. cl-photonic is pure Common Lisp, with no foreign libraries, and
+matrices, hardware, sampling, sources and Gaussian layers import from the
+streams layer. The sources layer also imports three helpers of the photons layer
+and Clifford and Clifford's sampler from the sampling layer. cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 
 ## Limits
@@ -165,7 +181,9 @@ does not depend on open-blackfire or protocol-phi.
   `*photon-limit*` photons (25 by default) the library signals
   `photon-limit-exceeded` instead of starting; with partially
   distinguishable photons, which take about *n*·4ⁿ steps, the limit is
-  `*distinguishability-limit*` (13 by default). Gaussian light needs loop hafnians, which take about
+  `*distinguishability-limit*` (13 by default). For a
+  [photon source](docs/sources.md#limits) that limit is on the photons detected
+  in one outcome, or on those the pulses can hold for a whole distribution. Gaussian light needs loop hafnians, which take about
   *n*⁵·2^(*n*/2) steps for *n* indices by the default method: past `*hafnian-limit*` (26 by
   default) indices the library refuses, which is 26 photons from a pure
   state and 13 from a mixed one, such as any state after loss. The timing
@@ -183,9 +201,13 @@ does not depend on open-blackfire or protocol-phi.
   mode to be identical or fully distinguishable; when two in one mode only
   partly overlap, samples are drawn from the exact distribution, with a
   `method-substituted` warning.
-- **The hardware model is generic.** It is built from QuiX Quantum's
-  published figures, not from QuiX's own calibration or compensation,
-  which are not published. Each figure a preset takes from no source is
+- **The hardware model is generic.** It is built from the vendors'
+  published figures, not from their own calibration or compensation,
+  which are not published. Quandela publishes no source figures that were found
+  for Altair and MosaiQ-24, so those presets come without a source. The one
+  machine the model was compared with is [Ascella](docs/ascella.md), and its
+  controlled-NOT was measured better than the model gives, which isn't
+  explained. Each figure a preset takes from no source is
   marked as an assumption in the preset's source list.
 - **No live device.** The device protocol has a simulated device only;
   a driver for QuiX's Alquor 2.0 waits for documentation of its
@@ -206,7 +228,9 @@ does not depend on open-blackfire or protocol-phi.
   kernels' arithmetic are the same in CI, but `log`, `sin` and `cos` may differ
   in the last digit, and so then may a random unitary or a processor's
   transfer matrix. From one version to the next the last digits may change, as
-  they do in 0.4.0.
+  they did in 0.4.0. In 0.5.0 inputs with two photons in one mode, in identical or
+  orthogonal states, give other samples than before for the same seed, since
+  they no longer need a table.
 
 ## Sources
 
@@ -228,6 +252,12 @@ what was read and what was not.
   processor), QuiX's Alquor 2.0 product page, Hörmann (the Poisson
   sampler; its text was not read), Rahimi-Keshari et al. (characterising
   a network with coherent light).
+- [Photon sources](docs/sources.md#sources): Ollivier et al. (visibility,
+  overlap and *g*²), read on 2026-12-23 in the arXiv version.
+- [Hardware](docs/hardware.md#sources) and
+  [the comparison with Ascella](docs/ascella.md#sources): Maring et al.
+  (Ascella), and the papers and pages behind Quandela's other presets, read on
+  2026-12-23, most of them in their arXiv versions.
 - [Hafnians](docs/hafnians.md#sources): Björklund (counting perfect
   matchings; extended here to loops), read on 2026-12-22.
 - [Gaussian states](docs/gaussian.md#sources): Hamilton et al. and Kruse et
@@ -279,11 +309,12 @@ tool on every other Lisp too:
 - `sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp`
   times one permanent by each formula, one probability of partially
   distinguishable photons with and without a lost photon, one boson sample, one
-  hafnian by each method and one step of programming a processor, each up to
+  hafnian by each method, one step of programming a processor, and one outcome
+  and one sample of a photon source, each up to
   the size this Lisp can finish, and prints Markdown tables (see
   [docs/permanents.md](docs/permanents.md), [docs/photons.md](docs/photons.md),
-  [docs/sampling.md](docs/sampling.md), [docs/hafnians.md](docs/hafnians.md) and
-  [docs/hardware.md](docs/hardware.md)). CI runs it on every Lisp for
+  [docs/sampling.md](docs/sampling.md), [docs/hafnians.md](docs/hafnians.md),
+  [docs/hardware.md](docs/hardware.md) and [docs/sources.md](docs/sources.md)). CI runs it on every Lisp for
   information.
 - `sbcl --non-interactive --no-userinit --load tests/tools/examples.lisp`
   runs every example in `docs/`, each page in a fresh SBCL, and prints
