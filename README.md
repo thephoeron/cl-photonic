@@ -339,7 +339,8 @@ workers and threads tools on every other Lisp too:
   information.
 - `sbcl --non-interactive --no-userinit --load tests/tools/workers.lisp`
   times eight long loops with one thread and with several workers, and checks that
-  every result has the same bits (see [docs/parallel.md](docs/parallel.md#times)).
+  every result has the same bits (see [docs/parallel.md](docs/parallel.md#times)). CI runs it at smaller sizes
+  where there are threads, for information.
 - `lw81.exe -build tests/tools/threads.lisp` runs both suites on a Lisp that CI
   doesn't cover, here LispWorks, and writes the report to `threads.log`.
 - `sbcl --non-interactive --no-userinit --load tests/tools/examples.lisp`
