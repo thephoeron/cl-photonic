@@ -8,12 +8,16 @@ setting, programming it to a unitary or a mesh, injecting an input,
 detecting, characterising it and, where it can, its exact output
 distribution. It implements the protocol for a simulated device on a
 processor of the [hardware layer](hardware.md), with the detector model
-set by the user, and returns raw sample records as the protocol's main
+set by the user, and for one with [feed-forward](#feed-forward), whose detectors
+choose networks mid-run. It returns raw sample records as the protocol's main
 output: every record keeps the full occupation of every mode
 as the detectors report it, and probability tables are computed from the
 records. It is pure Common Lisp. It uses `common-lisp` and
-`cl-photonic/conditions`, and imports two symbols from
-[`cl-photonic/meshes`](meshes.md) (`mesh-p`, `mesh-unitary`), one from
+`cl-photonic/conditions`, and imports four symbols from
+[`cl-photonic/matrices`](matrices.md) (`copy-matrix`, `identity-matrix`,
+`complex-matrix-p`, `ensure-unitary`), three from
+[`cl-photonic/meshes`](meshes.md) (`mesh-p`, `mesh-unitary`,
+`clements-decomposition`), one from
 [`cl-photonic/permanents`](permanents.md) (`*photon-limit*`), six from
 [`cl-photonic/photons`](photons.md) (`fock-state-p`, `detection-types`,
 `detect-pattern`, `detect-distribution`, `lossy-output-distribution`,
@@ -23,9 +27,13 @@ from [`cl-photonic/sampling`](sampling.md) (`lossy-boson-samples`,
 (`gaussian-state`, `gaussian-state-p`, `gaussian-modes`, `apply-network`,
 `gaussian-distribution`, `gaussian-samples`), five from
 [`cl-photonic/sources`](sources.md) (`photon-source`, `photon-source-p`,
-`photon-source-modes`, `source-distribution`, `source-samples`) and twelve
-from [`cl-photonic/hardware`](hardware.md)
-(`processor-p`, `processor-name`, `processor-modes`, `processor-sources`,
+`photon-source-modes`, `source-distribution`, `source-samples`), four from
+[`cl-photonic/adaptive`](adaptive.md) (`make-adaptive-program`,
+`adaptive-program-steps`, `adaptive-distribution`, `adaptive-samples`) and
+nineteen from [`cl-photonic/hardware`](hardware.md)
+(`make-processor`, `processor-convention`, `control-unit-p`,
+`control-unit-inputs`, `control-unit-outputs`, `control-unit-transmission`,
+`make-control-unit`, `processor-p`, `processor-name`, `processor-modes`, `processor-sources`,
 `processor-element-count`, `transfer-matrix`, `mesh-drives`,
 `programming-distance`, `program-unitary`, `characterise`,
 `quix-20-mode-processor`, `quandela-processor`).
@@ -163,6 +171,20 @@ with the hardware layer's `mesh-drives` and a unitary with
 #(1.5707963267948961d0 6.636865628050824d0 1.2309594173407747d0
   4.4505895925855405d0 1.5707963267948968d0 5.235987755982988d0)
 ```
+
+### `program-feed-forward` *device* *steps*
+
+Sets what the device's detectors decide while the light is on its way, after the
+network that `set-phases` or `program-device` gives it: *steps* is a list of property lists as
+[`make-adaptive-program`](adaptive.md#make-adaptive-program-network-steps-key-detection)
+takes them, whose networks are unitary. They stay set until the next call, and with `()` the
+device has no feed-forward, as at first. Returns a fresh list of the steps. Added in 0.7.0;
+only a device that [has feed-forward](#feed-forward) supports it.
+
+`device-phases` is about the first network alone. **Each record's phases are those of
+its own run,** so records of one call can differ in them. The phases between
+the modes that wait are those of the network the device was programmed to, which
+photon counting alone couldn't tell from others but a later network can.
 
 ### `inject` *device* *input* `&key` *gram*
 
@@ -480,6 +502,71 @@ that only the chip dims.
 ("Simulated Quandela Ascella" 12 :THRESHOLD)
 ```
 
+## Feed-forward
+
+### class `feed-forward-device`
+
+A `simulated-device` whose detectors decide, mid-run, what the light left goes through. Added in
+0.7.0. Its [control unit](hardware.md#control-units) is `feed-forward-device-control`.
+
+### `make-feed-forward-device` *processor* `&key` *name* *detection* *phases* *clock* *control*
+
+A device with feed-forward: `make-simulated-device`'s, with *control*, a control unit of the hardware layer, by
+default one without limits or delay. Until `program-feed-forward` gives it steps, it gives the
+records and distributions of that device, bit for bit.
+
+Here a photon in the first of three modes either is seen there or not, and the network
+on the other two follows:
+
+```lisp
+(defparameter *half* (let ((h (sqrt 0.5d0))) (make-complex-matrix 2 2 :initial-contents (list (list h h) (list h (- h))))))
+
+(defparameter *forward*
+  (make-feed-forward-device (make-processor 3) :control (quix-control-unit) :clock (constantly 3975000000)))
+
+(nth-value 1 (program-device *forward* (embed-unitary *half* '(0 1) 3)))
+2.287290701519731d-16
+
+(length (program-feed-forward *forward* (list (list :read '(0) :to '(1 2)
+                                                    :network (lambda (record) (if (equal record '(1)) *half* nil))))))
+1
+
+(inject *forward* '(1 0 1))
+(1 0 1)
+
+(remove-if (lambda (entry) (< (cdr entry) 1/100)) (exact-distribution *forward*))
+(((1 1 0) . 0.2496475761364132d0) ((1 0 1) . 0.2496475761364132d0) ((0 1 1) . 0.4985912981662899d0))
+
+(loop for record in (detect *forward* 3 :random-state (make-random-stream 4))
+      collect (list (sample-record-pattern record) (subseq (sample-record-phases record) 6)))
+(((1 0 1) #(1.5707963267948966d0 3.141592653589793d0))
+ ((0 1 1) #(3.141592653589793d0 6.283185307179586d0))
+ ((0 1 1) #(3.141592653589793d0 6.283185307179586d0)))
+```
+
+The sums fall short of 1/4 and 1/2 by the light that waiting costs. The last two phases of each record are those of the
+network its own reading chose.
+
+**What is simulated.** The processor is the first network. The control unit then reads
+detectors and sets the phase shifters of one more mesh for each step with a
+network. A mesh on *k* modes has *k*(*k* − 1) of them, before its beam splitters, and gives any unitary up to a phase
+on each output. So does a processor whose cells are `:ps-then-tbs`. Such a phase doesn't matter
+when the mode is read next. When a later step takes the mode, that step's mesh is set to
+undo it, so the light meets the networks that were asked for. The later meshes are ideal.
+
+- **Phases.** A record's phases are the processor's drives and then, for each step with a network, its mesh's
+  phases in radians: a step that returns `nil` has those of the identity.
+- **The control unit.** A step with a network makes the light wait once, which costs what
+  `control-unit-transmission` says, beside the step's own `:transmission`. A program that needs more inputs, one for each mode read before the last
+  network is chosen, or more outputs, *k*(*k* − 1) for each network, than the unit has signals `argument-error`, and the steps set before stay.
+- **Step functions** are called from the caller's thread only, once for each reading met in a call, and must return
+  unitary matrices or `nil`: `not-unitary` is signalled by the `detect` or `exact-distribution` that asked.
+- **Gaussian input.** With steps set, `detect` signals `unsupported-operation`, since the adaptive layer has no Gaussian samples yet;
+  `exact-distribution` gives the clicks' table.
+- **The photon limit** with steps set is at most `*distinguishability-limit*`, which bounds the exact distribution of a device with loss.
+
+[A worked example](heralded-experiments.md#a-qubit-rotated-by-measurement) rotates a qubit by measurement.
+
 ## Sample records
 
 ### structure `sample-record`
@@ -487,7 +574,7 @@ that only the chip dims.
 One run of a device, with the readers `sample-record-pattern` (what the
 detectors reported in each mode), `sample-record-detection` (the detector
 model), `sample-record-device` (the device's name), `sample-record-phases`
-(its phase setting, a vector of drives), `sample-record-calibration` (the
+(its phase setting in that run, a vector of drives), `sample-record-calibration` (the
 calibration reference in effect), `sample-record-timestamp` (a universal
 time), `sample-record-input` (the input injected: a Fock state, or a
 Gaussian state or photon source, which the record keeps as it is, since nothing
@@ -548,7 +635,7 @@ no product comes near the smallest double-float
 
 ## How the layer is tested
 
-The cl-falsify suite `devices` has 23 tests: a lossless device programmed
+The cl-falsify suite `devices` has 33 tests: a lossless device programmed
 to a Haar-random unitary's mesh against the photons layer's distribution
 of that unitary, with both detector models; a lossy device with coupler
 errors, crosstalk and partial distinguishability against the photons
@@ -563,7 +650,10 @@ number-resolving detectors; a photon source, with `detect` and
 `exact-distribution` against the sources layer's from the same deviates;
 every operation on a device that implements none of the protocol; what
 devices say they support, and simulated devices held to their photon
-limits; errors
+limits; a device with feed-forward against a simulated one while it has no steps, bit
+for bit, and with steps against the adaptive layer on the unitary asked for, with loss, delay and
+every layout and convention; the phases of each record, from which the run's network is built again
+and gives the record's probability; its control unit's limits and its refusals; errors
 of the lower layers signalled again under the device's operator; hostile
 arguments; strict float traps; and a check that every export is tested.
 Under sb-cover 86 of the 88 branches of `src/devices.lisp` are taken. The

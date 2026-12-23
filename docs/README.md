@@ -22,6 +22,9 @@ or with the layers it builds on.
 | [Gaussian states](gaussian.md) | `cl-photonic/gaussian` |
 | [Sampling](sampling.md) | `cl-photonic/sampling` |
 | [Photon sources](sources.md) | `cl-photonic/sources` |
+| [Heralded sources](heralding.md) | `cl-photonic/heralding` |
+| [Adaptive networks](adaptive.md) | `cl-photonic/adaptive` |
+| [Entangled states](entanglement.md) | `cl-photonic/entanglement` |
 | [Hardware](hardware.md) | `cl-photonic/hardware` |
 | [Devices](devices.md) | `cl-photonic/devices` |
 | [Reports](reports.md) | `cl-photonic/reports` |
@@ -29,7 +32,42 @@ or with the layers it builds on.
 | [Threads](parallel.md) | `cl-photonic/parallel`, a separate system |
 
 [The model against Ascella's published results](ascella.md) compares the
-sources and hardware layers with a real machine, and says where they miss.
+sources and hardware layers with a real machine, and
+[the model against two experiments with heralded light](heralded-experiments.md) does so for
+the heralding and entanglement layers. Both say where the model misses.
+
+## What builds on what
+
+The layers in order, as a Hasse diagram: a layer uses, directly or through
+others, exactly the layers that a path leads down to. A line is left out when a longer path says the same. Below all of them is `cl-photonic/conditions`.
+
+```mermaid
+graph BT
+  streams --> matrices
+  matrices --> meshes
+  matrices --> permanents
+  permanents --> hafnians
+  permanents --> photons
+  hafnians --> gaussian
+  photons --> gaussian
+  photons --> sampling
+  sampling --> sources
+  gaussian --> heralding
+  sources --> heralding
+  meshes --> adaptive
+  gaussian --> adaptive
+  sources --> adaptive
+  adaptive --> entanglement
+  meshes --> hardware
+  heralding --> hardware
+  hardware --> devices
+  adaptive --> devices
+  devices --> reports
+```
+
+The internal package `cl-photonic/tasks`, which every layer with a long loop uses, is left out.
+
+## About these pages
 
 How each layer was planned and built is in [notes/](../notes/).
 

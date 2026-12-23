@@ -1,16 +1,22 @@
 # cl-photonic
 
 A Common Lisp framework for photonic quantum computing: simulation of
-programmable linear-optical processors, hardware models (QuiX Quantum's
-and Quandela's published processors), and a vendor device protocol, meant as a
+programmable linear-optical processors and of measurement-based machines' parts, hardware models (QuiX Quantum's
+and Quandela's published processors, and PsiQuantum's components), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: version 0.6.0: [threads](docs/parallel.md), in an optional system.
-Inside `(with-workers (4) ...)` the long loops run on four threads, 1.8 to 4 times
-faster on a four-core machine with SBCL, and every result has the same bits as on one
-thread. Built on 0.5.0's [photon sources](docs/sources.md) and Quandela
-[presets](docs/hardware.md#presets), [compared](docs/ascella.md) with Ascella's
-published results, which the model matches in part; 0.4.0's
+**Status: version 0.7.0: heralded photons and feed-forward, the parts of
+measurement-based machines. [Pair sources](docs/heralding.md) with heralds and
+many tries; [networks that detectors choose](docs/adaptive.md) while the light is on
+its way, with exact probabilities and samples; [Bell and GHZ states, fusion and
+fidelities](docs/entanglement.md); and a [device with
+feed-forward](docs/devices.md#feed-forward). New presets: QuiX's 12-mode chip and
+control unit, and PsiQuantum's pair source and components, [held to two
+published experiments](docs/heralded-experiments.md), of which the model
+matches one closely and overrates the other. Built on 0.6.0's
+[threads](docs/parallel.md), in an optional system; 0.5.0's [photon
+sources](docs/sources.md) and Quandela [presets](docs/hardware.md#presets),
+[compared](docs/ascella.md) with Ascella's published results; 0.4.0's
 [random streams](docs/streams.md) and speed; 0.3.0's [Gaussian
 states](docs/gaussian.md); and 0.2.0's [stable surface](#stable-surface) for
 open-blackfire and [conformance suite](docs/conformance.md).** Every layer below is
@@ -49,16 +55,27 @@ layer:
   lossless and lossy networks; exact photon-count and click probabilities,
   distributions and samples, each probability checked against a sum in the
   Fock basis; quadrature moments for import and export only.
+- **Heralded sources**: photon pairs of a given purity whose one photon
+  announces the other, what a heralded pulse holds, and the first of many
+  tries; as a photon source, or as a Gaussian state that leaves nothing out.
+- **Adaptive networks**: feed-forward, where detectors read some modes and
+  choose the network the rest goes through; probabilities, tables and samples, all
+  exact, for lossy networks and partly distinguishable photons too, each checked
+  against taking the steps one by one.
+- **Entangled states**: six published generators of heralded Bell and GHZ
+  states, type-I and type-II fusion, and the fidelity with a Bell, GHZ or cluster
+  state from photon counts alone.
 - **Hardware**: processor models with phase responses, thermal
   crosstalk, coupler errors and loss; programming a processor to a
   unitary by its mesh and by Levenberg-Marquardt refinement;
   characterisation with shot and detector noise; presets for QuiX
-  Quantum's published 20-mode processor and its announced Alquor 2.0, and for
+  Quantum's published 12-mode and 20-mode processors, its announced Alquor 2.0 and its
+  control unit, for
   Quandela's Ascella, Altair, Belenos and MosaiQ-24, the first and third with
-  their photon sources.
+  their photon sources, and for PsiQuantum's pair source and components.
 - **Devices**: a protocol of generic functions that every vendor
   architecture's devices implement, a simulated device on any processor
-  of the hardware layer, and sample records that keep each run's pattern,
+  of the hardware layer, with or without feed-forward, and sample records that keep each run's pattern,
   detector model, phases, calibration, timestamp and input. A device says
   which operations it supports, whether it can be programmed to any
   unitary, its photon and time limits, and whether it takes Gaussian
@@ -75,7 +92,7 @@ layer:
   lparallel, with the same results bit for bit.
 
 - [docs/](docs/README.md): the API documentation, one page per layer.
-- [ROADMAP.md](ROADMAP.md): the plan from 0.7 on, how each new result will
+- [ROADMAP.md](ROADMAP.md): the plan from 0.8 on, how each new result will
   be derived and checked by brute force, vendor support, and the decisions
   behind it.
 - [notes/](notes/): how the library was planned and built: the approved
@@ -121,7 +138,8 @@ values that the table leaves out. Provisional exports include `device-operations
 `device-universal-p`, `device-photon-limit` and `device-time-limit`, new in
 0.2.0, `device-input-types` and the hafnians and Gaussian layers, new in
 0.3.0, the streams layer, new in 0.4.0, the sources layer and the Quandela
-presets, new in 0.5.0, the parallel system, new in 0.6.0, and the conformance
+presets, new in 0.5.0, the parallel system, new in 0.6.0, `program-feed-forward` and the heralding, adaptive and entanglement layers,
+new in 0.7.0, and the conformance
 suite, until open-blackfire's back end calls them. 0.3.0 widened two stable calls without breaking them: `inject` and
 `make-sample-record` also take a Gaussian state as the input, and
 `exact-distribution` may return a rounding bound as a second value for one.
@@ -145,13 +163,17 @@ table and checks what it promises.
 | `cl-photonic/gaussian` | squeezed, displaced and thermal light |
 | `cl-photonic/sampling` | boson sampling |
 | `cl-photonic/sources` | photon sources with their errors |
-| `cl-photonic/hardware` | processor models, QuiX and Quandela presets |
+| `cl-photonic/heralding` | heralded pair sources |
+| `cl-photonic/adaptive` | networks with feed-forward |
+| `cl-photonic/entanglement` | Bell and GHZ generators, fusion, fidelity |
+| `cl-photonic/hardware` | processor models, QuiX, Quandela and PsiQuantum presets |
 | `cl-photonic/devices` | the device protocol and sample records |
 | `cl-photonic/reports` | experiments and plain-data reports |
 | `cl-photonic/conformance` | the conformance suite, in its own system and not re-exported |
 | `cl-photonic/parallel` | threads, in their own system and not re-exported |
 
-Each of the twelve layers uses only `common-lisp` and
+The [documentation index](docs/README.md#what-builds-on-what) draws what builds on
+what. Each of the fifteen layers uses only `common-lisp` and
 `cl-photonic/conditions`. A layer that builds on another imports just the
 exported symbols it needs from it (the meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the hafnians layer imports one from the matrices layer, the
@@ -161,12 +183,19 @@ the matrices layer, two from the hafnians layer and three from the photons
 layer, the sampling layer imports three
 from the matrices layer, one from the permanents layer and five from the
 photons layer, the sources layer imports seven from the matrices layer, one
-from the permanents layer and eight from the photons layer, the hardware layer
-imports three from the matrices layer, eleven from the meshes layer and six from
-the sources layer, the devices layer imports two
+from the permanents layer and eight from the photons layer, the heralding layer
+imports one from the matrices layer, one from the photons layer, four from the
+Gaussian layer and one from the sources layer, the adaptive layer imports eight
+from the matrices layer, seven from the meshes layer, one from the permanents layer,
+nine from the photons layer, four from the Gaussian layer and five from the
+sources layer, the entanglement layer imports eight from the matrices layer, five
+from the photons layer, three from the Gaussian layer, two from the sources
+layer and one from the adaptive layer, the hardware layer
+imports three from the matrices layer, eleven from the meshes layer, six from
+the sources layer and one from the heralding layer, the devices layer imports four from the matrices layer, three
 from the meshes layer, one from the permanents layer, six from the photons
 layer, two from the sampling
-layer, six from the Gaussian layer, five from the sources layer and twelve from
+layer, six from the Gaussian layer, five from the sources layer, four from the adaptive layer and nineteen from
 the hardware layer, and the reports layer imports
 five from the matrices layer, four from the photons layer, nine from the
 hardware layer, nine from the devices layer, six from the Gaussian layer and nine
@@ -174,12 +203,14 @@ from the sources layer), so each layer is usable
 alone or with the layers it builds on. Three sets of internal functions are
 shared the same way, by name: the kernels' arithmetic, which lives in the
 matrices and permanents layers; the source of uniform numbers, which the
-matrices, hardware, sampling, sources and Gaussian layers import from the
+matrices, hardware, sampling, sources, Gaussian and adaptive layers import from the
 streams layer; and the numbered tasks of `cl-photonic/tasks`, an internal package
 that every layer with a long loop uses and that `cl-photonic/parallel` runs on
 threads. The sources layer also imports three helpers of the photons layer
 and, from the sampling layer, Clifford and Clifford's sampler and two estimates of
-its work; the Gaussian layer imports two estimates of a hafnian's work.
+its work; the Gaussian layer imports two estimates of a hafnian's work; and the
+adaptive layer imports 22 helpers of the photons, sampling and sources layers, so that
+its probabilities and samples are theirs.
 cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 
@@ -200,8 +231,8 @@ does not depend on open-blackfire or protocol-phi.
   [photons](docs/photons.md) and [sampling](docs/sampling.md) show the
   cost.
 - **No quadrature measurement.** Gaussian light is only counted, by
-  number-resolving or threshold detectors. Homodyne detection, squeezing
-  inside a device and feed-forward belong to other libraries or later
+  number-resolving or threshold detectors. Homodyne detection and squeezing
+  inside a device belong to other libraries or later
   milestones ([ROADMAP.md](ROADMAP.md)). A device with number-resolving
   detectors gives no exact table for Gaussian light, whose patterns never
   end: `gaussian-distribution` gives one up to a photon cap, with the
@@ -210,13 +241,17 @@ does not depend on open-blackfire or protocol-phi.
   mode to be identical or fully distinguishable; when two in one mode only
   partly overlap, samples are drawn from the exact distribution, with a
   `method-substituted` warning.
+- **Feed-forward** gives no samples of Gaussian light yet, only its probabilities
+  and tables. Dark counts, detectors' dead time and phases that drift while the light waits are not
+  modelled, and no machine as a whole: there is no preset of QuiX's Carina or PsiQuantum's
+  Omega, whose figures aren't published.
 - **The hardware model is generic.** It is built from the vendors'
   published figures, not from their own calibration or compensation,
   which are not published. Quandela publishes no source figures that were found
-  for Altair and MosaiQ-24, so those presets come without a source. The one
-  machine the model was compared with is [Ascella](docs/ascella.md), and its
-  controlled-NOT was measured better than the model gives, which isn't
-  explained. Each figure a preset takes from no source is
+  for Altair and MosaiQ-24, so those presets come without a source. The model was compared with
+  [Ascella](docs/ascella.md), whose controlled-NOT was measured better than the model gives, and with
+  [two experiments](docs/heralded-experiments.md) on heralded light, one of which measured its GHZ
+  state far worse. Neither gap is explained. Each figure a preset takes from no source is
   marked as an assumption in the preset's source list.
 - **No live device.** The device protocol has a simulated device only;
   a driver for QuiX's Alquor 2.0 waits for documentation of its
@@ -267,6 +302,11 @@ what was read and what was not.
   [the comparison with Ascella](docs/ascella.md#sources): Maring et al.
   (Ascella), and the papers and pages behind Quandela's other presets, read on
   2026-12-23, most of them in their arXiv versions.
+- [Entangled states](docs/entanglement.md#sources), [adaptive
+  networks](docs/adaptive.md#sources) and [the two
+  experiments](docs/heralded-experiments.md#sources): Bartolucci et al. and Gubarev et al. (generators),
+  Bravyi, Gosset and Liu (sampling gate by gate), Chen et al. (a heralded GHZ state) and PsiQuantum's *Nature* paper,
+  read on 2026-12-23, most of them in their arXiv versions.
 - [Hafnians](docs/hafnians.md#sources): Björklund (counting perfect
   matchings; extended here to loops), read on 2026-12-22.
 - [Gaussian states](docs/gaussian.md#sources): Hamilton et al. and Kruse et

@@ -72,7 +72,7 @@ as well as what passed.
 | `simulated-samples-replay` | A simulated device returns the same patterns for the same *uniform* sequence. |
 | `detection-keeps-to-the-time-limit` | One `detect` of *runs* runs keeps to `device-time-limit`. |
 | `characterisation-is-recorded` | `characterise-device` returns a matrix of the device's modes and the calibration it then keeps. |
-| `bad-arguments-are-refused` | Phases, targets, inputs and run counts no device can take signal a `photonic-error`. |
+| `bad-arguments-are-refused` | Phases, targets, feed-forward steps, inputs and run counts no device can take signal a `photonic-error`. |
 | `input-types-answer` | `device-input-types` lists kinds of input the protocol knows, `:fock`, `:gaussian` and `:source`, each once and at least one. |
 | `gaussian-records-are-complete` | For a Gaussian input, `detect` returns as many records as asked, each with the device's name and detector model and the injected state. |
 | `gaussian-distribution-is-one` | For a Gaussian input on threshold detectors, `exact-distribution` gives every click pattern once, with probabilities that sum to 1; on number-resolving detectors it signals `unsupported-operation`. |
@@ -80,6 +80,18 @@ as well as what passed.
 | `source-records-are-complete` | For a photon source, `detect` returns as many records as asked, each with the device's name and detector model and the injected source, and with no fewer photons than its rule asks for. |
 | `source-distribution-is-one` | For a photon source, `exact-distribution` gives each pattern at most once, none with fewer photons than its rule or more than two a pulse, with probabilities that sum to 1. |
 | `source-samples-fit-the-distribution` | For a photon source, how often each pattern occurs is consistent with its exact probability. |
+| `feed-forward-follows-the-reading` | On a universal device with a step set, what a detector reads chooses the network the other photon meets, and the phases between the modes that wait are the target's. |
+| `feed-forward-records-are-complete` | With a step set, `detect` returns as many records as asked, with the device's name and input, and the same phases for the same reading. |
+| `feed-forward-distribution-is-one` | With a step set, `exact-distribution` gives each pattern at most once, with probabilities that sum to 1. |
+| `feed-forward-samples-fit-the-distribution` | With a step set, how often each pattern occurs is consistent with its exact probability. |
+| `feed-forward-can-be-taken-back` | With its steps set to none, a device is as it was before it had any. |
+
+The five `feed-forward-` tests, new in 0.7.0, run only on a device that lists
+`program-feed-forward` and has three modes or more, and are skipped otherwise, so
+nothing changes for a device without it. Each sets one step that reads one mode and changes
+two. `feed-forward-follows-the-reading` works out its target and its step from a random unitary that the step must
+undo exactly, phases included, and allows a stray probability of ten times *tolerance*² times the number
+of modes.
 
 The three `source-` tests run only on a device whose `device-input-types`
 include `:source`, and are skipped otherwise. They inject as many pulses as the
@@ -95,8 +107,8 @@ more photons than a mixed state's limit allows), sent through a
 Haar-random unitary, and, on a universal device, program another. A device of more than 10 modes skips
 the click-table tests, whose tables have 2^*M* patterns.
 
-`samples-fit-the-distribution`, `gaussian-samples-fit-the-distribution` and
-`source-samples-fit-the-distribution` apply the exact binomial test to each pattern, with the significance level shared out over the patterns, so a
+`samples-fit-the-distribution` and the tests like it for Gaussian states, photon
+sources and feed-forward apply the exact binomial test to each pattern, with the significance level shared out over the patterns, so a
 device whose samples follow its exact distribution fails a trial with a
 chance of at most 1e-6.
 
@@ -138,10 +150,10 @@ each operation it supports:
 
 ## How the suite is tested
 
-The cl-falsify suite `conformance` has 7 tests. Simulated devices with both
+The cl-falsify suite `conformance` has 8 tests. Simulated devices with both
 layouts, conventions and detector models, with loss and with coupler
-errors, pass, and so do the QuiX device, Quandela's Altair and a device written
-with the protocol's exports alone. Then 32 devices, each broken in one way, must
+errors, pass, with feed-forward and without, and so do the QuiX device, Quandela's Altair and a device written
+with the protocol's exports alone. Then 38 devices, each broken in one way, must
 each fail the test aimed at that way, and every test of the suite must
 catch at least one of them.
 

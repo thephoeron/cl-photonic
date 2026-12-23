@@ -7,15 +7,16 @@ thermo-optically tuned cells, with the imperfections a real chip has
 (phase responses, thermal crosstalk, couplers that aren't 50:50, loss),
 programs it to realise a unitary, and simulates how such a chip is
 characterised with coherent light. It has presets for QuiX Quantum's
-published 20-mode processor and for the published envelope of its Alquor
-2.0 product, and for four of Quandela's processors, two of them with their
-photon sources. It is pure Common Lisp. It uses `common-lisp` and
+published 12-mode and 20-mode processors, the published envelope of its Alquor
+2.0 product and its control unit for feed-forward, for four of Quandela's processors, two of them with their
+photon sources, and for PsiQuantum's pair source and components. It is pure Common Lisp. It uses `common-lisp` and
 `cl-photonic/conditions`, and imports three symbols from
 [`cl-photonic/matrices`](matrices.md) (`complex-matrix-p`,
 `make-complex-matrix`, `ensure-unitary`), six from
 [`cl-photonic/sources`](sources.md) (`make-photon-source`,
 `overlap-from-visibility`, `photon-source-inputs`,
-`photon-source-mean-photons`, `photon-source-g2`, `photon-source-overlap`)
+`photon-source-mean-photons`, `photon-source-g2`, `photon-source-overlap`),
+`make-pair-source` from [`cl-photonic/heralding`](heralding.md)
 and eleven from
 [`cl-photonic/meshes`](meshes.md) (`cell-conventions`, `mesh-p`,
 `mesh-modes`, `mesh-cells`, `mesh-convention`, `mesh-cell-mode`,
@@ -26,7 +27,7 @@ The model is a generic one built from the published figures, not the
 vendors' own: their calibration and compensation methods are not published.
 Every figure a preset takes from no source is marked as an assumption in the
 preset's source list, for the user to set. The references were checked
-on 2026-12-18, and Quandela's on 2026-12-23; what was read for each is under
+on 2026-12-18, and Quandela's, PsiQuantum's and those of QuiX's 12-mode chip and control unit on 2026-12-23; what was read for each is under
 [Sources](#sources).
 
 Every example below was run against the library on SBCL 2.6.11; printed
@@ -298,6 +299,24 @@ fidelities (97.4 % Haar-random, 99.5 % permutations) and HOM visibility
 ;; => (:PATH-LENGTH-CM 3.0d0 :ASSUMPTION "not published; default 3 cm, the chip's longer side (30 mm)")
 ```
 
+### `quix-12-mode-processor` `&key` *coupler-errors* *crosstalk* *phase-responses*
+
+A model of QuiX's 12-mode Si3N4 processor (Taballione et al. 2021, below), added in 0.7.0:
+12 modes, 66 cells in a Clements mesh of `:tbs-then-ps` cells, 132 elements, and an
+insertion loss of about 5 dB: 4.2 dB of coupling, taken as 2.1 dB at each facet,
+and 0.8 dB of propagation at 0.1 dB/cm, which makes 8 cm a mode. The published
+amplitude fidelities (0.904 ± 0.024 over Haar-random matrices, 0.930 ± 0.013 over permutations, 0.985 ±
+0.006 over switches) are in its sources but not modelled. The keywords are assumptions, as for
+the 20-mode chip.
+
+```lisp
+(defparameter *twelve* (quix-12-mode-processor))
+(list (processor-modes *twelve*) (processor-element-count *twelve*))
+;; => (12 132)
+(values (insertion-loss *twelve*))
+;; => 5.0d0
+```
+
 ### `alquor-processor` *modes* `&key` *insertion-loss* *path-length* *coupler-errors* *crosstalk* *phase-responses*
 
 A model inside the published envelope of QuiX's Alquor 2.0 of *modes*
@@ -388,6 +407,71 @@ figures.
 ;; signals ARGUMENT-ERROR: QUANDELA-SOURCE: the argument NAME should be :ASCELLA or :BELENOS, whose source figures are published; for the others use MAKE-PHOTON-SOURCE, but it is :ALTAIR.
 ```
 
+### `psiquantum-pair-source` `&key` *pairs* *purity* *herald-efficiency* *signal-efficiency* *herald-detection*
+
+The [pair source](heralding.md) of the interference and fusion experiments that
+PsiQuantum published in 2025, and as the second value a fresh list of its figures in the form of
+`processor-sources`. Its purity, 0.995, is published, and so is the *g*² of its heralded photons, 0.00358, from which the
+pairs a pulse, 0.00103, are worked out. Both efficiencies are the best that was published, about 26 %, which
+hold every loss up to the detectors' clicks; that both arms have it is an assumption. A figure you set is marked so.
+
+```lisp
+(heralded-g2 (psiquantum-pair-source))
+;; => 0.0035798905513165584d0
+(find :signal-efficiency (nth-value 1 (psiquantum-pair-source)) :key #'first)
+;; => (:SIGNAL-EFFICIENCY 0.26d0 :ASSUMPTION "the herald's")
+```
+
+[Two of its published results](heralded-experiments.md#psiquantum-interference-and-fusion) are compared with the model.
+
+### `psiquantum-components`
+
+The figures PsiQuantum has published for the parts of its platform, a fresh list in the
+form of `processor-sources`: detector efficiencies, the losses of waveguides, splitters, crossings, fibre couplers and
+switches, and results to compare with. They are of separate parts, some the best of their kind. **No machine made of all of them
+has been published, so there is no preset of one.**
+
+```lisp
+(mapcar (lambda (figure) (list (first figure) (second figure))) (subseq (psiquantum-components) 0 6))
+;; => ((:DETECTOR-EFFICIENCY 0.934d0) (:COUNTING-DETECTOR-EFFICIENCY 0.989d0)
+;;     (:WAVEGUIDE-LOSS-DB-PER-M 0.5d0) (:SPLITTER-LOSS-DB 5.0d-4) (:CROSSING-LOSS-DB 0.0012d0) (:FIBRE-COUPLING-LOSS-DB 0.052d0))
+```
+
+## Control units
+
+A device with [feed-forward](devices.md#feed-forward) has electronics that read detectors and set phase
+shifters while the light waits. Added in 0.7.0.
+
+### `make-control-unit` `&key` *name* *inputs* *outputs* *delay* *line-loss* *line-index* *sources*
+
+A `control-unit` that reads up to *inputs* detectors and sets up to *outputs* phase shifters, each a non-negative integer or `nil`,
+the default, for any number, *delay* ns after the detectors fire, 0 by default. The light spends the delay in a line of *line-loss* dB per km and
+the group index *line-index*. Their defaults, 0.2 and 1.468, are typical of telecom fibre, and assumptions. Phase noise in the line is not modelled.
+
+`control-unit-name`, `control-unit-inputs`, `control-unit-outputs`, `control-unit-delay`, `control-unit-line-loss`,
+`control-unit-line-index` and `control-unit-sources` read a control unit, and `control-unit-p` recognises one.
+
+### `control-unit-transmission` *control*
+
+The probability that a photon outlives waiting once. Light covers *ct*/*n* in the time *t*, so 150 ns are 30.6 m of fibre and cost
+0.006 dB. On a chip at 0.1 dB/cm they would cost some 300 dB, so the light has to wait in fibre.
+
+### `quix-control-unit` `&key` *line-loss* *line-index*
+
+QuiX's control unit for feed-forward, as the company announced it in 2026: 32 inputs, 32 outputs and
+about 150 ns from a detector's signal to a settled phase. Those figures come from a press release, not
+a paper, and what the light waits in isn't said.
+
+```lisp
+(defparameter *unit* (quix-control-unit))
+(list (control-unit-inputs *unit*) (control-unit-outputs *unit*) (control-unit-delay *unit*))
+;; => (32 32 150.0d0)
+(control-unit-transmission *unit*)
+;; => 0.9985903045456529d0
+(third (find :line-loss-db-per-km (control-unit-sources *unit*) :key #'first))
+;; => :ASSUMPTION
+```
+
 ## Characterisation
 
 ### `characterise` *processor* *drives* `&key` *photons* *detector-noise* *random-state* *uniform*
@@ -470,13 +554,13 @@ drives to the last bit.
 
 ## How the layer is tested
 
-The cl-falsify suite `hardware` has 27 tests: known answers for a cell
+The cl-falsify suite `hardware` has 31 tests: known answers for a cell
 and for `cell-transfer-matrix`,
 coupler errors, loss and element phases; unitarity without loss; every
 layout and convention realising the meshes layer's meshes, with phase
 responses, crosstalk and 2π wraps; programming under coupler errors, and its typed loops
 against the ones of 0.3.0, bit for bit; the
-presets against the published figures; characterisation and
+presets against the published figures; what waiting for a control unit costs; characterisation and
 reconstruction, exact and with noise; chi-squared tests of the Poisson
 and Gaussian samplers; every argument error; hostile arguments; strict
 float traps; and a check that every export is tested. The Quandela presets have
@@ -504,6 +588,14 @@ the deliberate breaks of the layer in
   response, the crosstalk or its compensation, the couplers' splitting
   errors, whether the TBS is a Mach-Zehnder of two couplers, and how
   U_exp is normalised from the measured intensities.
+- C. Taballione et al., "A 12-mode universal photonic processor for quantum information
+  processing", *Mater. Quantum Technol.* 1, 035002 (2021), doi:10.1088/2633-4356/ac168c; read 2026-12-23 in
+  arXiv:2012.05673, v1 only, not compared with the published text.
+- **QuiX's control unit:** the company's press release of June 2026, read on 2026-12-23 as The Quantum
+  Insider reproduced it on 2026-06-03.
+- **PsiQuantum:** "A manufacturable platform for photonic quantum computing", *Nature* 641, 876–883 (2025),
+  doi:10.1038/s41586-025-08820-7, read on 2026-12-23, without its supplement. arXiv:2404.17570, v1 only, gives other values for some figures, among them
+  the waveguide losses and the spread of the detectors; *Nature*'s are used.
 - QuiX Quantum, Alquor 2.0 product page (read 2026-12-17): 8-, 20- and
   32-mode versions, insertion loss < 4 dB, average amplitude fidelity
   > 90 %, 1,000 phase shifters on its control unit. One figure each, for
