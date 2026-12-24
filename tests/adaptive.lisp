@@ -490,13 +490,17 @@ in COLUMNS with internal STATES whose first network is UNITARY."
   (with-factors ((seed (seeds)))
     (let* ((prng (make-prng seed)) (stream (make-random-stream seed)) (substitutions '())
            (source (make-photon-source 4 '(0 1 3) :mean-photons 0.8d0 :g2 0.2d0 :overlap 0.8d0))
+           (loose (make-photon-source 4 '(0 2) :mean-photons 0.5d0 :g2 0.1d0 :overlap 0.6d0 :extra-photon :identical))
            (picky (make-photon-source 4 '(0 2) :mean-photons 0.5d0 :g2 0.1d0 :overlap 0.6d0 :extra-photon :identical
                                                :fewest-photons 2)))
       (flet ((sampled (label lossy detection light &optional gram)
-               ;; one random contraction in 256 passes no light, and the
-               ;; picky source is refused behind it
+               ;; the picky source draws every run again that reports fewer
+               ;; than two photons, so a program that seldom reports as many,
+               ;; or never, would take very long
                (let ((program (loop for program = (random-program prng 4 2 lossy detection)
-                                    until (plusp (abs (aref (adaptive-program-network program) 0 0)))
+                                    until (or (not (eq light picky))
+                                              (< 1/50 (loop for (pattern . p) in (adaptive-distribution program loose)
+                                                            when (>= (reduce #'+ pattern) 2) sum p)))
                                     finally (return program))))
                  (list label (adaptive-samples program light +chi-squared-samples+ :gram gram :random-state stream)
                        (adaptive-distribution program light :gram gram)))))
