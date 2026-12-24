@@ -151,7 +151,7 @@ these:
 | SBCL, Clozure CL, ECL | Yes, in CI | Yes, in CI |
 | Clasp 3.0.1-432 | Yes, in CI | No: they can hang, a fault of Clasp's (below) |
 | ABCL | Yes, in CI | No: atomics, which they need, doesn't support ABCL |
-| LispWorks 8.1.2 for Windows | Not run | Yes, run by hand on 2026-12-23 |
+| LispWorks 8.1.2 for Windows | Not run | Yes, run by hand on 2026-12-24 |
 | CLISP (Ubuntu's package) | No threads: built without them | The same |
 | CMUCL 21f | No threads: bordeaux-threads 0.9.4 doesn't compile there | The same |
 
@@ -182,11 +182,10 @@ One `with-workers` around all the work avoids that.
 
 ### LispWorks
 
-LispWorks isn't in CI. On 2026-12-23 both suites of 0.6.0 were run by hand on LispWorks 8.1.2
-for Windows and passed: 293 of the library's 293 tests, and 13 of 13 here. lparallel's
+LispWorks isn't in CI. On 2026-12-24 both suites of 0.7.0 were run by hand on LispWorks 8.1.2
+for Windows and passed: 349 of the library's 349 tests, and 13 of 13 here. lparallel's
 later sources of 2026-04-26 and bordeaux-threads 0.9.4 of 2026-10-27 came from
-Ultralisp. What changed in 0.6.0 after that run is code for ECL and Clozure CL only.
-0.7.0, with its three new layers, hasn't been run there yet.
+Ultralisp. Both suites of 0.6.0 had passed there on 2026-12-23.
 
 LispWorks makes a thread only once its multiprocessing has started, and neither
 a `-build` script nor the prompt used there had started it. `with-workers` with

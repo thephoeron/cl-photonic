@@ -405,11 +405,11 @@ CI runs the test suite on GitHub Actions for every push and pull request
 that changes Lisp code, a system definition or the CI itself, on Ubuntu
 24.04 (x86-64), with each Lisp installed from its most recent binary
 release. Only SBCL has to pass for a run to pass; every implementation's
-result is shown. Results as of the CI runs of 2026-12-23 for 0.7.0 (each push
+result is shown. Results as of the CI runs of 2026-12-24 for 0.7.0 (each push
 runs twice, once for the push and once for the pull request), with the suite of
 the parallel system, which has 13 tests and 57 trials where there are threads
-and 4 tests where there are none. LispWorks isn't in CI; its row is a run of 0.6.0 by hand
-on Windows on 2026-12-23, and 0.7.0 hasn't been run there yet:
+and 4 tests where there are none. LispWorks isn't in CI; its row is a run by hand
+on Windows on 2026-12-24:
 
 | Implementation | Version | Result | Threads |
 |----------------|---------|--------|---------|
@@ -420,7 +420,7 @@ on Windows on 2026-12-23, and 0.7.0 hasn't been run there yet:
 | Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 349 tests, 13151 trials | passes |
 | CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 349 tests, 13151 trials | no: one thread, passes |
 | CMUCL | 21f (common-lisp.net binary release) | passes: 349 tests, 13151 trials | no: one thread, passes |
-| LispWorks | 8.1.2, Windows, by hand | 0.6.0 passes: 293 tests, 12085 trials | 0.6.0 passes |
+| LispWorks | 8.1.2, Windows, by hand | passes: 349 tests, 13151 trials | passes |
 
 ## About this library
 

@@ -418,7 +418,7 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
 - **The click-probability rounding bound:** an estimate checked against the
   brute force, not a proof.
 - **LispWorks:** not in CI, which covers seven other Lisps. Both suites passed on
-  8.1.2 for Windows, run by hand on 2026-12-23 with `tests/tools/threads.lisp`; not
+  8.1.2 for Windows, run by hand with `tests/tools/threads.lisp` on 2026-12-23 for 0.6.0 and on 2026-12-24 for 0.7.0; not
   on another platform or with the 2016 release of lparallel.
 - **ECL's crash:** 8 of 1110 fresh ECLs crashed when their first workers started
   together. Starting one alone first avoids it; the cause isn't known.
