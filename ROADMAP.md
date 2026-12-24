@@ -1,7 +1,7 @@
 # cl-photonic roadmap
 
-This page plans cl-photonic from version 0.7 onward, and records what 0.2 to
-0.6 settled. It covers what the library will compute next, how each new result
+This page plans cl-photonic from version 0.8 onward, and records what 0.2 to
+0.7 settled. It covers what the library will compute next, how each new result
 will be checked, and which vendors' processors it can model. The decisions
 it records are Colin's, made from 2026-12-19 to 2026-12-23. Everything here
 that depends on a vendor publishing something, or on a vendor's
@@ -10,19 +10,20 @@ commitment.
 
 ## Where cl-photonic stands
 
-Version 0.6.0 simulates linear optics exactly, with single photons, partly
-distinguishable ones up to 13 by default, the light of a quantum-dot source, or
-Gaussian light (squeezed, displaced and thermal), models QuiX Quantum's and
-Quandela's published processors, and has a stable device protocol with a
+Version 0.7.0 simulates linear optics exactly, with single photons, partly
+distinguishable ones up to 13 by default, the light of a quantum-dot source or of heralded pairs, or
+Gaussian light (squeezed, displaced and thermal), through networks that detectors
+may choose mid-run. It models QuiX Quantum's and
+Quandela's published processors and PsiQuantum's published components, and has a stable device protocol with a
 conformance suite. An optional system runs its long loops on threads. It drives
 no real hardware.
 
-- **Hardware:** presets for QuiX's 20-mode processor and for the published
-  envelope of Alquor 2.0 (8, 20 and 32 modes), and for Quandela's Ascella,
-  Altair, Belenos and MosaiQ-24. No other vendor.
+- **Hardware:** presets for QuiX's 12-mode and 20-mode processors, the published
+  envelope of Alquor 2.0 (8, 20 and 32 modes) and QuiX's control unit, for Quandela's Ascella,
+  Altair, Belenos and MosaiQ-24, and for PsiQuantum's pair source and components. No other vendor.
 - **Devices:** one protocol of generic functions, through which a device
   also says what it supports, and one implementation of it, the simulated
-  device.
+  device, with or without feed-forward.
 - **open-blackfire:** decision D4 puts the adapter on open-blackfire's side,
   so cl-photonic depends on neither open-blackfire nor protocol-phi. The
   adapter is open-blackfire's photonic back end, since its version 0.1.0.
@@ -176,13 +177,20 @@ merges and tags.
    one thread, with a warning. Approximate sampling past the photon limit, which this page
    had down for 0.6.0, was left out and has no release: it is a different
    kind of result and needs its own derivation and error bound.
-6. **0.7.0, a time-bin architecture.** Processors built from fibre delay
+6. **0.7.0, heralded sources and feed-forward (built).** Models for the parts of
+   measurement-based machines, from the published literature: [pair
+   sources](docs/heralding.md) with heralds, [networks](docs/adaptive.md) that change with what was read, six
+   published circuits for [Bell and GHZ states and fusion](docs/entanglement.md), and a device with
+   [feed-forward](docs/devices.md#feed-forward). Presets of QuiX's 12-mode chip and control unit and of
+   PsiQuantum's pair source and components needed no vendor's permission, and two published
+   experiments are [compared](docs/heralded-experiments.md) with the model. Colin
+   moved it ahead of the time-bin release on 2026-12-23, for more support of
+   QuiX and to bring some support of PsiQuantum forward. Presets of whole machines of
+   this kind, QuiX's Carina and PsiQuantum's Omega, stay desiderata.
+7. **0.8.0, a time-bin architecture.** Processors built from fibre delay
    loops, as in ORCA's PT Series, behind the same protocol. With 0.3.0's
    states this covers squeezed as well as single-photon input. It ships as a
    generic model; a vendor preset is a desideratum.
-7. **0.8.0, heralded sources and feed-forward.** Models for
-   measurement-based machines, built from the published literature. Vendor
-   presets for such machines are desiderata.
 8. **0.9.0, constraint search (D11).** An optional system,
    `cl-photonic/search`, built on Screamer, for the hardware layer's search
    problems: mapping a circuit onto a processor with dead or weak phase
@@ -234,14 +242,14 @@ The list names only vendors whose processors cl-photonic plans to model.
 Continuous-variable and optimisation machines will be supported in separate
 libraries, not planned yet. Figures were read on 2026-12-19 unless marked.
 
-| Vendor | Hardware and published figures | Public access | Tier in 0.6.0 | Tier in reach without permission |
+| Vendor | Hardware and published figures | Public access | Tier in 0.7.0 | Tier in reach without permission |
 | --- | --- | --- | --- | --- |
-| [QuiX Quantum](https://www.quixquantum.com/product/alquor-2) | Alquor 2.0: 8, 20 or 32 modes, insertion loss under 4 dB, average amplitude fidelity over 90 %, 1,000 phase shifters; the 20-mode paper's figures. [Carina](https://tollbit.nextplatform.com/compute/2026/07/29/with-the-carina-system-quix-pushes-photonic-quantum-computing-forward/5280744), a measurement-based machine for DLR, has no published figures. | No API or SDK published. | Preset and simulated device | The same. |
+| [QuiX Quantum](https://www.quixquantum.com/product/alquor-2) | Alquor 2.0: 8, 20 or 32 modes, insertion loss under 4 dB, average amplitude fidelity over 90 %, 1,000 phase shifters; the 12-mode and 20-mode papers' figures; a [control unit for feed-forward](docs/hardware.md#control-units) with 32 inputs, 32 outputs and about 150 ns, from a press release of June 2026. [Carina](https://tollbit.nextplatform.com/compute/2026/07/29/with-the-carina-system-quix-pushes-photonic-quantum-computing-forward/5280744), a measurement-based machine for DLR, has no published figures. | No API or SDK published. | Preset and simulated device, with feed-forward | The same. |
 | [Quandela](https://www.scaleway.com/en/docs/quantum-computing/additional-content/quandela-qpus.md) | Ascella 6 photons in 12 modes, Altair 10 in 20, Belenos 12 in 24 (dual-rail), each with gate and readout fidelities, which are results of the whole machine, some of them after error mitigation (Scaleway, dated 2025-11-21, read again 2026-12-23). [MosaiQ-24](https://www.quandela.com/qpus/belenos/): 24 qubits, 48 modes. Quantum-dot sources, with figures in [papers](docs/hardware.md#sources) for Ascella and Belenos only. | Quandela Cloud, [Scaleway](https://www.scaleway.com/en/docs/quantum-computing/how-to/use-quandela-qpus/) and [OVHcloud](https://thequantuminsider.com/2026/04/17/ovhcloud-quandela-belenos-quantum-platform/), all through [Perceval](https://pypi.org/project/perceval-quandela/) (MIT, 1.3.2). | Preset and simulated device | The same. |
-| [ORCA Computing](https://nvidia.github.io/cuda-quantum/latest/using/backends/hardware/photonic.html) | PT Series time-bin interferometers with one or two fibre delay loops. [PT-2](https://arxiv.org/abs/2605.30935) samples photon-subtracted squeezed states with a photon-number-resolving detector. | A REST server per installation, programmed as input state, loop lengths and beam-splitter angles. Systems are on-premises. | None | A generic time-bin model (0.7.0) with 0.3.0's states. |
+| [ORCA Computing](https://nvidia.github.io/cuda-quantum/latest/using/backends/hardware/photonic.html) | PT Series time-bin interferometers with one or two fibre delay loops. [PT-2](https://arxiv.org/abs/2605.30935) samples photon-subtracted squeezed states with a photon-number-resolving detector. | A REST server per installation, programmed as input state, loop lengths and beam-splitter angles. Systems are on-premises. | None | A generic time-bin model (0.8.0) with 0.3.0's states. |
 | [Aegiq](https://thequantuminsider.com/2025/09/25/aegiq-commissions-photonic-quantum-computer-at-the-uks-nqcc/) | Artemis at the UK's NQCC, on a processor QuiX built in LioniX silicon nitride, with quantum-dot sources. Modes and qubits not published. | Remote circuits for NQCC users through [Lightworks](https://pypi.org/project/lightworks/) (Apache-2.0, 2.3.6). | None | A simulated device on the QuiX model, with its size as an assumption. |
 | [TuringQ](https://finance.sina.com.cn/tech/2026-09-13/doc-inirscya7880220.shtml) (Shanghai) | Gen3, unveiled 2026-09-12: thin-film lithium niobate chips with space-time multiplexing, claimed to scale to 10,000 photons and 1,000,000 modes per chip; waveguide loss 0.03 dB/cm, component insertion loss under 0.1 dB, fibre-to-chip coupling 0.9 dB per facet. Checked by Gaussian boson sampling. Source in Chinese. [Gen2](https://eu.36kr.com/en/p/3656992648650888) has no published processor figures. | A "Liangqing" cloud platform is named, with no access details. [DeepQuantum](https://pypi.org/project/deepquantum/) (Apache-2.0, 4.5.0) simulates, with no hardware link named. | None | Its loss figures could inform a generic preset; its Gaussian boson sampling needs 0.3.0. |
-| [PsiQuantum](https://psiquantum.com/omega) | Omega chipset: component figures only (fusion fidelity 99.22 %, detector efficiency about 99 %, and others). | None. | None | Last in line: its component figures as reference settings for loss and fidelity, then, after 0.8.0, a model of its fusion-based, measurement-based design if published figures allow. |
+| [PsiQuantum](https://psiquantum.com/omega) | Omega chipset: figures of [components](docs/hardware.md#psiquantum-components) only. Its fusion fidelity, 99.22 %, holds for runs whose photons were detected, so it leaves out loss. Detectors like those of its test chips had a median efficiency of 93.4 % and a mean of 88.9 %; the 98.9 % often quoted is the median of a next generation, whose mean was 96.2 %. | None. | Presets of its pair source and components, its published circuits, and type-II fusion | The same. A model of its whole fusion-based machine needs figures of its state generators and switches that weren't found. |
 
 Startups with nothing on sale were not surveyed.
 
@@ -388,10 +396,14 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
   with no journal reference or DOI, so there is no published version to
   compare. It gives no mode or photon counts.
 - **Aegiq's Artemis:** size not published.
-- **PsiQuantum's Omega:** figures from PsiQuantum's page; its Nature paper
-  was not read or compared with arXiv. That its design is fusion-based and
-  measurement-based comes from its fusion-fidelity figure and from memory,
-  not from a paper read for this roadmap.
+- **PsiQuantum's figures:** from its Nature paper, read on 2026-12-23 and compared with
+  arXiv:2404.17570, but without its supplement. That its design is fusion-based is said there and in
+  Bartolucci et al., *Nature Communications* 14, 912 (2023).
+- **QuiX's control unit:** its figures come from a press release, as a news site
+  reproduced it. Its Dedalo and Carina pages give no figures to model; Carina's white paper, behind a contact form, wasn't read.
+- **The heralded GHZ state's fidelity:** the model gives 0.68 to 0.83 where 0.573 ± 0.024 was measured,
+  unexplained. That the experiment ran on QuiX's 12-mode chip is taken from the paper it cites for its processor.
+- **The 0.7.0 papers:** no published text was compared with its arXiv version, except *Nature*'s.
 - **QuiX's 20-mode paper:** taken from [docs/hardware.md](docs/hardware.md),
   checked on 2026-12-18.
 - **The 0.3.0 sources:** authors, affiliations, venues and versions were read
@@ -406,7 +418,7 @@ Numbering continues from the build plan's D1 to D4. Colin made all seven on
 - **The click-probability rounding bound:** an estimate checked against the
   brute force, not a proof.
 - **LispWorks:** not in CI, which covers seven other Lisps. Both suites passed on
-  8.1.2 for Windows, run by hand on 2026-12-23 with `tests/tools/threads.lisp`; not
+  8.1.2 for Windows, run by hand with `tests/tools/threads.lisp` on 2026-12-23 for 0.6.0 and on 2026-12-24 for 0.7.0; not
   on another platform or with the 2016 release of lparallel.
 - **ECL's crash:** 8 of 1110 fresh ECLs crashed when their first workers started
   together. Starting one alone first avoids it; the cause isn't known.
@@ -462,6 +474,8 @@ table above.
   and McAllester; maintained by Swapneil Singh; depends on alexandria,
   serapeum, trivia and iterate)
 - cl-photonic's own `src/` and `tests/`, and the timing tables in [docs/](docs/README.md)
+- The papers of 0.7.0 are listed with [entangled states](docs/entanglement.md#sources),
+  [adaptive networks](docs/adaptive.md#sources) and [the two experiments](docs/heralded-experiments.md#sources)
 - The papers behind the Quandela presets are listed with the
   [hardware layer](docs/hardware.md#sources), and those behind the source model
   with the [sources layer](docs/sources.md#sources)

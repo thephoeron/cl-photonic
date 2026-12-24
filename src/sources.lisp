@@ -351,11 +351,28 @@ then, when there are any, every pulse's extra one."
 ;;; ------------------------------------------------------------------
 ;;; Moving loss into the source
 
+(defun without-common-loss (operator name transmission)
+  "The square complex matrix TRANSMISSION, the argument NAME of OPERATOR, taken
+apart: the probability with which each photon survives the largest loss that is
+the same for every mode, a double-float, and what is left of the network
+without it, a complex matrix; the third value is true when that is unitary.
+ARGUMENT-ERROR when a singular value is above 1."
+  (let ((largest (nth-value 2 (hermitian-functions (matrix* (adjoint transmission) transmission)))))
+    (when (> largest (+ 1 *unitarity-tolerance*))
+      (argument-fail operator name transmission
+                     "a transmission matrix: square, with singular values at most 1"))
+    (if (< largest 1d-100)
+        (values 0d0 (identity-matrix (array-dimension transmission 0)) t)
+        (let* ((survival (min 1d0 largest))
+               (scale (/ (sqrt largest)))
+               (rest (copy-matrix transmission)))
+          (dotimes (i (array-total-size rest))
+            (setf (row-major-aref rest i) (* scale (row-major-aref rest i))))
+          (values survival rest (<= (unitarity-deviation rest) *unitarity-tolerance*))))))
+
 (defun light-path (operator transmission source)
-  "How SOURCE's photons go through the network TRANSMISSION: the probability
-with which each survives the largest loss that is the same for every mode, a
-double-float, and what is left of the network without it, a complex matrix;
-the third value is true when that is unitary."
+  "How SOURCE's photons go through the network TRANSMISSION:
+WITHOUT-COMMON-LOSS of it, a square complex matrix of SOURCE's modes."
   (unless (and (complex-matrix-p transmission)
                (= (array-dimension transmission 0) (array-dimension transmission 1)))
     (argument-fail operator 'transmission transmission "a square complex matrix"))
@@ -363,18 +380,7 @@ the third value is true when that is unitary."
     (error 'dimension-mismatch :operator operator
                                :expected (list (%modes source) (%modes source))
                                :actual (array-dimensions transmission)))
-  (let ((largest (nth-value 2 (hermitian-functions (matrix* (adjoint transmission) transmission)))))
-    (when (> largest (+ 1 *unitarity-tolerance*))
-      (argument-fail operator 'transmission transmission
-                     "a transmission matrix: square, with singular values at most 1"))
-    (if (< largest 1d-100)
-        (values 0d0 (identity-matrix (%modes source)) t)
-        (let* ((survival (min 1d0 largest))
-               (scale (/ (sqrt largest)))
-               (rest (copy-matrix transmission)))
-          (dotimes (i (array-total-size rest))
-            (setf (row-major-aref rest i) (* scale (row-major-aref rest i))))
-          (values survival rest (<= (unitarity-deviation rest) *unitarity-tolerance*))))))
+  (without-common-loss operator 'transmission transmission))
 
 ;;; ------------------------------------------------------------------
 ;;; One outcome, behind a network without loss of its own
@@ -677,12 +683,25 @@ keeps each with probability SURVIVAL, as SCALED-PRODUCT's F and E."
   (let ((fewest (%fewest-photons source)))
     (scaled-product (rest (coerce (aref (reach-ratios (photon-chances source survival) fewest) 0) 'list)))))
 
-(defun check-kept (operator source survival)
-  "Signal ARGUMENT-ERROR from OPERATOR when no run of SOURCE can be kept
-because no photon survives."
+(defun check-kept (operator source survival &optional (name 'source))
+  "Signal ARGUMENT-ERROR from OPERATOR about its argument NAME when no run of
+SOURCE can be kept because no photon survives."
   (when (and (zerop survival) (plusp (%fewest-photons source)))
-    (argument-fail operator 'source source
+    (argument-fail operator name source
                    "a source whose FEWEST-PHOTONS can reach the detectors through this network")))
+
+(defun pattern-chances (network lossless source survival patterns kept-f kept-e)
+  "The probabilities, over KEPT-F 2^KEPT-E, that number-resolving detectors
+report each of PATTERNS for SOURCE through a network that LIGHT-PATH took apart
+into SURVIVAL, NETWORK and LOSSLESS: an alist in the order of PATTERNS, none of
+which holds more photons than the pulses can."
+  (if lossless
+      (let* ((most (reduce #'max patterns :key (lambda (p) (reduce #'+ p)) :initial-value 0))
+             (pairs (ash 1 (* 2 (max 0 (1- most))))))
+        (mapcar-tasks (lambda (p) (cons p (unitary-outcome network source survival p kept-f kept-e))) patterns
+                      (+ 1000 (* pairs most (length (%inputs source))))
+                      :inner (ceiling pairs +chunk-terms+)))
+      (summed-distribution network source survival patterns kept-f kept-e)))
 
 (defun number-distribution (operator network lossless source survival)
   "The distribution of the counts of number-resolving detectors for SOURCE
@@ -694,12 +713,7 @@ survive the uniform loss: patterns of at least that many photons only."
          (patterns (delete-if (lambda (p) (< (reduce #'+ p) fewest))
                               (output-patterns (%modes source) most :at-most t))))
     (multiple-value-bind (f e) (kept-chance source survival)
-      (if lossless
-          (let ((pairs (ash 1 (* 2 (max 0 (1- most))))))
-            (mapcar-tasks (lambda (p) (cons p (unitary-outcome network source survival p f e))) patterns
-                          (+ 1000 (* pairs most (length (%inputs source))))
-                          :inner (ceiling pairs +chunk-terms+)))
-          (summed-distribution network source survival patterns f e)))))
+      (pattern-chances network lossless source survival patterns f e))))
 
 (defun normalised (operator source entries)
   "ENTRIES, an alist of probabilities, divided by their sum; ARGUMENT-ERROR
@@ -808,6 +822,16 @@ different groups in orthogonal ones.  The shared state's group comes first."
                      (push (list mode) others)))))
     (cons (reverse shared) (nreverse others))))
 
+(defun run-drawer (source survival)
+  "A function of a uniform source that draws the photons of one run of SOURCE
+after a loss that keeps each with probability SURVIVAL, given that at least
+FEWEST-PHOTONS are left, as PHOTON-GROUPS."
+  (let* ((fewest (%fewest-photons source))
+         (chances (photon-chances source survival))
+         (ratios (reach-ratios chances fewest)))
+    (lambda (uniform)
+      (photon-groups source (draw-photons chances ratios fewest uniform) uniform))))
+
 (defun source-samples (transmission source count &key (detection :number-resolving)
                                                    (random-state *random-state*) uniform)
   "COUNT samples, as a fresh list of patterns, of what detectors of the type
@@ -839,14 +863,13 @@ random stream; with a stream, each sample has a SUBSTREAM of its own."
       (let* ((modes (%modes source))
              (unitary (if lossless network (loss-dilation network)))
              (fewest (%fewest-photons source))
-             (chances (photon-chances source survival))
-             (ratios (reach-ratios chances fewest))
+             (draw (run-drawer source survival))
              ;; about how many photons a run has
              (photons (max fewest (floor (* survival (photon-source-mean-photons source)
                                             (length (%inputs source)))))))
         (flet ((run (uniform)
                  (let ((pattern (make-list modes :initial-element 0)))
-                   (dolist (group (photon-groups source (draw-photons chances ratios fewest uniform) uniform)
+                   (dolist (group (funcall draw uniform)
                                   (detect-pattern pattern detection))
                      (check-limit 'source-samples (length group) *photon-limit* '*photon-limit* 62)
                      (when group

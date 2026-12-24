@@ -362,6 +362,46 @@ D(PHI) e^(i PSI/2) R(theta), or e^(i PSI/2) R(theta) D(PHI), theta = (pi - PSI)/
     (expect (< (abs (- (insertion-loss q) (+ 1.8d0 0.07d0 0.5d0))) 1d-12) "the user's excess loss")
     (expect-equal :assumption (third (find :excess-loss-db (processor-sources q) :key #'first)))))
 
+(deftest hardware-quix-12-mode-published-figures (:suite hardware :claim "The QuiX 12-mode preset has the published architecture (12 modes, 66 cells, 132 elements, a Clements mesh of TBS-then-PS cells) and loses the published 5 dB, 0.8 of it on the way, nominally and through its transfer matrix; its assumptions are marked, and marked as set when they are")
+  (let ((q (quix-12-mode-processor)))
+    (expect-equal '(12 66 132 :clements :tbs-then-ps)
+                  (list (processor-modes q) (length (processor-cell-modes q)) (processor-element-count q)
+                        (processor-layout q) (processor-convention q)))
+    (expect (< (abs (- (insertion-loss q) 5)) 1d-12) "5 dB nominal")
+    (expect (< (abs (- (insertion-loss q) (* 2 (processor-facet-loss q)) 0.8d0)) 1d-12) "0.8 dB of it propagation")
+    (expect (< (abs (- (insertion-loss q (mesh-drives q (clements-decomposition (haar 5 12)))) 5)) 1d-9) "5 dB through the matrix")
+    (flet ((status (key q) (third (find key (processor-sources q) :key #'first)))
+           (value (key q) (second (find key (processor-sources q) :key #'first))))
+      (dolist (key '(:modes :cells :elements :layout :convention :tbs-model :insertion-loss-db :propagation-loss-db-per-cm
+                     :amplitude-fidelity-haar :amplitude-fidelity-permutation :amplitude-fidelity-switching))
+        (expect-equal :published (status key q) :description (format nil "~S" key)))
+      (dolist (key '(:facet-loss-db :path-length-cm)) (expect-equal :derived (status key q) :description (format nil "~S" key)))
+      (dolist (key '(:coupler-errors :crosstalk :phase-responses))
+        (expect-equal :assumption (status key q) :description (format nil "~S" key)))
+      (let ((set (quix-12-mode-processor :coupler-errors (make-list 132 :initial-element 1/100)
+                                         :phase-responses (make-phase-response :gain 2))))
+        (expect-equal '(:set :none :set) (mapcar (lambda (key) (value key set)) '(:coupler-errors :crosstalk :phase-responses)))
+        (expect-equal 132 (length (processor-coupler-errors set)))))))
+
+(deftest hardware-psiquantum-figures (:suite hardware :claim "PsiQuantum's pair source has the published purity of 0.995 and gives the published heralded g2, 0.00358, within a tenth of its error; every figure has a status and a source, a figure the user sets is marked so, and both lists are fresh")
+  (multiple-value-bind (source figures) (psiquantum-pair-source)
+    (expect (< (abs (- (heralded-g2 source) 0.00358d0)) 0.000024d0) "the published g2")
+    (expect (< (abs (- (heralded-g2 source) 0.00358d0)) 1d-6) "the pairs are worked out from it")
+    (expect (< (abs (- (pair-source-purity source) 0.995d0)) 1d-12) "the purity")
+    (expect-equal '(0.26d0 0.26d0 :threshold)
+                  (list (pair-source-herald-efficiency source) (pair-source-signal-efficiency source)
+                        (pair-source-herald-detection source)))
+    (dolist (entry (append figures (psiquantum-components)))
+      (expect (and (keywordp (first entry)) (member (third entry) '(:published :derived :assumption)) (stringp (fourth entry)))
+              (format nil "~S" (first entry))))
+    (expect-equal '(:derived :published :published :assumption :published :published) (mapcar #'third figures)))
+  (multiple-value-bind (source figures) (psiquantum-pair-source :pairs 1/20 :herald-detection :number-resolving)
+    (expect (< (abs (- (pair-source-pairs source) 1/20)) 1d-12) "the user's pairs")
+    (expect-equal '((:pairs 1/20 :assumption "set by the user") (:herald-detection :number-resolving :assumption "set by the user"))
+                  (list (find :pairs figures :key #'first) (find :herald-detection figures :key #'first))))
+  (setf (second (first (psiquantum-components))) 0)
+  (expect-equal '(:detector-efficiency 0.934d0) (subseq (first (psiquantum-components)) 0 2)))
+
 (deftest hardware-alquor-preset-envelope (:suite hardware :claim "The Alquor 2.0 presets of 8, 20 and 32 modes keep within the published envelope: insertion loss 4 dB by default and at most 4 dB, with the bound and the fidelity figure recorded as published and the architecture as assumptions")
   (dolist (modes '(8 20 32))
     (let ((a (alquor-processor modes)))
@@ -624,6 +664,51 @@ pooled until each bin expects 5 or more."
                            (mesh-drives (make-processor 2 :phase-responses (make-phase-response :gain 1/1000000)) mesh))))
 
 ;;; ------------------------------------------------------------------
+;;; Control units (ROADMAP.md, 0.7.0)
+
+(deftest hardware-waiting-costs-light (:suite hardware :trials 100 :evidence (:max-failure-rate 1/25)
+                                        :claim "What CONTROL-UNIT-TRANSMISSION says outlives the delay is what is left of a photon after the line's loss over the distance light covers in the time: the logarithm grows with the delay and with the loss alike and falls with the index, and two delays in a row are one of their sum")
+  (with-factors ((delay (integers 100 30000)) (more (integers 100 30000)) (loss (integers 1 40)) (index (integers 100 300)))
+    (flet ((left (delay loss index)
+             (log (control-unit-transmission (make-control-unit :delay delay :line-loss loss :line-index index)))))
+      (let ((once (left delay loss (/ index 100))))
+        (expect (close-number-p (exp (left (+ delay more) loss (/ index 100)))
+                                (exp (+ once (left more loss (/ index 100)))) 1d-12)
+                "two delays")
+        (expect (< (abs (- (/ (left delay (* 2 loss) (/ index 100)) once) 2)) 1d-6) "twice the loss")
+        (expect (< (abs (- (/ (left delay loss (/ index 50)) once) 1/2)) 1d-6) "twice the index")))))
+
+(deftest hardware-control-units-known (:suite hardware :claim "A kilometre of line at 3 dB per km, which takes 3335.6 ns at an index of 1, halves the light; no delay and no loss cost nothing, exactly, and a delay beyond 1200 dB leaves nothing; QuiX's unit has 32 inputs, 32 outputs and 150 ns, published, and costs 0.0061 dB with its assumed fibre")
+  (expect (< (abs (- (control-unit-transmission (make-control-unit :delay 3335.6409519815204d0 :line-index 1 :line-loss 3))
+                     0.5011872336272722d0))
+             1d-15)
+          "10^-0.3")
+  (expect-equal '(1d0 1d0 0d0 nil nil "" 0d0 0.2d0 1.468d0 ())
+                (let ((unit (make-control-unit)))
+                  (list (control-unit-transmission unit)
+                        (control-unit-transmission (make-control-unit :delay 1000 :line-loss 0))
+                        (control-unit-transmission (make-control-unit :delay 1000000000 :line-loss 1000000))
+                        (control-unit-inputs unit) (control-unit-outputs unit) (control-unit-name unit)
+                        (control-unit-delay unit) (control-unit-line-loss unit) (control-unit-line-index unit)
+                        (control-unit-sources unit))))
+  (let ((unit (quix-control-unit)))
+    (expect-equal '(32 32 150d0 "QuiX control unit")
+                  (list (control-unit-inputs unit) (control-unit-outputs unit) (control-unit-delay unit) (control-unit-name unit)))
+    (expect (< (abs (- (* -10 (log (control-unit-transmission unit) 10)) 0.0061266d0)) 1d-6) "30.6 m at 0.2 dB per km")
+    (expect-equal '((:inputs :published) (:outputs :published) (:delay-ns :published)
+                    (:line-loss-db-per-km :assumption) (:line-index :assumption))
+                  (mapcar (lambda (entry) (list (first entry) (third entry))) (control-unit-sources unit)))
+    (expect-equal 5d0 (control-unit-line-loss (quix-control-unit :line-loss 5)))
+    (expect (control-unit-p unit) "a control unit")
+    (expect (not (control-unit-p (make-processor 2))) "a processor isn't one"))
+  (expect-argument-error (control control-unit-transmission) (control-unit-transmission :none))
+  (expect-argument-error (inputs make-control-unit) (make-control-unit :inputs -1))
+  (expect-argument-error (outputs make-control-unit) (make-control-unit :outputs 1/2))
+  (expect-argument-error (delay make-control-unit) (make-control-unit :delay -1))
+  (expect-argument-error (line-loss make-control-unit) (make-control-unit :line-loss -1))
+  (expect-argument-error (line-index make-control-unit) (make-control-unit :line-index 1/2)))
+
+;;; ------------------------------------------------------------------
 ;;; Hostile arguments, float traps and exports
 
 (defun hardware-hostile-calls (x)
@@ -678,6 +763,24 @@ something else."
           (lambda () (quandela-source :ascella :extra-photon x))
           (lambda () (quandela-source :ascella :fewest-photons x))
           (lambda () (alquor-processor 8 :insertion-loss x))
+          (lambda () (make-control-unit :name x))
+          (lambda () (make-control-unit :inputs x))
+          (lambda () (make-control-unit :outputs x))
+          (lambda () (make-control-unit :sources x))
+          (lambda () (control-unit-transmission (make-control-unit :delay x)))
+          (lambda () (control-unit-transmission (make-control-unit :delay 1 :line-loss x)))
+          (lambda () (control-unit-transmission (make-control-unit :delay 1 :line-index x)))
+          (lambda () (control-unit-transmission x))
+          (lambda () (quix-12-mode-processor :coupler-errors x))
+          (lambda () (quix-12-mode-processor :crosstalk x))
+          (lambda () (quix-12-mode-processor :phase-responses x))
+          (lambda () (psiquantum-pair-source :pairs x))
+          (lambda () (psiquantum-pair-source :purity x))
+          (lambda () (psiquantum-pair-source :herald-efficiency x))
+          (lambda () (psiquantum-pair-source :signal-efficiency x))
+          (lambda () (psiquantum-pair-source :herald-detection x))
+          (lambda () (quix-control-unit :line-loss x))
+          (lambda () (quix-control-unit :line-index x))
           (lambda () (random-coupler-errors x 0.01))
           (lambda () (random-coupler-errors 3 x)))))
 
@@ -726,7 +829,7 @@ something else."
       (expect (realp (amplitude-fidelity (haar 6 20) (characterise q (mesh-drives q (clements-decomposition (haar 6 20))))))
               "the preset"))))
 
-(deftest every-hardware-export-is-covered (:suite hardware :claim "Every symbol the hardware package exports is one this suite tests, and the layer imports only the matrices, meshes and sources symbols it needs")
+(deftest every-hardware-export-is-covered (:suite hardware :claim "Every symbol the hardware package exports is one this suite tests, and the layer imports only the matrices, meshes, sources and heralding symbols it needs")
   (let ((named '(phase-response make-phase-response phase-response-p phase-response-offset phase-response-gain
                  phase-response-exponent processor make-processor processor-p processor-name processor-modes
                  processor-layout processor-convention processor-cell-modes processor-element-count
@@ -734,15 +837,21 @@ something else."
                  processor-propagation-loss processor-path-lengths processor-excess-loss processor-sources
                  element-phases transfer-matrix cell-transfer-matrix insertion-loss mesh-drives programming-distance program-unitary
                  characterise normalisations amplitude-fidelity reconstruct-transfer-matrix quix-20-mode-processor
-                 alquor-processor quandela-processor quandela-source random-coupler-errors))
-        (types '(phase-response processor))
+                 alquor-processor quandela-processor quandela-source random-coupler-errors
+                 control-unit make-control-unit control-unit-p control-unit-name control-unit-inputs control-unit-outputs
+                 control-unit-delay control-unit-line-loss control-unit-line-index control-unit-sources
+                 control-unit-transmission quix-control-unit quix-12-mode-processor
+                 psiquantum-components psiquantum-pair-source))
+        (types '(phase-response processor control-unit))
         ;; DEFSTRUCT made these; ECL and CLISP keep no docstring set on them, and CMUCL
         ;; none on a structure type, so those two checks run elsewhere.
         (struct-made '(phase-response-p phase-response-offset phase-response-gain phase-response-exponent
                        processor-p processor-name processor-modes processor-layout processor-convention
                        processor-cell-modes processor-phase-responses processor-coupler-errors
                        processor-crosstalk processor-facet-loss processor-propagation-loss
-                       processor-path-lengths processor-excess-loss processor-sources)))
+                       processor-path-lengths processor-excess-loss processor-sources
+                       control-unit-p control-unit-name control-unit-inputs control-unit-outputs control-unit-delay
+                       control-unit-line-loss control-unit-line-index control-unit-sources)))
     (declare (ignorable struct-made))
     (expect-equal (sort (mapcar #'symbol-name (external-symbols (find-package '#:cl-photonic/hardware))) #'string<)
                   (sort (mapcar #'symbol-name named) #'string<))
@@ -763,4 +872,5 @@ something else."
                   (imported-from '#:cl-photonic/meshes))
     (expect-equal (list "MAKE-PHOTON-SOURCE" "OVERLAP-FROM-VISIBILITY" "PHOTON-SOURCE-G2" "PHOTON-SOURCE-INPUTS"
                         "PHOTON-SOURCE-MEAN-PHOTONS" "PHOTON-SOURCE-OVERLAP")
-                  (imported-from '#:cl-photonic/sources))))
+                  (imported-from '#:cl-photonic/sources))
+    (expect-equal (list "MAKE-PAIR-SOURCE") (imported-from '#:cl-photonic/heralding))))

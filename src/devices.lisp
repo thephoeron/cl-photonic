@@ -27,6 +27,10 @@
 ;;;; time limits, so that a caller can ask first.  Since 0.5.0 a simulated
 ;;;; device also takes a photon source as its input.
 ;;;;
+;;;; Since 0.7.0 the protocol has PROGRAM-FEED-FORWARD, for devices whose
+;;;; detectors decide mid-run what the light left goes through, and a
+;;;; simulated device of that kind, FEED-FORWARD-DEVICE.
+;;;;
 ;;;; A record of threshold detection shows only click or no click in each
 ;;;; mode, so a count above one is lost: bunched occupations appear in the
 ;;;; records only with number-resolving detection.
@@ -135,6 +139,18 @@ mesh; returns the drives and how far the device is from TARGET.")
   (:method ((device device) target &key iterations)
     (declare (ignore target iterations)) (unsupported 'program-device device)))
 
+(defgeneric program-feed-forward (device steps)
+  (:documentation "Set what DEVICE's detectors decide while the light is on
+its way, after the network that SET-PHASES or PROGRAM-DEVICE gives it: STEPS is
+a list of property lists as MAKE-ADAPTIVE-PROGRAM takes them, each network a
+unitary one, and stays set until the next call; with () the device has no
+feed-forward, as at first.  The phases between the modes that wait are those
+of the network the device was programmed to.  Returns a fresh list of the
+steps.  The device's own phases, DEVICE-PHASES, are those of the first network
+alone, and each sample record's are those of its own run.")
+  (:method ((device t) steps) (declare (ignore steps)) (not-a-device 'program-feed-forward device))
+  (:method ((device device) steps) (declare (ignore steps)) (unsupported 'program-feed-forward device)))
+
 (defgeneric inject (device input &key gram)
   (:documentation "Set the light DEVICE takes: the Fock state INPUT, with
 the photons' internal states given by GRAM as for the photons layer, or,
@@ -178,8 +194,8 @@ rounding errors of the table's probabilities.")
 
 (defparameter *protocol-operations*
   '((device-modes . 1) (device-detection . 1) (device-simulated-p . 1) (device-phases . 1)
-    (device-calibration . 1) (set-phases . 2) (program-device . 2) (inject . 2) (detect . 2)
-    (characterise-device . 1) (exact-distribution . 1))
+    (device-calibration . 1) (set-phases . 2) (program-device . 2) (program-feed-forward . 2)
+    (inject . 2) (detect . 2) (characterise-device . 1) (exact-distribution . 1))
   "The protocol's operations that a device may leave out, each with its
 number of required arguments, in the order the protocol defines them.")
 
@@ -405,6 +421,22 @@ Gaussian state or a photon source as it is, since nothing changes one."
   (or (%input device)
       (argument-fail operator 'device device "a device with an input injected (INJECT)")))
 
+(defun records (device patterns phases)
+  "A sample record of DEVICE for each of PATTERNS, all of now: PHASES is a
+function from a pattern to the phases of its run."
+  (let ((detection (%detection device)) (time (timestamp 'detect device)))
+    (mapcar (lambda (pattern)
+              (let ((pattern (detect-pattern pattern detection)))
+                (%make-sample-record :pattern pattern
+                                     :detection detection
+                                     :device (device-name device)
+                                     :phases (copy-seq (funcall phases pattern))
+                                     :calibration (copy-list (%calibration device))
+                                     :timestamp time
+                                     :input (record-input (%input device))
+                                     :simulated-p t)))
+            patterns)))
+
 (defmethod detect ((device simulated-device) count &key (random-state *random-state*) uniform)
   (let ((input (injected-input 'detect device)))
     (let* ((detection (%detection device))
@@ -419,19 +451,8 @@ Gaussian state or a photon source as it is, since nothing changes one."
                                               :uniform uniform))
                              (t (lossy-boson-samples (device-matrix device) input count
                                                      :gram (%gram device) :random-state random-state
-                                                     :uniform uniform)))))
-           (time (timestamp 'detect device))
-           (phases (%phases device)))
-      (mapcar (lambda (pattern)
-                (%make-sample-record :pattern (detect-pattern pattern detection)
-                                     :detection detection
-                                     :device (device-name device)
-                                     :phases (copy-seq phases)
-                                     :calibration (copy-list (%calibration device))
-                                     :timestamp time
-                                     :input (record-input input)
-                                     :simulated-p t))
-              patterns))))
+                                                     :uniform uniform))))))
+      (records device patterns (constantly (%phases device))))))
 
 (defmethod characterise-device ((device simulated-device)
                                 &key photons (detector-noise 0) (random-state *random-state*) uniform)
@@ -493,6 +514,241 @@ with two photons in one mode that partly overlap."
   (if gram
       (min *photon-limit* *distinguishability-limit*)
       *photon-limit*))
+
+;;; ------------------------------------------------------------------
+;;; A simulated device with feed-forward (ROADMAP.md, 0.7.0)
+;;;
+;;; The device's processor is the first network.  A control unit then reads
+;;; detectors and sets the phase shifters of one more mesh for each step.  Such
+;;; a mesh, on k modes with the phase shifters before the beam splitters, has
+;;; k (k - 1) of them and gives any unitary up to a phase on each of its outputs.
+;;; So does a processor of the :PS-THEN-TBS convention; one of :TBS-THEN-PS gives
+;;; it up to phases on its inputs, which photons can't tell.  An output's phase
+;;; doesn't matter when the mode is read next.  When a later step takes the
+;;; mode, its mesh is set to undo the phase, so what the light meets is the
+;;; networks as they were asked for.
+;;;
+;;; So the simulation runs the networks asked for, behind the processor's
+;;; transfer matrix with its outputs' phases taken off, and only the phases
+;;; written into the records follow each mesh.  The later meshes are ideal.
+
+(defclass feed-forward-device (simulated-device)
+  ((control :initarg :control :reader feed-forward-device-control
+            :documentation "The hardware layer's control unit that reads the detectors and sets the meshes.")
+   (steps :initform '() :accessor %steps
+          :documentation "The steps set, property lists as MAKE-ADAPTIVE-PROGRAM takes them.")
+   (turns :initform nil :accessor %turns
+          :documentation "The phase of each output of the processor against the network it was
+programmed to, a vector of complex numbers of modulus 1, or NIL for none."))
+  (:documentation "A simulated device whose detectors decide, mid-run, what
+the light left goes through.  See MAKE-FEED-FORWARD-DEVICE."))
+
+(setf (documentation 'feed-forward-device-control 'function)
+      "The hardware layer's control unit of a feed-forward device.")
+
+(defun make-feed-forward-device (processor &key name (detection :number-resolving) phases
+                                                (clock #'get-universal-time) (control (make-control-unit)))
+  "A simulated device with feed-forward: MAKE-SIMULATED-DEVICE's on PROCESSOR
+with NAME, DETECTION, PHASES and CLOCK, and CONTROL, a control unit of the
+hardware layer, by default one without limits or delay.  Until
+PROGRAM-FEED-FORWARD gives it steps, it does what that device does, bit for
+bit."
+  (unless (control-unit-p control)
+    (argument-fail 'make-feed-forward-device 'control control "a control unit (MAKE-CONTROL-UNIT)"))
+  (change-class (as-operator ('make-feed-forward-device)
+                  (make-simulated-device processor :name name :detection detection :phases phases :clock clock))
+                'feed-forward-device :control control))
+
+(defun step-shifters (step)
+  "The number of phase shifters that STEP's mesh has."
+  (let ((modes (length (getf step :to))))
+    (* modes (1- modes))))
+
+(defun check-control (control steps)
+  "Signal ARGUMENT-ERROR from PROGRAM-FEED-FORWARD unless CONTROL has the inputs
+and the outputs that STEPS need: an input for each mode read before the last
+network is chosen, and an output for each phase shifter of the meshes."
+  (let ((inputs (loop for step in steps
+                      for read = (length (getf step :read))
+                      sum read into total
+                      when (getf step :to) maximize total))
+        (outputs (loop for step in steps sum (step-shifters step))))
+    (flet ((check (needed limit what)
+             (when (and limit (> needed limit))
+               (argument-fail 'program-feed-forward 'steps steps
+                              (format nil "steps that need at most the control unit's ~D ~A, not ~D" limit what needed)))))
+      (check (or inputs 0) (control-unit-inputs control) "inputs, one for each mode read")
+      (check outputs (control-unit-outputs control)
+             "outputs, k (k - 1) for a network of k modes"))))
+
+(defmethod program-feed-forward ((device feed-forward-device) steps)
+  "Set the steps of a simulated device, as long as its control unit can read
+the modes and set the phase shifters they need."
+  (let ((steps (as-operator ('program-feed-forward)
+                 (adaptive-program-steps
+                  (make-adaptive-program (identity-matrix (device-modes device)) steps)))))
+    (check-control (feed-forward-device-control device) steps)
+    (setf (%steps device) steps)
+    (mapcar #'copy-list steps)))
+
+(defmethod set-phases :after ((device feed-forward-device) drives)
+  "The network is now what the phases give."
+  (declare (ignore drives))
+  (setf (%turns device) nil))
+
+(defmethod program-device ((device feed-forward-device) target &key (iterations 20))
+  "Also work out the phase of each output of the processor against TARGET, for
+the meshes of the steps to undo."
+  (multiple-value-prog1 (call-next-method device target :iterations iterations)
+    (when (eq (processor-convention (simulated-device-processor device)) :ps-then-tbs)
+      (setf (%turns device)
+            (output-turns (device-matrix device) (if (mesh-p target) (mesh-unitary target) target))))))
+
+(defun output-turns (transfer target)
+  "The phase, as a complex number of modulus 1, that takes each row of TARGET
+closest to that of TRANSFER; 1 where they share no light."
+  (let ((n (array-dimension target 0)))
+    (map 'vector
+         (lambda (overlap) (if (> (abs overlap) 1d-120) (/ overlap (abs overlap)) #C(1d0 0d0)))
+         (loop for i below n
+               collect (loop for j below n
+                             sum (* (flushed (aref transfer i j)) (conjugate (flushed (aref target i j)))))))))
+
+(defun flushed (z)
+  "The complex double-float Z with each part below 1e-120 set to 0."
+  (flet ((part (x) (if (< (abs x) 1d-120) 0d0 x)))
+    (complex (part (realpart z)) (part (imagpart z)))))
+
+(defun first-network (device)
+  "The transfer matrix of DEVICE's processor without its outputs' phases
+against the network it was programmed to."
+  (let ((transfer (device-matrix device)) (turns (%turns device)))
+    (when turns
+      (setf transfer (copy-matrix transfer))
+      (dotimes (i (array-dimension transfer 0))
+        (dotimes (j (array-dimension transfer 1))
+          (setf (aref transfer i j) (* (conjugate (aref turns i)) (flushed (aref transfer i j)))))))
+    transfer))
+
+(defun remembered (operator network size)
+  "The step function NETWORK, called once for each record, whose results are
+checked to be NIL or unitary matrices of SIZE rows."
+  (let ((known (make-hash-table :test #'equal)))
+    (lambda (record)
+      (multiple-value-bind (chosen found) (gethash record known)
+        (if found
+            chosen
+            (setf (gethash (copy-list record) known)
+                  (let ((matrix (funcall network record)))
+                    (when (and (complex-matrix-p matrix) (equal (array-dimensions matrix) (list size size)))
+                      (ensure-unitary matrix :operator operator))
+                    matrix)))))))
+
+(defun running-program (operator device)
+  "The adaptive program that DEVICE runs, its control unit's delay included,
+and its steps, whose functions are the caller's, called once for each record."
+  (let* ((waits (control-unit-transmission (feed-forward-device-control device)))
+         (steps (mapcar (lambda (step)
+                          (destructuring-bind (&key read transmission to network) step
+                            (if network
+                                (list :read read :transmission (* waits transmission) :to to
+                                      :network (remembered operator network (length to)))
+                                step)))
+                        (%steps device))))
+    (values (as-operator (operator)
+              (make-adaptive-program (first-network device) steps :detection (%detection device)))
+            steps)))
+
+(defun mesh-setting (unitary)
+  "The phases, in radians, that set an ideal mesh to UNITARY, and the phase that
+it leaves on each output, a vector of complex numbers of modulus 1."
+  (let ((modes (array-dimension unitary 0)))
+    (if (< modes 2)
+        (values #() (vector (conjugate (aref unitary 0 0))))
+        (let* ((processor (make-processor modes :convention :ps-then-tbs))
+               (drives (mesh-drives processor (clements-decomposition unitary :convention :ps-then-tbs))))
+          (values drives (output-turns (transfer-matrix processor drives) unitary))))))
+
+(defun run-phases (device steps)
+  "A function from what DEVICE's detectors report to the phases of that run:
+the processor's drives, and after them the phases of each of STEPS' meshes."
+  (let ((known (make-hash-table :test #'equal))
+        (drives (%phases device))
+        (first-turns (loop for turn across (or (%turns device) #())
+                           for mode from 0
+                           collect (cons mode turn))))
+    (labels ((after (pattern steps record turns)
+               ;; TURNS holds, by mode, a phase that a mesh left
+               (if (null steps)
+                   '()
+                   (destructuring-bind (&key read to network &allow-other-keys) (first steps)
+                     (let ((record (append record (mapcar (lambda (m) (nth m pattern)) read))))
+                       (if (null network)
+                           (after pattern (rest steps) record turns)
+                           (let ((size (length to)) (chosen (funcall network record)))
+                             (multiple-value-bind (phases left)
+                                 (mesh-setting (turned-back (or chosen (identity-matrix size)) to turns))
+                               (cons phases
+                                     (after pattern (rest steps) record
+                                            (append (map 'list #'cons to left) turns))))))))))
+             (read-modes () (loop for step in steps append (getf step :read))))
+      (let ((modes (read-modes)))
+        (lambda (pattern)
+          (let ((record (mapcar (lambda (m) (nth m pattern)) modes)))
+            (or (gethash record known)
+                (setf (gethash record known)
+                      (apply #'concatenate 'simple-vector drives (after pattern steps '() first-turns))))))))))
+
+(defun turned-back (matrix modes turns)
+  "MATRIX on MODES behind the inverse of the phases that TURNS, an alist by
+mode whose first entries count, holds."
+  (let ((result (copy-matrix matrix)))
+    (loop for mode in modes
+          for j from 0
+          for turn = (cdr (assoc mode turns))
+          when turn
+            do (dotimes (i (length modes))
+                 (setf (aref result i j) (* (flushed (aref result i j)) (conjugate turn)))))
+    result))
+
+(defmethod detect ((device feed-forward-device) count &key (random-state *random-state*) uniform)
+  "With steps set, each record's phases are those of its own run: the
+processor's drives, and then for each step with a network the phases of its
+mesh, in radians.  Counted photons or clicks of a Gaussian state can't be drawn
+then, so the device signals UNSUPPORTED-OPERATION."
+  (let ((input (injected-input 'detect device)))
+    (cond ((null (%steps device)) (call-next-method))
+          ((gaussian-state-p input)
+           (error 'unsupported-operation
+                  :operator 'detect :device (device-name device)
+                  :operation (joined "DETECT of a Gaussian input with feed-forward; for single "
+                                     "outcomes and tables, call ADAPTIVE-PROBABILITY and "
+                                     "ADAPTIVE-DISTRIBUTION")))
+          (t (multiple-value-bind (program steps) (running-program 'detect device)
+               (records device
+                        (as-operator ('detect)
+                          (adaptive-samples program input count :gram (%gram device) :random-state random-state
+                                                                :uniform uniform))
+                        (run-phases device steps)))))))
+
+(defmethod exact-distribution ((device feed-forward-device))
+  "With steps set, the distribution over all their paths.  As without them, a
+Gaussian state's photon counts have no end, so the device signals
+UNSUPPORTED-OPERATION for them."
+  (let ((input (injected-input 'exact-distribution device)))
+    (if (or (null (%steps device))
+            (and (gaussian-state-p input) (eq (%detection device) :number-resolving)))
+        (call-next-method)
+        (let ((program (running-program 'exact-distribution device)))
+          (as-operator ('exact-distribution) (adaptive-distribution program input :gram (%gram device)))))))
+
+(defmethod device-photon-limit ((device feed-forward-device) &key gram)
+  "That of a simulated device, and with steps set no more than
+*DISTINGUISHABILITY-LIMIT*, which bounds EXACT-DISTRIBUTION with loss."
+  (declare (ignore gram))
+  (if (%steps device)
+      (min (call-next-method) *distinguishability-limit*)
+      (call-next-method)))
 
 ;;; ------------------------------------------------------------------
 ;;; F8.3  Sample records

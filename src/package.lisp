@@ -250,7 +250,14 @@ them.")
   ;; Shared with the sources layer, and not part of the interface.
   (:intern #:hermitian-functions
            #:lost-light
-           #:interference-distribution)
+           #:interference-distribution
+           ;; and with the adaptive layer
+           #:hermitian-eigensystem
+           #:check-photons
+           #:check-gram
+           #:probability
+           #:input-norm
+           #:interference-probability)
   (:export #:fock-state-p
            #:make-fock-state
            #:occupied-modes
@@ -358,7 +365,15 @@ quadrature moments.")
   ;; Shared with the sources layer, and not part of the interface.
   (:intern #:clifford-clifford-sample
            #:sample-work
-           #:minors-chunks)
+           #:minors-chunks
+           ;; and with the adaptive layer
+           #:photon-modes
+           #:orthonormal-modes-p
+           #:internal-states
+           #:column-parts
+           #:clifford-clifford
+           #:draw-index
+           #:table-sampler)
   (:export #:sampling-methods
            #:boson-samples
            #:lossy-boson-samples
@@ -415,6 +430,14 @@ loss and partial distinguishability.")
                 #:clifford-clifford-sample
                 #:sample-work
                 #:minors-chunks)
+  ;; Shared with the adaptive layer, and not part of the interface.
+  (:intern #:without-common-loss
+           #:light-path
+           #:most-photons
+           #:kept-chance
+           #:check-kept
+           #:pattern-chances
+           #:run-drawer)
   (:export #:photon-source
            #:photon-source-p
            #:make-photon-source
@@ -434,6 +457,184 @@ loss and partial distinguishability.")
       "Pulsed single-photon sources such as quantum dots, with their extra
 photons and partial overlap: exact probabilities, distributions and samples
 behind lossless and lossy networks, and the runs that hold enough photons.")
+
+(defpackage #:cl-photonic/heralding
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/matrices
+                #:identity-matrix)
+  (:import-from #:cl-photonic/photons
+                #:detection-types)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state-p
+                #:gaussian-modes
+                #:squeeze
+                #:apply-network)
+  (:import-from #:cl-photonic/sources
+                #:make-photon-source)
+  (:export #:pair-source
+           #:pair-source-p
+           #:make-pair-source
+           #:pair-source-weights
+           #:pair-source-pairs
+           #:pair-source-purity
+           #:pair-source-herald-efficiency
+           #:pair-source-signal-efficiency
+           #:pair-source-herald-detection
+           #:herald-probability
+           #:heralded-distribution
+           #:heralded-mean-photons
+           #:heralded-g2
+           #:heralded-overlap
+           #:heralded-source
+           #:squeeze-pairs))
+(setf (documentation (find-package '#:cl-photonic/heralding) t)
+      "Heralded sources: photon pairs, one photon of each announcing the other,
+with their purity and efficiencies; what a heralded pulse holds; and one pulse
+kept among many tries.")
+
+(defpackage #:cl-photonic/adaptive
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:list-tasks
+                #:mapcar-tasks)
+  (:import-from #:cl-photonic/streams
+                #:sample-sources)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:copy-matrix
+                #:matrix*
+                #:adjoint
+                #:qr-decomposition
+                #:unitarity-deviation
+                #:*unitarity-tolerance*
+                #:scaled-back)          ; internal
+  (:import-from #:cl-photonic/meshes
+                #:clements-decomposition
+                #:cell-matrix
+                #:mesh-cells
+                #:mesh-phases
+                #:mesh-cell-mode
+                #:mesh-cell-theta
+                #:mesh-cell-phi)
+  (:import-from #:cl-photonic/permanents
+                #:permanent)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:output-patterns
+                #:detection-types
+                #:detect-pattern
+                #:detect-distribution
+                #:pattern-probability
+                #:loss-dilation
+                #:uniform-gram-matrix
+                #:*distinguishability-limit*
+                ;; internal: eigenvectors, checks, and one outcome
+                #:hermitian-eigensystem
+                #:check-photons
+                #:check-gram
+                #:probability
+                #:lost-light
+                #:input-norm
+                #:interference-probability)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state-p
+                #:gaussian-modes
+                #:apply-network
+                #:gaussian-probability)
+  (:import-from #:cl-photonic/sampling
+                ;; internal: photons with internal states, and draws
+                #:photon-modes
+                #:orthonormal-modes-p
+                #:internal-states
+                #:column-parts
+                #:clifford-clifford
+                #:draw-index
+                #:table-sampler
+                #:sample-work)
+  (:import-from #:cl-photonic/sources
+                #:photon-source-p
+                #:photon-source-modes
+                #:photon-source-inputs
+                #:photon-source-mean-photons
+                #:photon-source-fewest-photons
+                ;; internal: loss taken out of a network, a list of outcomes,
+                ;; and the photons of one run
+                #:without-common-loss
+                #:light-path
+                #:most-photons
+                #:kept-chance
+                #:check-kept
+                #:pattern-chances
+                #:run-drawer)
+  (:export #:adaptive-program
+           #:adaptive-program-p
+           #:make-adaptive-program
+           #:adaptive-program-modes
+           #:adaptive-program-network
+           #:adaptive-program-steps
+           #:adaptive-program-detection
+           #:adaptive-network
+           #:adaptive-probability
+           #:adaptive-distribution
+           #:adaptive-samples))
+(setf (documentation (find-package '#:cl-photonic/adaptive) t)
+      "Feed-forward: networks that depend on what detectors read while the light
+is on its way, with exact probabilities, distributions and samples.")
+
+(defpackage #:cl-photonic/entanglement
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:map-tasks)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:copy-matrix
+                #:identity-matrix
+                #:matrix*
+                #:qr-decomposition
+                #:unitaryp
+                #:ensure-unitary
+                #:finite-double)        ; internal
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:transition-amplitude
+                #:output-probability
+                #:lossy-output-probability
+                #:embed-unitary)
+  (:import-from #:cl-photonic/gaussian
+                #:gaussian-state-p
+                #:apply-network
+                #:gaussian-probability)
+  (:import-from #:cl-photonic/sources
+                #:photon-source-p
+                #:source-probability)
+  (:import-from #:cl-photonic/adaptive
+                #:make-adaptive-program)
+  (:export #:ghz-stabilizers
+           #:bell-stabilizers
+           #:cluster-stabilizers
+           #:measurement-network
+           #:stabilizer-fidelity
+           #:state-generator
+           #:state-generator-p
+           #:make-state-generator
+           #:state-generator-network
+           #:state-generator-input
+           #:state-generator-qubits
+           #:state-generator-stabilizers
+           #:state-generator-heralds
+           #:generator-program
+           #:generator-fidelity
+           #:state-generator-names
+           #:find-state-generator
+           #:fusion-types
+           #:fusion-network
+           #:fusion-result))
+(setf (documentation (find-package '#:cl-photonic/entanglement) t)
+      "Entangled dual-rail qubits: heralded generators of Bell and GHZ states,
+type-I and type-II fusion, and the fidelity with a Bell, GHZ or cluster state
+from photon counts.")
 
 (defpackage #:cl-photonic/hardware
   (:use #:cl #:cl-photonic/conditions)
@@ -466,6 +667,8 @@ behind lossless and lossy networks, and the runs that hold enough photons.")
                 #:photon-source-g2
                 #:photon-source-overlap
                 #:overlap-from-visibility)
+  (:import-from #:cl-photonic/heralding
+                #:make-pair-source)
   ;; internal, for the devices layer: strings put together
   (:intern #:joined)
   (:export #:phase-response
@@ -506,17 +709,39 @@ behind lossless and lossy networks, and the runs that hold enough photons.")
            #:alquor-processor
            #:quandela-processor
            #:quandela-source
-           #:random-coupler-errors))
+           #:random-coupler-errors
+           #:control-unit
+           #:make-control-unit
+           #:control-unit-p
+           #:control-unit-name
+           #:control-unit-inputs
+           #:control-unit-outputs
+           #:control-unit-delay
+           #:control-unit-line-loss
+           #:control-unit-line-index
+           #:control-unit-sources
+           #:control-unit-transmission
+           #:quix-control-unit
+           #:quix-12-mode-processor
+           #:psiquantum-components
+           #:psiquantum-pair-source))
 (setf (documentation (find-package '#:cl-photonic/hardware) t)
       "Models of programmable photonic processors: processor
-descriptions, QuiX Quantum and Quandela presets from their published figures,
-programming under imperfections and simulated characterisation.")
+descriptions, presets from the published figures of QuiX Quantum, Quandela and
+PsiQuantum, programming under imperfections, simulated characterisation and the
+control units that feed-forward needs.")
 
 (defpackage #:cl-photonic/devices
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/matrices
+                #:copy-matrix
+                #:identity-matrix
+                #:complex-matrix-p
+                #:ensure-unitary)
   (:import-from #:cl-photonic/meshes
                 #:mesh-p
-                #:mesh-unitary)
+                #:mesh-unitary
+                #:clements-decomposition)
   (:import-from #:cl-photonic/permanents
                 #:*photon-limit*)
   (:import-from #:cl-photonic/photons
@@ -542,7 +767,19 @@ programming under imperfections and simulated characterisation.")
                 #:photon-source-modes
                 #:source-distribution
                 #:source-samples)
+  (:import-from #:cl-photonic/adaptive
+                #:make-adaptive-program
+                #:adaptive-program-steps
+                #:adaptive-distribution
+                #:adaptive-samples)
   (:import-from #:cl-photonic/hardware
+                #:make-processor
+                #:processor-convention
+                #:control-unit-p
+                #:control-unit-inputs
+                #:control-unit-outputs
+                #:control-unit-transmission
+                #:make-control-unit
                 #:processor-p
                 #:processor-name
                 #:processor-modes
@@ -565,6 +802,7 @@ programming under imperfections and simulated characterisation.")
            #:device-calibration
            #:set-phases
            #:program-device
+           #:program-feed-forward
            #:inject
            #:detect
            #:characterise-device
@@ -579,6 +817,9 @@ programming under imperfections and simulated characterisation.")
            #:make-simulated-device
            #:make-quix-device
            #:make-quandela-device
+           #:feed-forward-device
+           #:feed-forward-device-control
+           #:make-feed-forward-device
            #:sample-record
            #:make-sample-record
            #:sample-record-p
@@ -684,6 +925,9 @@ fidelity reports and exported phase settings.")
         #:cl-photonic/gaussian
         #:cl-photonic/sampling
         #:cl-photonic/sources
+        #:cl-photonic/heralding
+        #:cl-photonic/adaptive
+        #:cl-photonic/entanglement
         #:cl-photonic/hardware
         #:cl-photonic/devices
         #:cl-photonic/reports)

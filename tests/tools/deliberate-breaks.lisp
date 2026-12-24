@@ -47,9 +47,9 @@ variables of the tasks layer."
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
     (dolist (name '("package" "conditions" "tasks" "streams" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
-                    "sampling" "sources" "hardware" "devices" "reports" "cl-photonic" "conformance/conformance"
+                    "sampling" "sources" "heralding" "adaptive" "entanglement" "hardware" "devices" "reports" "cl-photonic" "conformance/conformance"
                     "tests/statistics" "tests/permanents" "tests/hafnians" "tests/photons" "tests/sampling" "tests/sources"
-                    "tests/gaussian" "tests/hardware" "tests/devices" "tests/quandela" "tests/reports"
+                    "tests/gaussian" "tests/heralding" "tests/adaptive" "tests/entanglement" "tests/hardware" "tests/devices" "tests/quandela" "tests/reports"
                     "tests/tasks" "parallel/workers" "parallel/lparallel"))
       (load (source name)))))
 
@@ -842,7 +842,7 @@ with OLD replaced by NEW."
   (%phases device))"))
      (cl-photonic/tests::devices-records-known))
     ("records share the device's phase vector"
-     ((:edit "devices" ":phases (copy-seq phases)" ":phases phases"))
+     ((:edit "devices" ":phases (copy-seq (funcall phases pattern))" ":phases (funcall phases pattern)"))
      (cl-photonic/tests::devices-records-known))
     ("a mesh is programmed transposed"
      ((:edit "devices" "(let ((drives (mesh-drives processor target)))" "(let ((drives (reverse (mesh-drives processor target))))"))
@@ -857,7 +857,7 @@ with OLD replaced by NEW."
      ((:edit "devices" "(= (length input) modes))" "(<= (length input) modes))"))
      (cl-photonic/tests::devices-errors-name-the-device-operator cl-photonic/tests::devices-hostile-arguments))
     ("threshold detection is ignored"
-     ((:edit "devices" ":pattern (detect-pattern pattern detection)" ":pattern pattern"))
+     ((:edit "devices" "(let ((pattern (detect-pattern pattern detection)))" "(let ((pattern pattern))"))
      (cl-photonic/tests::devices-threshold-records cl-photonic/tests::devices-samples-fit-exact-distribution))
     ("DETECT ignores the Gram matrix"
      ((:edit "devices" ":gram (%gram device) :random-state random-state" ":gram nil :random-state random-state"))
@@ -1148,12 +1148,12 @@ with OLD replaced by NEW."
         (expect-equal 0 (hash-table-count counts) :description \"no pattern outside the distribution\")))))
 
 ;;; ------------------------------------------------------------------
-;;; Characterisation" "(progn count probability alpha logs)
+;;; Feed-forward" "(progn count probability alpha logs)
                    (remhash pattern counts)))
         (clrhash counts)))))
 
 ;;; ------------------------------------------------------------------
-;;; Characterisation"))
+;;; Feed-forward"))
      (cl-photonic/tests::broken-devices-are-caught))
     ;; 0.4.0: streams, exact scaling, chunks and the double sum.
     ("one of Threefry's rotations is off by one"
@@ -1306,8 +1306,8 @@ with OLD replaced by NEW."
      (cl-photonic/tests::source-loss-moves-through-the-network))
     ("the probabilities of kept runs aren't divided by the chance to be kept"
      ((:edit "sources" "(multiple-value-bind (f e) (kept-chance source survival)
-      (if lossless" "(multiple-value-bind (f e) (values 1d0 0)
-      (if lossless"))
+      (pattern-chances" "(multiple-value-bind (f e) (values 1d0 0)
+      (pattern-chances"))
      (cl-photonic/tests::fewest-photons-conditions cl-photonic/tests::rare-runs-keep-their-probabilities))
     ("clicks are kept by the number of photons behind them"
      ((:edit "sources" "(delete-if (lambda (e) (< (reduce #'+ (car e)) fewest))
@@ -1500,6 +1500,167 @@ with OLD replaced by NEW."
     ("a Lisp without threads doesn't say so"
      ((:edit "parallel/workers" "(warn 'method-substituted " "(list 'method-substituted "))
      (cl-photonic/parallel-tests::a-lisp-without-threads))
+    ;; 0.7.0: heralded pairs
+    ("a click needs no herald efficiency"
+     ((:edit "heralding" "(times l h) (- 1 (* l (- 1 h)))" "(times l 1d0) (- 1 (* l (- 1 h)))"))
+     (cl-photonic/tests::heralds-match-counted-pairs cl-photonic/tests::heralds-known-by-hand))
+    ("the heralds of two Schmidt modes exclude each other"
+     ((:edit "heralding" "(+ p (* x (- 1 p)))" "(+ p x)"))
+     (cl-photonic/tests::heralds-match-counted-pairs))
+    ("a counting herald fires like a click"
+     ((:edit "heralding" "(* (dark-chance source) (reduce #'+ shares))" "(reduce #'+ shares)"))
+     (cl-photonic/tests::heralds-match-counted-pairs))
+    ("one more try adds its whole chance"
+     ((:edit "heralding" "(either (a b) (+ a (* b (- 1 a))))" "(either (a b) (min 1d0 (+ a b)))"))
+     (cl-photonic/tests::multiplexing-sums-over-herald-patterns cl-photonic/tests::many-tries))
+    ("a click in one Schmidt mode needs the others dark"
+     ((:edit "heralding" "(mapcar #'+ dark-here fired-here)" "dark-here"))
+     (cl-photonic/tests::heralds-match-counted-pairs))
+    ("the photons of a dark herald are forgotten"
+     ((:edit "heralding" "(seen (* h (loop for i from 0 below n sum (power d i))))" "(seen 0d0)"))
+     (cl-photonic/tests::heralds-match-counted-pairs))
+    ("a lost signal photon can't be heralded"
+     ((:edit "heralding" "(if (zerop n) 0d0 (times s n (power rho (1- n))))" "0d0"))
+     (cl-photonic/tests::heralds-match-counted-pairs))
+    ("a click's second moment leaves out what a dark herald leaves"
+     ((:edit "heralding" "(* rise (+ rise r r))" "(* rise rise)"))
+     (cl-photonic/tests::heralds-match-counted-pairs cl-photonic/tests::heralded-light-in-a-network))
+    ("the purity is that of one Schmidt mode"
+     ((:edit "heralding" "(/ (+ 1 (sqrt (* (1- k) excess))) k)" "(/ (+ 1 (sqrt excess)) k)"))
+     (cl-photonic/tests::pumping-as-asked))
+    ("the pairs a pulse are its largest weight"
+     ((:edit "heralding" "(sum-over (lambda (l) (/ l (- 1 l))) weights)" "(sum-over #'identity weights)"))
+     (cl-photonic/tests::pumping-as-asked))
+    ("the kept pulse is there even when no try was heralded"
+     ((:edit "heralding" ":mean-photons (* mean passed found)" ":mean-photons (* mean passed)"))
+     (cl-photonic/tests::multiplexing-sums-over-herald-patterns cl-photonic/tests::heralded-light-in-a-network
+      cl-photonic/tests::many-tries))
+    ("every heralded photon is in the same state"
+     ((:edit "heralding" ":overlap (min 1d0 (heralded-overlap source))" ":overlap 1d0"))
+     (cl-photonic/tests::heralded-light-in-a-network cl-photonic/tests::fused-pairs-against-the-experiment))
+    ;; adaptive networks
+    ("a program tells the modes its steps read backwards"
+     ((:edit "adaptive" "(list :read (copy-list (step-read step)) :transmission" "(list :read (reverse (step-read step)) :transmission"))
+     (cl-photonic/tests::adaptive-limits))
+    ("waiting costs its transmission in amplitude"
+     ((:edit "adaptive" "(kept (sqrt (step-transmission step)))" "(kept (step-transmission step))"))
+     (cl-photonic/tests::one-path-is-one-network))
+    ("a step's network is transposed"
+     ((:edit "adaptive" "sum (* z (flushed (aref chosen a b)))" "sum (* z (flushed (aref chosen b a)))"))
+     (cl-photonic/tests::one-path-is-one-network))
+    ("the record holds only the last reading"
+     ((:edit "adaptive" "(setf record (append record (mapcar (lambda (m) (nth m reported)) (step-read step)))"
+             "(setf record (progn record (mapcar (lambda (m) (nth m reported)) (step-read step)))"))
+     (cl-photonic/tests::one-path-is-one-network))
+    ("a click stands for one photon only"
+     ((:edit "adaptive" "(more (- photons (length clicks)))" "(more 0)"))
+     (cl-photonic/tests::one-path-is-one-network cl-photonic/tests::sources-in-programs))
+    ("a source's rule isn't held against the table"
+     ((:edit "adaptive" "(mapcar (lambda (e) (cons (car e) (/ (cdr e) sum))) kept)" "kept"))
+     (cl-photonic/tests::sources-in-programs))
+    ("a splitter draws from amplitudes, not probabilities"
+     ((:edit "adaptive" "(* ways x x)" "(* ways x)"))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways cl-photonic/tests::splitter-by-splitter-is-exact cl-photonic/tests::adaptive-samples-fit))
+    ("a splitter forgets in how many ways photons are shared"
+     ((:edit "adaptive" "(/ (* ways (- n k -1)) k)" "1"))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways cl-photonic/tests::splitter-by-splitter-is-exact))
+    ("a splitter gives the first mode the second one's photons"
+     ((:edit "adaptive" "(setf (aref counts a state) k
+                      (aref counts b state) (- n k))" "(setf (aref counts b state) k
+                      (aref counts a state) (- n k))"))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways cl-photonic/tests::splitter-by-splitter-is-exact))
+    ("photons lost on the way leave no row"
+     ((:edit "adaptive" "(loop for (row . l) in (group-lost group) do (add row l))"
+             "(loop for (nil . l) in (group-lost group) do (add (svref (gate-after gate) a) l))"))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways cl-photonic/tests::splitter-by-splitter-is-exact))
+    ("the photons that stay are the ones to lose"
+     ((:edit "adaptive" "unless (< (funcall uniform) (gate-share gate))" "when (< (funcall uniform) (gate-share gate))"))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways cl-photonic/tests::splitter-by-splitter-is-exact cl-photonic/tests::adaptive-samples-fit))
+    ("a lossy network's singular values come in any order"
+     ((:edit "adaptive" "(stable-sort (loop for i below size collect i) #'>" "(stable-sort (loop for i below size collect i) #'<"))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways))
+    ("swapped modes keep their photons"
+     ((:edit "adaptive" "(rotatef (aref counts (gate-a gate) state) (aref counts (gate-b gate) state))" "counts"))
+     (cl-photonic/tests::exact-with-swaps-and-dark-ways))
+    ("a step's function is asked for every run"
+     ((:edit "adaptive" "        (car (or (gethash record met)" "        (car (or nil"))
+     (cl-photonic/tests::policies-are-asked-once))
+    ;; entangled states
+    ("the product of two Paulis forgets the order of X and Z"
+     ((:edit "entanglement" "(* 2 (logcount (logand (pauli-z a) (pauli-x b))))" "0"))
+     (cl-photonic/tests::fidelity-is-the-overlap))
+    ("Y is X times Z without the i"
+     ((:edit "entanglement" "(when (char= c #\\Y) (incf power))" "nil"))
+     (cl-photonic/tests::fidelity-is-the-overlap cl-photonic/tests::settings-measure-the-axes))
+    ("Y is measured with the phase of -Y"
+     ((:edit "entanglement" "(:y (/ pi 2))" "(:y (- (/ pi 2)))"))
+     (cl-photonic/tests::settings-measure-the-axes cl-photonic/tests::fidelity-is-the-overlap))
+    ("stabilizers that don't commute are accepted"
+     ((:edit "entanglement" "unless (every (lambda (b) (commute-p a b)) rest) do (fail)" "unless (listp rest) do (fail)"))
+     (cl-photonic/tests::entanglement-limits))
+    ("the runs are counted once for each setting"
+     ((:edit "entanglement" "(values (/ total (length settings)) (/ sum outcomes))" "(values total (/ sum outcomes))"))
+     (cl-photonic/tests::fidelity-is-the-overlap cl-photonic/tests::generators-as-published))
+    ("the herald's phase is corrected the wrong way"
+     ((:edit "entanglement" "(phase (/ (* a (conjugate b)) (abs (* a b))))" "(phase (/ (- (* a (conjugate b))) (abs (* a b))))"))
+     (cl-photonic/tests::generators-as-published))
+    ("a generator's program corrects nothing"
+     ((:edit "entanglement" "(cdr (assoc record heralds :test #'equal))" "(progn record heralds nil)"))
+     (cl-photonic/tests::generator-programs-correct))
+    ("a type-II fusion has the sign of XX wrong"
+     ((:edit "entanglement" "(if (= b d) \"XX\" \"-XX\")" "(if (= b d) \"-XX\" \"XX\")"))
+     (cl-photonic/tests::fusion-measures-what-it-says))
+    ("a type-I fusion doesn't tell its sign"
+     ((:edit "entanglement" "(if (= 1 (first pattern)) 1 -1)" "1"))
+     (cl-photonic/tests::fusion-measures-what-it-says))
+    ;; presets and control units
+    ("light waits in a line of index 1"
+     ((:edit "hardware" "(/ (* 0.299792458d-3 (control-unit-delay control)) (control-unit-line-index control))"
+             "(* 0.299792458d-3 (control-unit-delay control))"))
+     (cl-photonic/tests::hardware-waiting-costs-light cl-photonic/tests::hardware-control-units-known))
+    ("QuiX's 12-mode chip loses its coupling once"
+     ((:edit "hardware" ":facet-loss 2.1d0" ":facet-loss 1.05d0"))
+     (cl-photonic/tests::hardware-quix-12-mode-published-figures))
+    ("PsiQuantum's source is pumped twice as hard"
+     ((:edit "hardware" "(&key (pairs 0.0010337d0)" "(&key (pairs 0.0020674d0)"))
+     (cl-photonic/tests::hardware-psiquantum-figures cl-photonic/tests::fused-pairs-against-the-experiment))
+    ;; devices with feed-forward
+    ("the meshes don't undo the phases of the processor's outputs"
+     ((:edit "devices" "(* (conjugate (aref turns i)) (flushed (aref transfer i j)))" "(* (abs (aref turns i)) (flushed (aref transfer i j)))"))
+     (cl-photonic/tests::feed-forward-runs-what-was-asked))
+    ("the records' phases leave out what a mesh must undo"
+     ((:edit "devices" "when turn
+" "when (and turn nil)
+"))
+     (cl-photonic/tests::feed-forward-phases-are-the-runs))
+    ("a program outlives SET-PHASES's network"
+     ((:edit "devices" "  (declare (ignore drives))
+  (setf (%turns device) nil))" "  (declare (ignore drives))
+  device)"))
+     (cl-photonic/tests::feed-forward-forgets-the-target))
+    ("waiting for the control unit is free"
+     ((:edit "devices" "(* waits transmission)" "(progn waits transmission)"))
+     (cl-photonic/tests::feed-forward-runs-what-was-asked))
+    ("the control unit's outputs aren't counted"
+     ((:edit "devices" "(check outputs (control-unit-outputs control)" "(check (* 0 outputs) (control-unit-outputs control)"))
+     (cl-photonic/tests::feed-forward-control-limits))
+    ("every mode read needs an input"
+     ((:edit "devices" "when (getf step :to) maximize total" "maximize total"))
+     (cl-photonic/tests::feed-forward-control-limits))
+    ("a step's network may lose light"
+     ((:edit "devices" "(ensure-unitary matrix :operator operator)" "matrix"))
+     (cl-photonic/tests::feed-forward-refusals))
+    ("the records of a call share the first run's phases"
+     ((:edit "devices" "(or (gethash record known)
+                (setf" "(or (loop for phases being the hash-values of known return phases)
+                (setf"))
+     (cl-photonic/tests::feed-forward-phases-are-the-runs))
+    ("a feed-forward step's photon limit isn't lowered"
+     ((:edit "devices" "(min (call-next-method) *distinguishability-limit*)" "(call-next-method)"))
+     (cl-photonic/tests::feed-forward-refusals))
+    ("the conformance suite takes any path for the right one"
+     ((:edit "conformance/conformance" "(<= stray (+ (* 10 modes (expt *tolerance* 2)) 1d-12))" "(<= stray 1)"))
+     (cl-photonic/tests::broken-devices-are-caught))
 ))
 
 (defun undo-package-breaks ()

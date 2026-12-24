@@ -349,7 +349,8 @@ compute. Under sb-cover every branch of `src/sources.lisp` is taken. Each of the
 `tests/tools/deliberate-breaks.lisp` is caught.
 
 How well the model describes a real machine is a question of its own:
-[Ascella's published results](ascella.md) are the one comparison made.
+[Ascella's published results](ascella.md) are one comparison, and two
+[experiments with heralded light](heralded-experiments.md) another.
 
 ## Sources
 

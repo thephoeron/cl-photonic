@@ -1,7 +1,7 @@
 # The model against Ascella's published results
 
 Ascella is the one Quandela processor whose source, chip and results are all
-published, so it is the one place where the [source model](sources.md) and the
+published, so it is the place where the [source model](sources.md) and the
 [processor model](hardware.md) can be held to a real machine. This page puts the
 published source and chip figures in, and compares what comes out with results
 that the figures don't already contain. `tests/quandela.lisp` runs the same
@@ -11,8 +11,9 @@ of it fails a test.
 **The short of it:** the model gives Ascella's 4- and 6-photon
 indistinguishability within the measurements' errors. It gives its
 controlled-NOT a fidelity of 0.920 where 0.938 ± 0.006 was measured, and this
-library doesn't explain that gap. No other vendor's machine, and no other
-Quandela machine, has been compared.
+library doesn't explain that gap. No other Quandela machine has been compared;
+two experiments with heralded light, on a chip of QuiX's and on PsiQuantum's, have a
+[page of their own](heralded-experiments.md).
 
 ## What goes in
 

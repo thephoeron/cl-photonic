@@ -22,13 +22,21 @@
         when (member (result-status result) status)
           collect (result-name result)))
 
-(defun expect-conformance (description make-device skipped &rest keys)
+(defparameter *feed-forward-tests*
+  '("FEED-FORWARD-CAN-BE-TAKEN-BACK" "FEED-FORWARD-DISTRIBUTION-IS-ONE" "FEED-FORWARD-FOLLOWS-THE-READING"
+    "FEED-FORWARD-RECORDS-ARE-COMPLETE" "FEED-FORWARD-SAMPLES-FIT-THE-DISTRIBUTION")
+  "The names of the tests that devices without feed-forward skip.")
+
+(defun expect-conformance (description make-device skipped &rest keys &key feed-forward &allow-other-keys)
   "Expect the devices MAKE-DEVICE makes to pass the conformance suite, with
-the tests named by the strings SKIPPED and no others skipped.  KEYS are
-passed to CHECK-DEVICE."
+the tests named by the strings SKIPPED and no others skipped, but for those of
+*FEED-FORWARD-TESTS*, skipped unless FEED-FORWARD.  The other KEYS are passed
+to CHECK-DEVICE."
+  (setf keys (copy-list keys))
+  (remf keys :feed-forward)
   (let ((report (apply #'cl-photonic/conformance:check-device make-device :stream nil keys)))
     (expect-equal '() (outcomes report '(:failed :errored :exited)) :description (format nil "~A: nothing fails" description))
-    (expect-equal (sort (copy-list skipped) #'string<)
+    (expect-equal (sort (copy-list (union skipped (if feed-forward '() *feed-forward-tests*) :test #'string=)) #'string<)
                   (sort (mapcar #'symbol-name (outcomes report '(:skipped))) #'string<)
                   :description (format nil "~A: what is skipped" description))))
 
@@ -60,6 +68,27 @@ passed to CHECK-DEVICE."
   (expect-conformance "Altair" (lambda () (make-quandela-device :altair))
                       '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
                       :trials 1 :runs 200 :photons 1 :seed 1))
+
+(deftest feed-forward-devices-conform (:suite conformance :claim "Simulated devices with feed-forward pass the conformance suite, its tests of feed-forward included, with both layouts, conventions and detector models, with loss, and behind QuiX's control unit, whose delay costs light; one whose control unit reads nothing has those tests skipped that need a step")
+  (flet ((conforms (description control &rest keys &key (layout :clements) (convention :tbs-then-ps)
+                                                     (detection :number-resolving) (loss 0) &allow-other-keys)
+           (setf keys (copy-list keys))
+           (dolist (key '(:layout :convention :detection :loss)) (remf keys key))
+           (apply #'expect-conformance description
+                  (lambda ()
+                    (make-feed-forward-device
+                     (make-processor 3 :layout layout :convention convention :excess-loss loss)
+                     :detection detection :control control))
+                  (if (eq detection :threshold)
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT")
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION"))
+                  :trials 5 :runs 500 :seed 1 keys)))
+    (conforms "three modes" (make-control-unit) :feed-forward t)
+    (conforms "phase shifters first, with loss, behind QuiX's unit" (quix-control-unit)
+              :convention :ps-then-tbs :loss 1/2 :feed-forward t)
+    (conforms "clicks, Reck" (make-control-unit :inputs 1 :outputs 2)
+              :layout :reck :convention :ps-then-tbs :detection :threshold :feed-forward t)
+    (conforms "a unit without inputs" (make-control-unit :inputs 0))))
 
 (defclass fixed-chip (device)
   ((input :initform nil :accessor fixed-chip-input
@@ -126,19 +155,20 @@ phases to set, two photons at most and a time limit."))
 ;;; ------------------------------------------------------------------
 ;;; Devices that don't
 
-(defclass broken-device (simulated-device)
+(defclass broken-device (feed-forward-device)
   ((fault :initarg :fault :reader broken-device-fault
           :documentation "Which promise the device breaks, a keyword of *FAULTS*.")
    (asked :initform 0 :accessor broken-device-asked
           :documentation "How often its number of modes was asked for.")
    (records :initform '() :accessor broken-device-records
             :documentation "The records it returned last."))
-  (:documentation "A simulated device with one fault."))
+  (:documentation "A simulated device with feed-forward and one fault."))
 
-(defun make-broken-device (fault &optional (detection :number-resolving))
-  "A simulated device of two modes with FAULT and detectors of the type
-DETECTION."
-  (change-class (make-simulated-device (make-processor 2) :detection detection) 'broken-device :fault fault))
+(defun make-broken-device (fault &optional (detection :number-resolving) (modes 2))
+  "A simulated device of MODES modes with FAULT and detectors of the type
+DETECTION.  Of two modes, its feed-forward isn't tested."
+  (change-class (make-feed-forward-device (make-processor modes :convention :ps-then-tbs) :detection detection)
+                'broken-device :fault fault))
 
 (defun faulty-p (device fault)
   "True when FAULT is the fault of DEVICE."
@@ -196,7 +226,22 @@ three faults."
   (case (broken-device-fault device)
     (:off-target (values (nth-value 0 (call-next-method)) 1/2))
     (:secretly-off-target (call-next-method) (values (set-phases device '(1 1)) 0d0))
+    ;; the meshes of the steps no longer undo the phases of the first network's outputs
+    (:forgotten-turns (multiple-value-prog1 (call-next-method)
+                        (setf (cl-photonic/devices::%turns device) nil)))
     (:drives (values (vector 7d0 7d0) (nth-value 1 (call-next-method device target :iterations iterations))))
+    (t (call-next-method))))
+
+(defmethod program-feed-forward ((device broken-device) steps)
+  "Deaf to its detectors, or unable to let go of its steps, with two faults."
+  (case (broken-device-fault device)
+    (:deaf (call-next-method device
+                             (loop for step in steps
+                                   collect (let ((network (getf step :network)) (nothing (make-list (length (getf step :read))
+                                                                                                    :initial-element 0)))
+                                             (list* :network (lambda (record) (declare (ignore record)) (funcall network nothing))
+                                                    step)))))
+    (:keeps-its-steps (when steps (call-next-method)))
     (t (call-next-method))))
 
 (defmethod inject ((device broken-device) input &key gram)
@@ -213,17 +258,18 @@ with three faults."
      (call-next-method))
     (t (call-next-method))))
 
-(defun altered-record (record &key (pattern (sample-record-pattern record)) (name (sample-record-device record)))
-  "A copy of RECORD with another PATTERN or device NAME."
+(defun altered-record (record &key (pattern (sample-record-pattern record)) (name (sample-record-device record))
+                                (phases (sample-record-phases record)))
+  "A copy of RECORD with another PATTERN, device NAME or PHASES."
   (make-sample-record :pattern pattern :detection (sample-record-detection record) :device name
-                      :phases (sample-record-phases record) :calibration (sample-record-calibration record)
+                      :phases phases :calibration (sample-record-calibration record)
                       :timestamp (sample-record-timestamp record) :input (sample-record-input record)
                       :simulated-p (sample-record-simulated-p record)))
 
 (defmethod detect ((device broken-device) count &key (random-state *random-state*) uniform)
   "Records missing, misnamed, with photons too many or too few, drawn anew
-each time, late or refused, or with another Gaussian input or source, with
-ten faults."
+each time, late or refused, or with another Gaussian input, source or phases,
+with eleven faults."
   (flet ((altered (function)
            (mapcar function (call-next-method))))
     (case (broken-device-fault device)
@@ -233,7 +279,10 @@ ten faults."
       (:record-name (altered (lambda (record) (altered-record record :name "Another"))))
       (:dark-counts (altered (lambda (record)
                                (altered-record record :pattern (mapcar #'1+ (sample-record-pattern record))))))
-      (:loses-photons (altered (lambda (record) (altered-record record :pattern (list 0 0)))))
+      (:loses-photons (altered (lambda (record)
+                                 (altered-record record :pattern (mapcar (constantly 0) (sample-record-pattern record))))))
+      (:numbered-phases (let ((number 0))
+                          (altered (lambda (record) (altered-record record :phases (vector (incf number)))))))
       (:unseeded (call-next-method device count :random-state random-state :uniform nil))
       (:any-count (if (integerp count) (call-next-method device (abs count) :uniform uniform) '()))
       (:gaussian-input (altered (lambda (record)
@@ -296,9 +345,16 @@ light for a Gaussian input on number-resolving detectors, with the fault
     (:loses-photons "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION" :threshold)
     (:source-input "SOURCE-RECORDS-ARE-COMPLETE")
     (:halved "SOURCE-DISTRIBUTION-IS-ONE")
-    (:loses-photons "SOURCE-SAMPLES-FIT-THE-DISTRIBUTION"))
+    (:loses-photons "SOURCE-SAMPLES-FIT-THE-DISTRIBUTION")
+    (:deaf "FEED-FORWARD-FOLLOWS-THE-READING" :number-resolving 3)
+    (:forgotten-turns "FEED-FORWARD-FOLLOWS-THE-READING" :number-resolving 3)
+    (:numbered-phases "FEED-FORWARD-RECORDS-ARE-COMPLETE" :number-resolving 3)
+    (:halved "FEED-FORWARD-DISTRIBUTION-IS-ONE" :number-resolving 3)
+    (:loses-photons "FEED-FORWARD-SAMPLES-FIT-THE-DISTRIBUTION" :number-resolving 3)
+    (:keeps-its-steps "FEED-FORWARD-CAN-BE-TAKEN-BACK" :number-resolving 3))
   "Each fault of a BROKEN-DEVICE, with the name of the conformance test that
-must catch it and, when it isn't number-resolving, its detector model.")
+must catch it, its detector model, when it isn't number-resolving, and its
+number of modes, when it isn't 2.")
 
 (deftest broken-devices-are-caught (:suite conformance :claim "A device with any one of the faults in *FAULTS* fails the conformance test aimed at it; the same device without a fault passes; and every test of the suite is shown able to fail")
   (expect-conformance "without a fault" (lambda () (make-broken-device nil))
@@ -306,10 +362,14 @@ must catch it and, when it isn't number-resolving, its detector model.")
                       :trials 4 :runs 100 :seed 1)
   (expect-conformance "without a fault, clicks" (lambda () (make-broken-device nil :threshold))
                       '("DETECTION-KEEPS-TO-THE-TIME-LIMIT") :trials 4 :runs 100 :seed 1)
-  (loop for (fault name detection) in *faults*
+  (expect-conformance "without a fault, three modes" (lambda () (make-broken-device nil :number-resolving 3))
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
+                      :trials 4 :runs 100 :seed 1 :feed-forward t)
+  (loop for (fault name detection modes) in *faults*
         do (let ((report (cl-photonic/conformance:check-device (let ((fault fault)
-                                                                     (detection (or detection :number-resolving)))
-                                                                 (lambda () (make-broken-device fault detection)))
+                                                                     (detection (or detection :number-resolving))
+                                                                     (modes (or modes 2)))
+                                                                 (lambda () (make-broken-device fault detection modes)))
                                                                :stream nil :trials 4 :runs 100 :seed 1)))
              (expect (member name (mapcar #'symbol-name (outcomes report '(:failed :errored :exited))) :test #'string=)
                      (format nil "~S is caught by ~A" fault name))))
