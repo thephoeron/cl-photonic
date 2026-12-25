@@ -81,6 +81,10 @@ to the next of SWITCHES, (theta phi), at each tick, in front of a ring of slots.
 ;;; ------------------------------------------------------------------
 ;;; Random machines
 
+(defun close-p-real (x y tolerance)
+  "True when the reals X and Y are within TOLERANCE."
+  (<= (abs (- x y)) tolerance))
+
 (defun random-turn (prng)
   "A uniform angle from 0 to 2 pi."
   (* 2 (coerce pi 'double-float) (prng-float prng)))
@@ -510,6 +514,32 @@ TARGET's norm: from the overlaps of the rows alone."
     (let ((distance (nth-value 1 (time-bin-settings (random-row (make-prng seed) bins lengths) lengths))))
       (expect (< distance 1d-9) (format nil "~S, ~D bins: ~S" lengths bins distance)))))
 
+(deftest settings-of-nearly-nothing
+    (:suite time-bins :trials 20 :evidence (:max-failure-rate 1/6)
+     :claim "For switches that send only a 1e-3 to a 1e-8 of a random amplitude round, whose networks are nearly the identity, settings are found within 1e-12 on rows of loops 1 and 2, and on 5 loops of length 1")
+  (with-factors ((lengths (one-of '((1 2) (2 1) (1 1 1 1 1)))) (size (one-of '(1d-3 1d-4 1d-5 1d-6 1d-8))) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (target (time-bin-matrix
+                    (row-machine 6 lengths (loop for l in lengths
+                                                 collect (loop repeat (- 6 l) collect (list (* size (random-turn prng)) (random-turn prng))))))))
+      (let ((distance (nth-value 1 (time-bin-settings target lengths :starts 0))))
+        (expect (< distance 1d-12) (format nil "~S" distance))))))
+
+(deftest settings-of-exact-zeros
+    (:suite time-bins :claim "Where a row or an entry of a network is exactly 0, as in permutations, nothing is divided by it: a loop of length 1 makes the network that shifts 4 bins by one, and the identity, exactly but for signs; and one that takes no loop's shape is left at a distance above 1, without an error")
+  (let ((shift (permutation-matrix '(3 0 1 2))) (swap (permutation-matrix '(2 3 0 1))))
+    (dolist (u (list shift (identity-matrix 4)))
+      (multiple-value-bind (settings distance) (time-bin-settings u '(1) :starts 0)
+        (expect (< (min distance (nth-value 1 (time-bin-settings u '(1 1 1) :starts 0))) 1d-15) (format nil "~S" settings))))
+    (expect (> (nth-value 1 (time-bin-settings swap '(1) :starts 1)) 1))
+    (expect-equal 6 (length (cl-photonic/time-bins::one-loop-angles swap 1)))
+    (expect (close-p (identity-matrix 4)
+                     (make-complex-matrix 4 4 :initial-contents
+                                          (loop for i below 4
+                                                collect (loop for j below 4
+                                                              collect (if (= i j) (svref (cl-photonic/time-bins::closest-phases shift swap) i) 0))))
+                     0))))
+
 (deftest what-loops-can-make
     (:suite time-bins :trials 10 :evidence (:max-failure-rate 1/3)
      :claim "Loops of length 1, one fewer than the bins or more, make every one of 5 Haar-random networks of 5 bins within 1e-12, while loops of 1 and 2 are left at a distance above 0.05 from such a network of 6 bins, for which the exact method finds no room, and the search gives the same settings each time")
@@ -584,7 +614,11 @@ TARGET's norm: from the overlaps of the rows alone."
                           in (time-bin-distribution (make-time-bin-machine 3 (list (make-delay-loop 1 (list quarter quarter)))) '(1 0 0))
                         collect (list pattern (rationalize (/ (round (* p 1d12)) 1000000000000)))))
     (expect-equal '(((0 0 0) . 1d0)) (time-bin-distribution machine '(0 0 0)))
-    (expect-equal '() (time-bin-samples machine '(1 0 0) 0))))
+    (expect-equal '() (time-bin-samples machine '(1 0 0) 0))
+    ;; a share too small to matter is none, and one rail has networks too, which are phases
+    (expect-equal 0d0 (delay-loop-trip-transmission (make-delay-loop 1 '(0) :trip-transmission 1d-40)))
+    (expect-equal '(((1 0 0) . 1d0))
+                  (time-bin-distribution (make-time-bin-machine 3 (list (make-rail-network (make-complex-matrix 1 1 :initial-element #C(0 1))))) '(1 0 0)))))
 
 (deftest time-bins-print
     (:suite time-bins :claim "A loop, a network across rails, a machine and light described bin by bin print their shapes")
@@ -659,7 +693,7 @@ TARGET's norm: from the overlaps of the rows alone."
       (bad descriptions make-bin-light
            (make-bin-light '()) (make-bin-light '(-1)) (make-bin-light '((:squeezing 3))) (make-bin-light '((:displacement #C(4 4))))
            (make-bin-light '((:subtracted 21))) (make-bin-light '((:amplitudes (0 0)))) (make-bin-light '((:amplitudes (1) :phase 1)))
-           (make-bin-light '((:light 1))) (make-bin-light '((:subtracted 1))))
+           (make-bin-light '((:light 1))) (make-bin-light '((:squeezing 0.1 :phase))) (make-bin-light '((:subtracted 1))))
       (bad cut make-bin-light (make-bin-light '(1) :cut 1/2))
       (bad light bin-light-modes (bin-light-modes '(1)))
       (bad input time-bin-samples (time-bin-samples machine '(1 -1 0) 1) (time-bin-samples machine (vacuum-state 3) 1))
@@ -675,6 +709,49 @@ TARGET's norm: from the overlaps of the rows alone."
       (expect-signals not-unitary (time-bin-settings double '(1)))
       (expect-signals not-unitary (program-time-bins machine double))
       (expect-signals not-unitary (make-rail-network double)))))
+
+(deftest time-bins-strict-float-traps
+    (:suite time-bins :claim "With underflow, overflow, invalid and divide-by-zero trapped, machines whose shares go down to 1e-30 and 0 and whose angles go from 1e-300 to 1000, on one rail and two, give their matrix, a distribution and samples of photons, sources and light described bin by bin; settings are found for permutations and for entries of 1e-110; and 500 photons lose their share by one switch")
+  (let* ((prng (make-prng 4)) (uniform (lambda () (prng-float prng)))
+         (angles (vector 0 1000 -1000 1d-300 (/ (coerce pi 'double-float) 2) 1d-160 1/2 1d-8 1d-30))
+         (lights '((:squeezing 1d-25 :displacement 1d-3) (:squeezing 0.3 :subtracted 2) (:amplitudes (1 1d-200 1d-20)) 1)))
+    (flet ((machine (share ends rails)
+             (flet ((settings (count)
+                      (loop repeat count collect (list (svref angles (prng-below prng 9)) (svref angles (prng-below prng 9))))))
+               (make-time-bin-machine
+                5 (append (if (= rails 2) (list (make-rail-network (haar 3 2) :transmission (list share 1))) '())
+                          (loop for l in '(1 2)
+                                collect (make-delay-loop l (settings (if (eq ends :open) 5 (- 5 l)))
+                                                         :ends ends :phase 1d-300 :switch-transmission share :trip-transmission share)))
+                :transmission share :rails rails))))
+      (with-strict-float-traps
+        (dolist (share '(1 0 1d-30 1d-12 1/2))
+          (dolist (ends '(:emptied :open))
+            (dolist (rails '(1 2))
+              (let* ((machine (machine share ends rails)) (modes (* 5 rails)))
+                (flet ((sampled (input) (expect-equal 5 (length (time-bin-samples machine input 5 :uniform uniform)))))
+                  (time-bin-matrix machine)
+                  (expect (close-p-real (loop for (nil . p) in (time-bin-distribution machine (loop for i below modes collect (if (< i 2) 2 0))) sum p)
+                                        1 1d-12))
+                  (sampled (loop for i below modes collect (if (< i 3) 12 0)))
+                  (sampled (make-photon-source modes '(0 1 3) :mean-photons 1/2 :g2 1/10 :overlap 1d-20))
+                  (sampled (make-bin-light (loop for i below modes collect (nth (mod i 4) lights)))))))))
+        (dolist (light '((:squeezing 1d-300) (:displacement 1d-200) (:displacement #C(1d-59 1) :squeezing 1 :phase 1d-59)
+                         (:squeezing 2 :displacement 5 :phase 1000 :subtracted 20) (:amplitudes (1d-140 1000)) (:amplitudes (1000 #C(1d-160 1d-200)))))
+          (expect-equal 1 (bin-light-modes (make-bin-light (list light) :cut 0))))
+        (dolist (u (list (permutation-matrix '(1 2 3 4 5 0)) (haar 4 6)
+                         (time-bin-matrix (make-time-bin-machine 6 (list (make-delay-loop 1 '(1d-160 1d-200 1d-100 1d-8 1d-30))
+                                                                         (make-delay-loop 2 '(1d-170 1.5 1d-9 0)))))
+                         (let ((u (identity-matrix 6))) (setf (aref u 0 1) #C(1d-110 1d-130)) u)))
+          (time-bin-settings u '(1 2) :starts 1 :iterations 20)
+          (time-bin-settings u '(2 3) :starts 1 :iterations 5)
+          (expect (< (nth-value 1 (time-bin-settings u '(1 1 1 1 1))) 1d-12)))
+        ;; binomial weights whose powers would underflow
+        (dolist (share '(0.5d0 0.3d0 1d-3))
+          (expect (close-p-real (loop for lost from 0 to 1500 sum (cl-photonic/time-bins::lost-share 1500 lost share)) 1 1d-9)
+                  (format nil "1500 photons, ~S" share)))
+        (expect-equal 2 (length (time-bin-samples (make-time-bin-machine 2 (list (make-delay-loop 1 '(0.7) :trip-transmission 0.3)))
+                                                  '(300 200) 2 :uniform uniform)))))))
 
 (defun time-bins-hostile-calls (x)
   "One call of each time-bins operator with X in a place that wants something else."

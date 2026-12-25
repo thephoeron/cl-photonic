@@ -288,15 +288,26 @@ SHARE."
   (bb #C(1d0 0d0))
   (share 1d0 :type double-float))
 
+;;; Where a Lisp signals underflow, a product of two small numbers is an error, so
+;;; they are set to 0 on the way: the sines, cosines and amplitudes of a state below
+;;; 1e-60, by QUIET, and the entries of matrices below 1e-120, by FLUSHED.  No sum
+;;; of theirs that matters shows it.
+
+(declaim (inline quiet))
+(defun quiet (x)
+  "The double-float X, or 0 when it is below 1e-60."
+  (declare (type double-float x))
+  (if (< (abs x) 1d-60) 0d0 x))
+
 (defun phase-factor (angle)
   "e^(i ANGLE) for a double-float ANGLE."
-  (complex (cos angle) (sin angle)))
+  (complex (quiet (cos angle)) (quiet (sin angle))))
 
 (defun switch-gate (back new setting)
   "The gate of a loop's switch at SETTING, (THETA PHI), when the light BACK from
 the loop meets the light NEW: BACK's number then goes to what leaves."
   (destructuring-bind (theta phi) setting
-    (let ((c (cos theta)) (s (sin theta)))
+    (let ((c (quiet (cos theta))) (s (quiet (sin theta))))
       (make-gate :a back :b new
                  :aa (complex c 0d0) :ab (- (* s (phase-factor (- phi))))
                  :ba (* s (phase-factor phi)) :bb (complex c 0d0)))))
@@ -344,8 +355,8 @@ which light leaves is accounted for elsewhere."
     (append (loop for cell across (mesh-cells mesh)
                   for a = (+ first (mesh-cell-mode cell))
                   for m = (cell-matrix (mesh-cell-theta cell) (mesh-cell-phi cell) :convention :ps-then-tbs)
-                  collect (make-gate :a a :b (1+ a) :aa (aref m 0 0) :ab (aref m 0 1)
-                                     :ba (aref m 1 0) :bb (aref m 1 1)))
+                  collect (make-gate :a a :b (1+ a) :aa (flushed (aref m 0 0)) :ab (flushed (aref m 0 1))
+                                     :ba (flushed (aref m 1 0)) :bb (flushed (aref m 1 1))))
             (loop for phase across (mesh-phases mesh)
                   for mode from first
                   append (unless-zero phase mode)))))
@@ -385,7 +396,7 @@ the share of it that is left; and the stages whose part of it that is."
                         (and (= 1 (time-bin-machine-rails machine)) (delay-loop-switch-transmission stage)))
                        ((realp (rail-network-transmission stage)) (rail-network-transmission stage)))))
         (when own
-          (setf share (* share own))
+          (setf share (quiet (* share own)))
           (push stage stages))))
     (values share stages)))
 
@@ -490,7 +501,7 @@ MADE."
   (let* ((n (array-dimension target 0)) (phases (make-array n)))
     (dotimes (i n phases)
       (let* ((overlap (loop for j below n sum (* (conjugate (aref target i j)) (aref made i j)))) (size (abs overlap)))
-        (setf (svref phases i) (if (< size 1d-100) #C(1d0 0d0) (coerce (/ overlap size) '(complex double-float))))))))
+        (setf (svref phases i) (if (< size 1d-100) #C(1d0 0d0) (flushed (coerce (/ overlap size) '(complex double-float)))))))))
 
 (defun network-distance (made target)
   "The Frobenius distance of the network MADE from the unitary TARGET with the best
@@ -513,17 +524,17 @@ vector of (EARLIER . LATER) in the order of the loops."
     (loop for (a . b) across switches
           for k from 0 by 2
           for theta = (aref angles k) for phi = (aref angles (1+ k))
-          for c = (cos theta) for z = (* (sin theta) (phase-factor phi))
+          for c = (quiet (cos theta)) for z = (* (quiet (sin theta)) (phase-factor phi))
           do (dotimes (j bins)
                (let ((x (aref m a j)) (y (aref m b j)))
                  (setf (aref m a j) (flushed (- (* c x) (* (conjugate z) y)))
                        (aref m b j) (flushed (+ (* z x) (* c y)))))))
     m))
 
-;;; The exact method.  A vector is a simple vector of complex double-floats.
-
-(defconstant +no-room+ 1d-7
-  "A vector whose part in a space is shorter than this has none there.")
+;;; The exact method.  A vector is a simple vector of complex double-floats.  One
+;;; whose part in a space is shorter than ROOM counts as having none there: a ROOM
+;;; too large blurs networks that are nearly the identity, and one too small takes
+;;; the rounding of long rows for light, so BEST-ANGLES tries several.
 
 (defun inner-product (x y)
   "The inner product of the vectors X and Y, X conjugated."
@@ -536,7 +547,7 @@ taken off twice, since the first pass leaves the rounding of large parts."
   (let ((v (copy-seq vector)))
     (loop repeat 2
           do (dotimes (k count)
-               (let* ((b (aref basis k)) (z (inner-product b v)))
+               (let* ((b (aref basis k)) (z (flushed (inner-product b v))))
                  (dotimes (i (length v)) (setf (svref v i) (flushed (- (svref v i) (* z (svref b i)))))))))
     v))
 
@@ -556,10 +567,10 @@ taken off twice, since the first pass leaves the rounding of large parts."
         (dolist (i rows v) (setf (svref v i) (aref matrix i j)))
         (dotimes (i (length v) v) (setf (svref v i) (aref matrix i j))))))
 
-(defun class-columns (target above class reach)
+(defun class-columns (target above class reach room)
   "The columns for the bins CLASS, those of one residue, of the network of the
 loops before one, as a vector of vectors: ABOVE is the network up to that loop
-and REACH the sum of the lengths before it.  NIL when there is no room for one."
+and REACH the sum of the lengths before it.  NIL when there is no ROOM for one."
   (let* ((bins (array-dimension target 0))
          (barred (make-array 8 :adjustable t :fill-pointer 0))
          ;; how many of BARRED the columns from bin k on span
@@ -567,7 +578,7 @@ and REACH the sum of the lengths before it.  NIL when there is no room for one."
          (found (make-array (length class) :adjustable t :fill-pointer 0)))
     (loop for k from (1- bins) downto 0
           do (let ((v (without (column target k class) barred (length barred))))
-               (when (> (norm v) +no-room+) (add-direction v barred))
+               (when (> (norm v) room) (add-direction v barred))
                (setf (svref counts k) (length barred))))
     (flet ((clear (v bin)
              (without (without v barred (svref counts (min bins (+ bin reach 1)))) found (length found))))
@@ -575,7 +586,7 @@ and REACH the sum of the lengths before it.  NIL when there is no room for one."
             for before = nil then last
             for last = bin
             do (let ((v (and before (clear (column above before) bin))))
-                 (when (or (null v) (< (norm v) +no-room+))
+                 (when (or (null v) (< (norm v) room))
                    ;; nothing is asked of this column: take the bin with most room
                    (setf v (loop with best = nil
                                  for i in class
@@ -584,7 +595,7 @@ and REACH the sum of the lengths before it.  NIL when there is no room for one."
                                     (let ((w (clear e bin)))
                                       (when (or (null best) (> (norm w) (norm best))) (setf best w)))
                                  finally (return best))))
-                 (when (< (norm v) +no-room+) (return-from class-columns nil))
+                 (when (< (norm v) room) (return-from class-columns nil))
                  (add-direction v found))))
     found))
 
@@ -596,10 +607,10 @@ to a phase on each output, and those phases, a vector."
           for b = (+ a length)
           do (let* ((x (aref h a a)) (y (aref h a b))
                     (n (sqrt (+ (squared-size x) (squared-size y))))
-                    (turn (if (> (abs x) 1d-100) (/ x (abs x)) #C(1d0 0d0)))
+                    (turn (if (> (abs x) 1d-100) (flushed (/ x (abs x))) #C(1d0 0d0)))
                     (c (if (< n 1d-100) 1d0 (/ (abs x) n)))
                     ;; row A behind the switch is a phase times (c, -conj z)
-                    (z (if (< n 1d-100) #C(0d0 0d0) (- (conjugate (/ y turn n))))))
+                    (z (if (< n 1d-100) #C(0d0 0d0) (flushed (- (conjugate (/ (flushed (/ y turn)) n)))))))
                (push (atan (abs z) c) angles)
                (push (if (< (abs z) 1d-100) 0d0 (phase z)) angles)
                ;; take the switch off
@@ -610,12 +621,12 @@ to a phase on each output, and those phases, a vector."
     (values (nreverse angles)
             (let ((phases (make-array bins)))
               (dotimes (i bins phases)
-                (let ((z (aref h i i))) (setf (svref phases i) (if (< (abs z) 1d-100) #C(1d0 0d0) (/ z (abs z))))))))))
+                (let ((z (aref h i i))) (setf (svref phases i) (if (< (abs z) 1d-100) #C(1d0 0d0) (flushed (/ z (abs z)))))))))))
 
-(defun dividing-angles (target lengths)
+(defun dividing-angles (target lengths room)
   "The angles, a vector, at which the switches of loops of LENGTHS, each of which
 divides the next, make TARGET up to a phase on each output, and those phases, a
-vector; or NIL when there is no room for it."
+vector; or NIL when there is no ROOM for it."
   (let* ((bins (array-dimension target 0)) (above (identity-matrix bins)) (loops '()))
     (loop for h from (1- (length lengths)) downto 1
           for length = (nth h lengths)
@@ -623,7 +634,7 @@ vector; or NIL when there is no room for it."
           do (let ((before (make-complex-matrix bins bins)))
                (dotimes (r length)
                  (let* ((class (loop for i from r below bins by length collect i))
-                        (columns (class-columns target above class reach)))
+                        (columns (class-columns target above class reach room)))
                    (unless columns (return-from dividing-angles nil))
                    (loop for j in class for v across columns
                          do (dotimes (i bins) (setf (aref before i j) (svref v i))))))
@@ -650,12 +661,12 @@ vector; or NIL when there is no room for it."
       (dotimes (j n)
         (setf (aref result i j) (conjugate (aref target (- n j 1) (- n i 1))))))))
 
-(defun exact-angles (target lengths)
+(defun exact-angles (target lengths &optional (room 1d-7))
   "The angles at which loops of LENGTHS make TARGET, by DIVIDING-ANGLES on the row
-or on the row turned round; NIL when neither divides or there is no room."
-  (cond ((dividing-p lengths) (values (dividing-angles target lengths)))
+or on the row turned round; NIL when neither divides or there is no ROOM."
+  (cond ((dividing-p lengths) (values (dividing-angles target lengths room)))
         ((dividing-p (reverse lengths))
-         (multiple-value-bind (angles phases) (dividing-angles (turned-round target) (reverse lengths))
+         (multiple-value-bind (angles phases) (dividing-angles (turned-round target) (reverse lengths) room)
            (when angles
              ;; The switches of the row turned round are these backwards, each the
              ;; inverse of its own with its bins exchanged: THETA and -PHI.  The
@@ -696,7 +707,8 @@ vector, without their parts along the phases of FITTED's rows."
          (rows (make-array count))
          (after (identity-matrix bins)) (before (identity-matrix bins)))
     (flet ((entries (k)
-             (values (cos (aref angles (* 2 k))) (sin (aref angles (* 2 k))) (phase-factor (aref angles (1+ (* 2 k))))))
+             (values (quiet (cos (aref angles (* 2 k)))) (quiet (sin (aref angles (* 2 k))))
+                     (phase-factor (aref angles (1+ (* 2 k))))))
            (row (m i) (let ((v (make-array bins))) (dotimes (j bins v) (setf (svref v j) (aref m i j))))))
       (dotimes (k count)
         (destructuring-bind (a . b) (svref switches k)
@@ -727,10 +739,12 @@ vector, without their parts along the phases of FITTED's rows."
                                         (incf at 2)
                                         ;; the part along i times the row of FITTED
                                         (incf along (imagpart (* (conjugate (aref fitted i j)) d)))))
+                                    (setf along (quiet along))
                                     (dotimes (j bins)
-                                      (let ((u (aref fitted i j)))
-                                        (incf (aref jacobian start) (* along (imagpart u)))
-                                        (decf (aref jacobian (1+ start)) (* along (realpart u)))
+                                      (let* ((u (aref fitted i j))
+                                             (d (flushed (complex (+ (aref jacobian start) (* along (imagpart u)))
+                                                                  (- (aref jacobian (1+ start)) (* along (realpart u)))))))
+                                        (setf (aref jacobian start) (realpart d) (aref jacobian (1+ start)) (imagpart d))
                                         (incf start 2))))))))
                        (let ((ie (* #C(0d0 1d0) e)))
                          (fill-in (* 2 k) (- s) (- (* c (conjugate e))) (* c e) (- s))
@@ -785,9 +799,17 @@ the squared length of the residual they leave."
 (defun best-angles (target lengths iterations starts)
   "Angles at which the switches of loops of LENGTHS come close to TARGET: the exact
 ones, refined, or the best of STARTS searches; and the distance they leave."
-  (let* ((bins (array-dimension target 0)) (switches (switches-of lengths bins)))
+  (let* ((bins (array-dimension target 0)) (switches (switches-of lengths bins)) (target (copy-matrix target)))
+    (dotimes (k (array-total-size target)) (setf (row-major-aref target k) (flushed (row-major-aref target k))))
     (flet ((distance (angles) (network-distance (switched switches angles bins) target)))
-      (let ((exact (exact-angles target lengths)))
+      (let ((exact (loop with best = nil and nearest = 1d-12
+                         for room in '(1d-7 1d-10 1d-13)
+                         for angles = (exact-angles target lengths room)
+                         for left = (and angles (distance angles))
+                         when (and left (or (null best) (< left nearest)))
+                           do (setf best angles nearest left)
+                         until (and left (< left 1d-12))
+                         finally (return best))))
         (when exact
           (setf exact (within-a-turn (refined-angles switches exact target iterations)))
           (let ((distance (distance exact)))
@@ -1144,8 +1166,8 @@ photons."
                         unless (zerop z) collect (cons n z)))
          (count (length present)))
     (make-state :keys (map 'simple-vector #'car present) :count count
-                :re (map 'parts (lambda (e) (coerce (realpart (cdr e)) 'double-float)) present)
-                :im (map 'parts (lambda (e) (coerce (imagpart (cdr e)) 'double-float)) present))))
+                :re (map 'parts (lambda (e) (quiet (coerce (realpart (cdr e)) 'double-float))) present)
+                :im (map 'parts (lambda (e) (quiet (coerce (imagpart (cdr e)) 'double-float))) present))))
 
 (defun fitting-photons (places)
   "The most photons of which every state over PLACES places has at most
@@ -1193,8 +1215,8 @@ SHIFT."
               (declare (type double-float p q))
               (incf i)
               (setf (svref keys i) (+ key (svref (state-keys state) a))
-                    (aref re i) (- (* x p) (* y q))
-                    (aref im i) (+ (* x q) (* y p)))))))
+                    (aref re i) (quiet (- (* x p) (* y q)))
+                    (aref im i) (quiet (+ (* x q) (* y p))))))))
       (make-state :keys keys :re re :im im :count count))))
 
 (defun fuller-split (gate total less)
@@ -1289,7 +1311,7 @@ at most."
                          (incf y (+ (* u q) (* v p)))))
               (when (> (+ (* x x) (* y y)) least)
                 (setf (svref new-keys new) (+ rest (ash k shift-a) (ash (- total k) shift-b))
-                      (aref new-re new) x (aref new-im new) y)
+                      (aref new-re new) (quiet x) (aref new-im new) (quiet y))
                 (incf new))))))
       (make-state :keys new-keys :re new-re :im new-im :count new))))
 
@@ -1300,7 +1322,7 @@ number of modulus 1."
     (declare (type parts re im))
     (dotimes (i (state-count state))
       (let ((z (* (complex (aref re i) (aref im i)) (expt factor (ldb (byte width shift) (svref (state-keys state) i))))))
-        (setf (aref re i) (realpart z) (aref im i) (imagpart z))))
+        (setf (aref re i) (quiet (realpart z)) (aref im i) (quiet (imagpart z)))))
     (make-state :keys (state-keys state) :re re :im im :count (state-count state))))
 
 (defun most-at (state shift width)
@@ -1309,10 +1331,16 @@ number of modulus 1."
 
 (defun lost-share (n lost share)
   "The probability that LOST of N photons are lost when each is kept with
-probability SHARE."
-  (let ((ways 1))
-    (loop for k from 0 below lost do (setf ways (/ (* ways (- n k)) (1+ k))))
-    (* ways (expt share (- n lost)) (expt (- 1 share) lost))))
+probability SHARE, or 0 when it is below 1e-100."
+  (let ((ways 1) (kept (- n lost)) (gone (- 1 share)))
+    (flet ((logarithm (x times) (cond ((zerop times) 0d0) ((zerop x) -1d6) (t (* times (log x))))))
+      (loop for k from 0 below lost do (setf ways (/ (* ways (- n k)) (1+ k))))
+      (let* ((powers (+ (logarithm share kept) (logarithm gone lost)))
+             (whole (+ powers (loop for k from 0 below lost sum (log (/ (coerce (- n k) 'double-float) (1+ k)))))))
+        (cond ((< whole -230) 0d0)
+              ;; so many photons that a power would underflow, or WAYS overflow
+              ((< powers -600) (exp whole))
+              (t (* ways (expt share kept) (expt gone lost))))))))
 
 (defstruct (choice (:copier nil))
   "A photon number to draw: the vector WEIGHTS of the probabilities of 0, 1, ...;
@@ -1361,8 +1389,8 @@ SHIFT: see CHOICE-AT, which makes CHANCES a table."
           (let ((factor (* scale (sqrt (the double-float (aref chances n drawn))))))
             (declare (type double-float factor))
             (setf (svref new-keys new) (+ key (ash (- (funcall left n drawn) n) shift))
-                  (aref new-re new) (* factor (aref re i))
-                  (aref new-im new) (* factor (aref im i)))
+                  (aref new-re new) (quiet (* factor (aref re i)))
+                  (aref new-im new) (quiet (* factor (aref im i))))
             (incf new)))))
     (make-state :keys new-keys :re new-re :im new-im :count new)))
 
