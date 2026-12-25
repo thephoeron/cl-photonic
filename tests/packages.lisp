@@ -40,6 +40,7 @@ build plan (notes/BUILD-PLAN.md)."
 (define-layer-test #:cl-photonic/adaptive)
 (define-layer-test #:cl-photonic/entanglement)
 (define-layer-test #:cl-photonic/hardware)
+(define-layer-test #:cl-photonic/time-bins)
 (define-layer-test #:cl-photonic/devices)
 (define-layer-test #:cl-photonic/reports)
 

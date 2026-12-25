@@ -1,19 +1,21 @@
 # cl-photonic
 
 A Common Lisp framework for photonic quantum computing: simulation of
-programmable linear-optical processors and of measurement-based machines' parts, hardware models (QuiX Quantum's
-and Quandela's published processors, and PsiQuantum's components), and a vendor device protocol, meant as a
+programmable linear-optical processors, of fibre-loop processors and of measurement-based machines' parts, hardware models (QuiX Quantum's
+and Quandela's published processors, the shapes of ORCA Computing's, and PsiQuantum's components), and a vendor device protocol, meant as a
 hardware back end for open-blackfire.
 
-**Status: version 0.7.0: heralded photons and feed-forward, the parts of
-measurement-based machines. [Pair sources](docs/heralding.md) with heralds and
-many tries; [networks that detectors choose](docs/adaptive.md) while the light is on
-its way, with exact probabilities and samples; [Bell and GHZ states, fusion and
-fidelities](docs/entanglement.md); and a [device with
-feed-forward](docs/devices.md#feed-forward). New presets: QuiX's 12-mode chip and
-control unit, and PsiQuantum's pair source and components, [held to two
-published experiments](docs/heralded-experiments.md), of which the model
-matches one closely and overrates the other. Built on 0.6.0's
+**Status: version 0.8.0: [time-bin processors](docs/time-bins.md), whose modes are
+moments in loops of fibre, as in ORCA's PT Series. Their network, with loss, on one
+waveguide or several; the settings that make a given network, exactly where the loops'
+lengths divide each other; and exact samples drawn as the light goes through, 48 photons
+in 48 bins in about 0.001 seconds each, for photons, photon sources, and squeezed,
+displaced or photon-subtracted light in each bin. New presets: the published shapes of
+ORCA's PT-1 and PT-2. The model is [held to a published
+experiment](docs/time-bins.md#the-model-against-an-experiment), whose photons interfere less well than it
+says. Built on 0.7.0's [heralded photons](docs/heralding.md), [feed-forward](docs/adaptive.md)
+and [entangled states](docs/entanglement.md), [compared](docs/heralded-experiments.md) with
+two experiments; 0.6.0's
 [threads](docs/parallel.md), in an optional system; 0.5.0's [photon
 sources](docs/sources.md) and Quandela [presets](docs/hardware.md#presets),
 [compared](docs/ascella.md) with Ascella's published results; 0.4.0's
@@ -73,17 +75,23 @@ layer:
   control unit, for
   Quandela's Ascella, Altair, Belenos and MosaiQ-24, the first and third with
   their photon sources, and for PsiQuantum's pair source and components.
+- **Time-bin processors**: delay loops and networks across waveguides, with
+  loss and phases, checked against light followed tick by tick through a model of
+  the fibre; settings for a network; samples whose cost grows with the light inside
+  the loops and not with the train, each kind of light checked against the exact
+  tables; and presets of the shapes of ORCA Computing's PT-1 and PT-2.
 - **Devices**: a protocol of generic functions that every vendor
   architecture's devices implement, a simulated device on any processor
-  of the hardware layer, with or without feed-forward, and sample records that keep each run's pattern,
+  of the hardware layer, with or without feed-forward, one on any machine of
+  the time-bins layer, and sample records that keep each run's pattern,
   detector model, phases, calibration, timestamp and input. A device says
   which operations it supports, whether it can be programmed to any
   unitary, its photon and time limits, and whether it takes Gaussian
-  states and photon sources as well as Fock states.
+  states, photon sources and light described bin by bin as well as Fock states.
 - **Reports**: the Hong-Ou-Mandel dip on any cell, multi-photon
   interference across a unitary programmed on a processor,
   continuous-time quantum walks, and every result, sample list, phase
-  setting, Gaussian state and photon source as a plain s-expression that can be
+  setting, Gaussian state, photon source and light in bins as a plain s-expression that can be
   written, read back without evaluation and compared.
 - **Conformance**: a separate system, `cl-photonic/conformance`, that runs
   any device through cl-falsify tests of what the protocol promises.
@@ -92,7 +100,7 @@ layer:
   lparallel, with the same results bit for bit.
 
 - [docs/](docs/README.md): the API documentation, one page per layer.
-- [ROADMAP.md](ROADMAP.md): the plan from 0.8 on, how each new result will
+- [ROADMAP.md](ROADMAP.md): the plan from 0.9 on, how each new result will
   be derived and checked by brute force, vendor support, and the decisions
   behind it.
 - [notes/](notes/): how the library was planned and built: the approved
@@ -139,13 +147,15 @@ values that the table leaves out. Provisional exports include `device-operations
 0.2.0, `device-input-types` and the hafnians and Gaussian layers, new in
 0.3.0, the streams layer, new in 0.4.0, the sources layer and the Quandela
 presets, new in 0.5.0, the parallel system, new in 0.6.0, `program-feed-forward` and the heralding, adaptive and entanglement layers,
-new in 0.7.0, and the conformance
+new in 0.7.0, the time-bins layer and `time-bin-device`, new in 0.8.0, and the conformance
 suite, until open-blackfire's back end calls them. 0.3.0 widened two stable calls without breaking them: `inject` and
 `make-sample-record` also take a Gaussian state as the input, and
 `exact-distribution` may return a rounding bound as a second value for one.
 0.4.0 widened one more: `detect` also takes a random stream for
 *random-state*, whose numbers are the same on every Lisp. 0.5.0 widened two
-again: `inject` and `make-sample-record` also take a photon source. The `stable` suite in `tests/stable.lisp` makes each call in the
+again: `inject` and `make-sample-record` also take a photon source. 0.8.0 widened the
+same two: they also take light described bin by bin, on the devices that list `:bins` among their
+input types. The `stable` suite in `tests/stable.lisp` makes each call in the
 table and checks what it promises.
 
 ## Packages
@@ -167,13 +177,14 @@ table and checks what it promises.
 | `cl-photonic/adaptive` | networks with feed-forward |
 | `cl-photonic/entanglement` | Bell and GHZ generators, fusion, fidelity |
 | `cl-photonic/hardware` | processor models, QuiX, Quandela and PsiQuantum presets |
+| `cl-photonic/time-bins` | delay-loop processors, their settings and samples, ORCA presets |
 | `cl-photonic/devices` | the device protocol and sample records |
 | `cl-photonic/reports` | experiments and plain-data reports |
 | `cl-photonic/conformance` | the conformance suite, in its own system and not re-exported |
 | `cl-photonic/parallel` | threads, in their own system and not re-exported |
 
 The [documentation index](docs/README.md#what-builds-on-what) draws what builds on
-what. Each of the fifteen layers uses only `common-lisp` and
+what. Each of the sixteen layers uses only `common-lisp` and
 `cl-photonic/conditions`. A layer that builds on another imports just the
 exported symbols it needs from it (the meshes layer imports seven from the matrices layer, the permanents layer
 imports one, the hafnians layer imports one from the matrices layer, the
@@ -192,25 +203,28 @@ sources layer, the entanglement layer imports eight from the matrices layer, fiv
 from the photons layer, three from the Gaussian layer, two from the sources
 layer and one from the adaptive layer, the hardware layer
 imports three from the matrices layer, eleven from the meshes layer, six from
-the sources layer and one from the heralding layer, the devices layer imports four from the matrices layer, three
+the sources layer and one from the heralding layer, the time-bins layer imports two from the
+streams layer, nine from the matrices layer, seven from the meshes layer, four from the photons layer and six from the
+sources layer, the devices layer imports four from the matrices layer, three
 from the meshes layer, one from the permanents layer, six from the photons
 layer, two from the sampling
-layer, six from the Gaussian layer, five from the sources layer, four from the adaptive layer and nineteen from
-the hardware layer, and the reports layer imports
+layer, six from the Gaussian layer, five from the sources layer, four from the adaptive layer, nineteen from
+the hardware layer and fifteen from the time-bins layer, and the reports layer imports
 five from the matrices layer, four from the photons layer, nine from the
-hardware layer, nine from the devices layer, six from the Gaussian layer and nine
-from the sources layer), so each layer is usable
+hardware layer, nine from the devices layer, six from the Gaussian layer, nine
+from the sources layer and four from the time-bins layer), so each layer is usable
 alone or with the layers it builds on. Three sets of internal functions are
 shared the same way, by name: the kernels' arithmetic, which lives in the
 matrices and permanents layers; the source of uniform numbers, which the
-matrices, hardware, sampling, sources, Gaussian and adaptive layers import from the
+matrices, hardware, sampling, sources, Gaussian, adaptive and time-bins layers import from the
 streams layer; and the numbered tasks of `cl-photonic/tasks`, an internal package
 that every layer with a long loop uses and that `cl-photonic/parallel` runs on
 threads. The sources layer also imports three helpers of the photons layer
 and, from the sampling layer, Clifford and Clifford's sampler and two estimates of
 its work; the Gaussian layer imports two estimates of a hafnian's work; and the
 adaptive layer imports 22 helpers of the photons, sampling and sources layers, so that
-its probabilities and samples are theirs.
+its probabilities and samples are theirs. The time-bins layer imports one helper of the sampling layer, two of the
+sources layer and three of the hardware layer, a least-squares step among them, and the devices layer two of the time-bins layer.
 cl-photonic is pure Common Lisp, with no foreign libraries, and
 does not depend on open-blackfire or protocol-phi.
 
@@ -245,6 +259,12 @@ does not depend on open-blackfire or protocol-phi.
   and tables. Dark counts, detectors' dead time and phases that drift while the light waits are not
   modelled, and no machine as a whole: there is no preset of QuiX's Carina or PsiQuantum's
   Omega, whose figures aren't published.
+- **Time-bin processors** are sampled through a state that holds the light inside their
+  loops. Loops that hoard light, and long ones, can need more than
+  `*amplitude-limit*` amplitudes (1,000,000 by default), and are then refused with
+  `photon-limit-exceeded`. Exact settings need lengths that divide each other, and rest on a [preprint a few
+  days old](docs/time-bins.md#how-the-exact-method-works-and-what-was-checked), checked by brute force here. Jitter and dark counts aren't modelled, and
+  ORCA publishes one rough loss figure for a whole system and none for a loop.
 - **The hardware model is generic.** It is built from the vendors'
   published figures, not from their own calibration or compensation,
   which are not published. Quandela publishes no source figures that were found
@@ -275,7 +295,8 @@ does not depend on open-blackfire or protocol-phi.
   they did in 0.4.0. In 0.5.0 inputs with two photons in one mode, in identical or
   orthogonal states, give other samples than before for the same seed, since
   they no longer need a table. 0.6.0 gives the bits that 0.5.0 gave, and so does 0.7.0, which
-  was compared on SBCL only.
+  was compared on SBCL only. 0.8.0 left the code of every
+  layer up to the hardware layer as it was.
 
 ## Sources
 
@@ -308,6 +329,10 @@ what was read and what was not.
   experiments](docs/heralded-experiments.md#sources): Bartolucci et al. and Gubarev et al. (generators),
   Bravyi, Gosset and Liu (sampling gate by gate), Chen et al. (a heralded GHZ state) and PsiQuantum's *Nature* paper,
   read on 2026-12-23, most of them in their arXiv versions.
+- [Time-bin processors](docs/time-bins.md#sources): Motes et al. (the architecture),
+  Rytter and Andersen (what loops can make, and their settings), Novák et al. (sampling as the
+  light goes through), Dakna et al. (photon subtraction), papers with ORCA's authors for the shapes of its
+  machines, and Carosini et al. (the experiment), read on 2026-12-24 in their arXiv versions.
 - [Hafnians](docs/hafnians.md#sources): Björklund (counting perfect
   matchings; extended here to loops), read on 2026-12-22.
 - [Gaussian states](docs/gaussian.md#sources): Hamilton et al. and Kruse et
@@ -371,12 +396,13 @@ workers and threads tools on every other Lisp too:
 - `sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp`
   times one permanent by each formula, one probability of partially
   distinguishable photons with and without a lost photon, one boson sample, one
-  hafnian by each method, one step of programming a processor, and one outcome
-  and one sample of a photon source, each up to
+  hafnian by each method, one step of programming a processor, one outcome
+  and one sample of a photon source, and one sample through delay loops, each up to
   the size this Lisp can finish, and prints Markdown tables (see
   [docs/permanents.md](docs/permanents.md), [docs/photons.md](docs/photons.md),
   [docs/sampling.md](docs/sampling.md), [docs/hafnians.md](docs/hafnians.md),
-  [docs/hardware.md](docs/hardware.md) and [docs/sources.md](docs/sources.md)). CI runs it on every Lisp for
+  [docs/hardware.md](docs/hardware.md), [docs/sources.md](docs/sources.md) and
+  [docs/time-bins.md](docs/time-bins.md)). CI runs it on every Lisp for
   information.
 - `sbcl --non-interactive --no-userinit --load tests/tools/workers.lisp`
   times eight long loops with one thread and with several workers, and checks that
@@ -405,22 +431,22 @@ CI runs the test suite on GitHub Actions for every push and pull request
 that changes Lisp code, a system definition or the CI itself, on Ubuntu
 24.04 (x86-64), with each Lisp installed from its most recent binary
 release. Only SBCL has to pass for a run to pass; every implementation's
-result is shown. Results as of the CI runs of 2026-12-24 for 0.7.0 (each push
+result is shown. Results as of the CI runs of 2026-12-25 for 0.8.0 (each push
 runs twice, once for the push and once for the pull request), with the suite of
 the parallel system, which has 13 tests and 57 trials where there are threads
-and 4 tests where there are none. LispWorks isn't in CI; its row is a run by hand
-on Windows on 2026-12-24:
+and 4 tests where there are none. LispWorks isn't in CI; its row is a run of 0.7.0 by hand
+on Windows on 2026-12-24, and 0.8.0 hasn't been run on it:
 
 | Implementation | Version | Result | Threads |
 |----------------|---------|--------|---------|
-| SBCL | 2.6.11 (sbcl.org binary release) | passes: 349 tests, 13151 trials | passes |
-| Clozure CL | 1.14 (GitHub binary release) | passes: 349 tests, 13151 trials | passes |
-| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 349 tests, 13151 trials | passes |
-| ABCL | 1.10.0 (abcl.org binary release), on Java 25 | passes: 349 tests, 13151 trials | passes |
-| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 349 tests, 13151 trials | passes |
-| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 349 tests, 13151 trials | no: one thread, passes |
-| CMUCL | 21f (common-lisp.net binary release) | passes: 349 tests, 13151 trials | no: one thread, passes |
-| LispWorks | 8.1.2, Windows, by hand | passes: 349 tests, 13151 trials | passes |
+| SBCL | 2.6.11 (sbcl.org binary release) | passes: 385 tests, 14003 trials | passes |
+| Clozure CL | 1.14 (GitHub binary release) | passes: 385 tests, 14003 trials | passes |
+| ECL | 21.2.1 (Ubuntu 24.04 package) | passes: 385 tests, 14003 trials | passes |
+| ABCL | 1.10.0 (abcl.org binary release), on Java 25 | passes: 385 tests, 14003 trials | passes |
+| Clasp | 3.0.1-432-g90f0ff882 (Clasp developers' nightly Ubuntu 24.04 package) | passes: 385 tests, 14003 trials | passes |
+| CLISP | 2.49.93+ (Ubuntu 24.04 package, Git snapshot of 2021-06-28) | passes: 385 tests, 14003 trials | no: one thread, passes |
+| CMUCL | 21f (common-lisp.net binary release) | passes: 385 tests, 14003 trials | no: one thread, passes |
+| LispWorks | 8.1.2, Windows, by hand | 0.7.0 passes: 349 tests, 13151 trials | passes |
 
 ## About this library
 

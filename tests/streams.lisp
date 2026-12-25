@@ -96,6 +96,9 @@
                            (lambda (s) (lossy-boson-samples (scaled u 9/10) input 20 :random-state s)))
                      (list 'gaussian-samples (lambda (s) (gaussian-samples squeezed 40 :random-state s)))
                      (list 'source-samples (lambda (s) (source-samples u dots 20 :random-state s)))
+                     (list 'time-bin-samples
+                           (lambda (s)
+                             (time-bin-samples (make-time-bin-machine 4 (list (make-delay-loop 1 '(0.7 0.8 0.9)))) input 20 :random-state s)))
                      (list 'adaptive-samples
                            (lambda (s)
                              (adaptive-samples (make-adaptive-program u (list (list :read '(0) :to '(1 2)
@@ -121,12 +124,18 @@
 
 (deftest samples-have-their-own-substreams
     (:suite streams :trials 40 :evidence (:max-failure-rate 1/10)
-     :claim "Drawn with a random stream, sample i is a function of the stream and of i alone: asking for fewer samples gives the first of them, by both methods, with and without loss, for Gaussian states and photon sources, and through a program that chooses its networks")
+     :claim "Drawn with a random stream, sample i is a function of the stream and of i alone: asking for fewer samples gives the first of them, by both methods, with and without loss, for Gaussian states and photon sources, through a program that chooses its networks, and through delay loops for photons, sources and light described bin by bin")
   (with-factors ((seed (seeds)) (few (integers 0 6)) (method (one-of '(:clifford-clifford :table))))
     (let* ((u (haar (mod seed (expt 2 40)) 4))
            (state (squeezed-vacuum '(0.4d0 0.6d0)))
-           (dots (make-photon-source 4 '(0 1 3) :mean-photons 0.8d0 :g2 0.1d0 :overlap 0.7d0 :fewest-photons 2)))
-      (dolist (function (list (lambda (count s) (source-samples u dots count :random-state s))
+           (dots (make-photon-source 4 '(0 1 3) :mean-photons 0.8d0 :g2 0.1d0 :overlap 0.7d0 :fewest-photons 2))
+           (bins (make-bin-light '(1 (:squeezing 0.4d0) 0 (:amplitudes (1 1)))))
+           (machine (make-time-bin-machine 4 (list (make-delay-loop 1 '(0.7 0.8 0.9) :trip-transmission 0.9)
+                                                   (make-delay-loop 2 '(0.4 0.5))))))
+      (dolist (function (list (lambda (count s) (time-bin-samples machine '(1 0 1 1) count :random-state s))
+                              (lambda (count s) (time-bin-samples machine dots count :random-state s))
+                              (lambda (count s) (time-bin-samples machine bins count :random-state s))
+                              (lambda (count s) (source-samples u dots count :random-state s))
                               (lambda (count s) (boson-samples u '(1 1 0 0) count :method method :random-state s))
                               (lambda (count s) (lossy-boson-samples (scaled u 9/10) '(1 0 1 0) count :method method :random-state s))
                               (lambda (count s) (gaussian-samples state count :random-state s))
@@ -190,7 +199,7 @@
     (stream-uniform stream)
     (expect (search "key 00000000000000000000000000000000, 2 drawn" (princ-to-string stream)))))
 
-(deftest every-streams-export-is-covered (:suite streams :claim "Every symbol the streams package exports is one this suite tests; the layer imports nothing, and each layer that draws imports one function of it")
+(deftest every-streams-export-is-covered (:suite streams :claim "Every symbol the streams package exports is one this suite tests; the layer imports nothing, and each layer that draws imports one function of it, but for the one whose search has a stream of its own")
   (let ((named '(random-stream random-stream-p make-random-stream substream stream-uniform)))
     (expect-equal (sort (mapcar #'symbol-name (external-symbols (find-package '#:cl-photonic/streams))) #'string<)
                   (sort (mapcar #'symbol-name named) #'string<))
@@ -209,6 +218,9 @@
                           ((member (package-name layer) '("CL-PHOTONIC/SAMPLING" "CL-PHOTONIC/GAUSSIAN" "CL-PHOTONIC/SOURCES" "CL-PHOTONIC/ADAPTIVE")
                                    :test #'string=)
                            (list "SAMPLE-SOURCES"))
+                          ;; this one also draws the random starts of its search, from a stream of its own
+                          ((string= (package-name layer) "CL-PHOTONIC/TIME-BINS")
+                           (list "MAKE-RANDOM-STREAM" "SAMPLE-SOURCES" "STREAM-UNIFORM"))
                           (t '()))
                     (if (eq layer (find-package '#:cl-photonic/streams)) '() (imported layer))
                     :description (package-name layer)))))

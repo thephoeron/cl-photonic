@@ -5,8 +5,8 @@
 ;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
 
 ;;;; The timing tables of docs/permanents.md, docs/photons.md,
-;;;; docs/sampling.md, docs/hafnians.md, docs/hardware.md and docs/sources.md,
-;;;; in Markdown, on any Lisp with Quicklisp installed.  From the repository
+;;;; docs/sampling.md, docs/hafnians.md, docs/hardware.md, docs/sources.md and
+;;;; docs/time-bins.md, in Markdown, on any Lisp with Quicklisp installed.  From the repository
 ;;;; root, on SBCL:
 ;;;;   sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp
 ;;;; and on another Lisp, load this file.
@@ -95,6 +95,16 @@ published figures of Belenos's, that keeps the runs of at least PULSES photons."
                         :g2 (photon-source-g2 belenos) :overlap (photon-source-overlap belenos)
                         :fewest-photons pulses)))
 
+(defun random-loops (bins lengths &key (kept 1))
+  "A machine of BINS with emptied loops of LENGTHS at random settings, in which
+the share KEPT of the light outlives each pass and each trip."
+  (let ((stream (make-random-stream 5)))
+    (flet ((angle () (* 2 (coerce pi 'double-float) (stream-uniform stream))))
+      (make-time-bin-machine
+       bins (loop for length in lengths
+                  collect (make-delay-loop length (loop repeat (- bins length) collect (list (angle) (angle)))
+                                           :switch-transmission kept :trip-transmission kept))))))
+
 (format t "~&~A ~A, ~A, *PHOTON-LIMIT* ~D, *DISTINGUISHABILITY-LIMIT* ~D, *HAFNIAN-LIMIT* ~D~%"
         (lisp-implementation-type) (lisp-implementation-version) (machine-version)
         *photon-limit* *distinguishability-limit* *hafnian-limit*)
@@ -161,7 +171,24 @@ published figures of Belenos's, that keeps the runs of at least PULSES photons."
                  (source (pulses-like-belenos n))
                  (stream (make-random-stream n)))
              (list (lambda () (source-probability u source (first-modes n (* 2 n))))
-                   (lambda () (source-samples u source 1 :random-state stream)))))))
+                   (lambda () (source-samples u source 1 :random-state stream))))))
+  ;; docs/time-bins.md: one sample of a photon in each bin, through loops of 1
+  ;; and 2, the same with 95 % kept a pass and a trip, and loops of 1, 2 and 4;
+  ;; and one of a bin squeezed by 0.2 with a photon taken away, through loops of
+  ;; 1 and 2, cut as by default and by 1e-6
+  (table "Delay loops" "Bins" '("Loops 1, 2" "95 % kept" "Loops 1, 2, 4" "Photon-subtracted" "Cut 1e-6")
+         '(8 16 24 32 48)
+         (lambda (n)
+           (let ((two (random-loops n '(1 2))) (stream (make-random-stream n)))
+             (flet ((sampler (machine input)
+                      (lambda () (time-bin-samples machine input 1 :random-state stream)))
+                    (light (cut) (make-bin-light (make-list n :initial-element '(:squeezing 0.2d0 :subtracted 1)) :cut cut)))
+               (let ((photons (make-list n :initial-element 1)))
+                 (list (sampler two photons)
+                       (sampler (random-loops n '(1 2) :kept 0.95d0) photons)
+                       (sampler (random-loops n '(1 2 4)) photons)
+                       (sampler two (light 1d-10))
+                       (sampler two (light 1d-6)))))))))
 (format t "~&TIMING-DONE~%")
 (finish-output)
 (uiop:quit 0)
