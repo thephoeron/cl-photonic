@@ -396,12 +396,13 @@ workers and threads tools on every other Lisp too:
 - `sbcl --non-interactive --no-userinit --load tests/tools/timing.lisp`
   times one permanent by each formula, one probability of partially
   distinguishable photons with and without a lost photon, one boson sample, one
-  hafnian by each method, one step of programming a processor, and one outcome
-  and one sample of a photon source, each up to
+  hafnian by each method, one step of programming a processor, one outcome
+  and one sample of a photon source, and one sample through delay loops, each up to
   the size this Lisp can finish, and prints Markdown tables (see
   [docs/permanents.md](docs/permanents.md), [docs/photons.md](docs/photons.md),
   [docs/sampling.md](docs/sampling.md), [docs/hafnians.md](docs/hafnians.md),
-  [docs/hardware.md](docs/hardware.md) and [docs/sources.md](docs/sources.md)). CI runs it on every Lisp for
+  [docs/hardware.md](docs/hardware.md), [docs/sources.md](docs/sources.md) and
+  [docs/time-bins.md](docs/time-bins.md)). CI runs it on every Lisp for
   information.
 - `sbcl --non-interactive --no-userinit --load tests/tools/workers.lisp`
   times eight long loops with one thread and with several workers, and checks that

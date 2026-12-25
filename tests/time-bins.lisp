@@ -189,10 +189,10 @@ behind the last."
           (expect (close-p (matrix one s (constantly d))
                            (scaled-by (matrix one)
                                       (lambda (delay)
-                                        (let ((n (1+ (floor delay length)))) (if (minusp n) 0 (* (expt d n) (expt s (1+ n)))))))
+                                        (let ((n (1+ (floor delay length)))) (if (minusp n) 0d0 (* (expt d n) (expt s (1+ n)))))))
                            1d-14))
           (expect (close-p (matrix loops 1 (lambda (l) (expt d l)))
-                           (scaled-by (matrix loops) (lambda (delay) (if (minusp (+ delay sum)) 0 (expt d (+ delay sum)))))
+                           (scaled-by (matrix loops) (lambda (delay) (if (minusp (+ delay sum)) 0d0 (expt d (+ delay sum)))))
                            1d-14)))))))
 
 (deftest phases-that-photons-cant-tell
