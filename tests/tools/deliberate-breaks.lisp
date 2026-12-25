@@ -1740,8 +1740,8 @@ with OLD replaced by NEW."
     ("the sampler leaves out amplitudes that matter"
      ((:edit "time-bins" "(least (max +negligible-weight+ (/ spare size)))" "(least (max 1d-2 (/ spare size)))"))
      (cl-photonic/tests::streaming-is-the-exact-law cl-photonic/tests::the-sampler-goes-the-ways-of-its-law))
-    ("a photon alone in its state interferes"
-     ((:edit "time-bins" "((and alone (null (rest group)))" "((and (not alone) (null (rest group)))"))
+    ("a photon alone in its state enters in the first bin"
+     ((:edit "time-bins" "(svref alone (first group))" "(svref alone (first (photon-source-inputs source)))"))
      (cl-photonic/tests::source-samples-follow-the-table))
     ("a lone photon that is lost arrives in the first mode"
      ((:edit "time-bins" "(when (< mode modes) (incf (nth mode counts)))" "(incf (nth (mod mode modes) counts))"))

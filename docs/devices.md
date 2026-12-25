@@ -711,9 +711,9 @@ loops against the time-bins layer and, through its matrix, the layers below, fro
 its loops can't make, and the inputs it refuses; errors
 of the lower layers signalled again under the device's operator; hostile
 arguments; strict float traps; and a check that every export is tested.
-Under sb-cover 126 of the 128 branches of `src/devices.lisp` are taken. The
+Under sb-cover 168 of the 170 branches of `src/devices.lisp` are taken. The
 two left are the type check of a sample record's input slot, which takes a
-Gaussian state or a photon source as well as a list, failing; `make-sample-record`
+Gaussian state, a photon source or light described bin by bin as well as a list, failing; `make-sample-record`
 checks the input first, so nothing reaches it. Each of the deliberate
 breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 

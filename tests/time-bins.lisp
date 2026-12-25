@@ -313,12 +313,13 @@ weights it drew them with."
 
 (deftest source-samples-follow-the-table
     (:suite time-bins :trials 1
-     :claim "Samples of a photon source behind machines of 4 and 6 modes fit SOURCE-DISTRIBUTION through the machine's matrix by Pearson's test: for both kinds of extra photon, with and without loss, on one rail and two, counted and clicking, with and without a rule on the fewest photons: 4000 samples a case, 8 cases, family-wise alpha 10^-6 (Bonferroni)")
+     :claim "Samples of a photon source behind machines of 4 and 6 modes fit SOURCE-DISTRIBUTION through the machine's matrix by Pearson's test: for no extra photon and both kinds of it, with and without loss, on one rail and two, counted and clicking, with and without a rule on the fewest photons: 4000 samples a case, 9 cases, family-wise alpha 10^-6 (Bonferroni)")
   (with-factors ((seed (seeds)))
     (let ((prng (make-prng seed)))
       (check-chi-squared
        (loop for (label rails lossy kind overlap fewest mean detection)
-               in '((alike 1 nil :distinguishable 1 0 0.8d0 :number-resolving)
+               in '((ideal 1 nil :distinguishable 1 0 0.8d0 :number-resolving)
+                    (alike 1 nil :distinguishable 1 0 0.8d0 :number-resolving)
                     (extra 1 nil :distinguishable 0.6d0 0 0.9d0 :number-resolving)
                     (extra-alike 1 nil :identical 0.6d0 0 0.9d0 :number-resolving)
                     (lossy 1 t :distinguishable 0.7d0 0 1 :number-resolving)
@@ -333,7 +334,7 @@ weights it drew them with."
                                                                  (make-delay-loop 2 '(0.6 1.2) :switch-transmission 0.9))
                                                       :transmission 0.6)
                                (random-machine prng bins rails 2 :lossy lossy :longest (if (= rails 1) 2 1)))
-             for source = (make-photon-source (* bins rails) '(0 1 3) :mean-photons mean :g2 0.2d0 :overlap overlap
+             for source = (make-photon-source (* bins rails) '(0 1 3) :mean-photons mean :g2 (if (eq label 'ideal) 0 0.2d0) :overlap overlap
                                                                       :extra-photon kind :fewest-photons fewest)
              collect (list label
                            (time-bin-samples machine source +chi-squared-samples+ :detection detection
@@ -688,7 +689,9 @@ TARGET's norm: from the overlaps of the rows alone."
       (bad iterations time-bin-settings (time-bin-settings i3 '(1) :iterations -1))
       (bad starts time-bin-settings (time-bin-settings i3 '(1) :starts 1/2))
       (bad phases time-bin-machine-at (time-bin-machine-at machine '(0 0 0)))
-      (bad machine program-time-bins (program-time-bins (make-time-bin-machine 3 '()) i3))
+      (bad machine program-time-bins (program-time-bins (make-time-bin-machine 3 '()) i3)
+           (program-time-bins (make-time-bin-machine 3 (list (make-delay-loop 1 '(0 0)) (make-rail-network (identity-matrix 1)))) i3)
+           (program-time-bins (make-time-bin-machine 3 (list (make-delay-loop 1 '(0 0 0) :ends :open))) i3))
       (bad unitary program-time-bins (program-time-bins machine (identity-matrix 2)))
       (bad descriptions make-bin-light
            (make-bin-light '()) (make-bin-light '(-1)) (make-bin-light '((:squeezing 3))) (make-bin-light '((:displacement #C(4 4))))
