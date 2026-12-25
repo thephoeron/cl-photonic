@@ -1156,6 +1156,13 @@ photons."
         until (> ways *amplitude-limit*)
         finally (return n)))
 
+(defun photons-that-fit (machine)
+  "The photons up to which every input stays within *AMPLITUDE-LIMIT* while it goes
+through MACHINE."
+  (multiple-value-bind (gates all share) (unrolled machine)
+    (declare (ignore all share))
+    (fitting-photons (nth-value 1 (schedule gates (modes machine))))))
+
 (defun most-photons-in (state width)
   "The most photons that any amplitude of STATE is for."
   (loop for i below (state-count state)
@@ -1455,7 +1462,7 @@ every way at each choice: a hash table by pattern."
                          (loop for w across (choice-weights next)
                                for k from 0
                                ;; what is left out sums to nothing that rounding would show
-                               when (> (* chance w) 1d-24)
+                               when (> (* chance w) 1d-20)
                                  do (when (choice-mode next) (setf (nth (choice-mode next) counts) k))
                                     (walk (rest moves) (funcall (choice-branch next) k) (* chance w)))
                          (walk (rest moves) next chance))))))
@@ -1632,3 +1639,55 @@ TIME-BIN-MATRIX."
                    (every-count 'time-bin-distribution moves places lights share width spare))
           (values (detect-distribution (sort entries #'pattern-before-p :key #'car) detection)
                   (if (bin-light-p input) (bin-light-error-bound input) 0d0)))))))
+
+;;; ------------------------------------------------------------------
+;;; Presets: the shapes of ORCA Computing's processors, as published
+
+(defun row-of-loops (bins lengths)
+  "Emptied loops of LENGTHS for BINS bins, their switches at 0."
+  (loop for length in lengths collect (make-delay-loop length (make-list (- bins length) :initial-element 0))))
+
+(defun orca-pt-1-machine (&key (transmission 1))
+  "A time-bin machine of the published shape of ORCA Computing's PT-1: 8 bins and
+two loops of length 1, with 14 switch settings, all 0 until TIME-BIN-MACHINE-AT or
+PROGRAM-TIME-BINS sets them.  No loss of it was found published, so TRANSMISSION,
+1 by default, is the user's to set, and so is the loss of each loop, by making a
+machine like it."
+  (let ((paper "Slysz et al., arXiv:2508.16297 v2"))
+    (make-time-bin-machine
+     8 (row-of-loops 8 '(1 1))
+     :name "ORCA PT-1" :transmission transmission
+     :sources (list (list :bins 8 :published (joined paper ": 8 optical modes, up to 4 photons"))
+                    (list :loops 2 :published (joined paper ": two delay lines of equal length"))
+                    (list :loop-length 1 :derived
+                          (joined paper ": 14 beam-splitter settings, and two loops of length L have 2 (8 - L)"))
+                    (list :switch-phases 0 :assumption "the published examples set angles only")
+                    (list :transmission (coerce transmission 'double-float) :assumption "not published")))))
+
+(defun orca-pt-2-machine (&key (bins 48) (transmission 0.3d0))
+  "A time-bin machine of the published shape of ORCA Computing's PT-2: BINS bins,
+an integer from 3 to 48 and 48 by default, and loops of 1 and 2 bins, with their
+switches at 0 until TIME-BIN-MACHINE-AT or PROGRAM-TIME-BINS sets them.
+
+The one loss published is \"roughly 70%\" for the whole system, at 16 bins, so
+TRANSMISSION is 0.3 by default, whatever BINS: longer trains may keep another
+share, and so may other loops, since the paper with that figure describes both as
+one bin long.  How it divides between the source, the loops and the detector is not
+published, and the machine puts all of it in front.  A detector that counts up to 6
+photons in a bin is published too, and not modelled."
+  (unless (typep bins '(integer 3 48))
+    (argument-fail 'orca-pt-2-machine 'bins bins "an integer from 3 to 48"))
+  (let ((bins-paper "Wijayasiri et al., arXiv:2611.13671 v1")
+        (loss-paper "Kailasanathan et al., arXiv:2508.21438 v2")
+        (published (and (= transmission 0.3d0) (= bins 16))))
+    (make-time-bin-machine
+     bins (row-of-loops bins '(1 2))
+     :name "ORCA PT-2" :transmission transmission
+     :sources (list (list :bins bins (if (= bins 48) :published :assumption)
+                          (joined bins-paper ": 48 output modes; fewer are a shorter train"))
+                    (list :loop-lengths '(1 2) :published bins-paper)
+                    (list :switch-phases 0 :assumption "the published examples set angles only")
+                    (list :transmission (coerce transmission 'double-float) (if published :published :assumption)
+                          (joined loss-paper ": losses of roughly 70%, for the whole system at 16 bins, with each delay line said to be as long as the time between photons"))
+                    (list :photons-resolved 6 :published
+                          (joined loss-paper ": by one detector at the output; not modelled"))))))

@@ -781,9 +781,13 @@ control units that feed-forward needs.")
                 #:check-kept
                 #:run-drawer)
   (:import-from #:cl-photonic/hardware
-                ;; internal: a least-squares step
+                ;; internal: strings put together, and a least-squares step
+                #:joined
                 #:normal-equations
                 #:solve-real)
+  ;; internal, for the devices layer: what a machine can be asked
+  (:intern #:programmable-p
+           #:photons-that-fit)
   (:export #:delay-loop
            #:delay-loop-p
            #:make-delay-loop
@@ -824,7 +828,9 @@ control units that feed-forward needs.")
            #:bin-light-error-bound
            #:*amplitude-limit*
            #:time-bin-samples
-           #:time-bin-distribution))
+           #:time-bin-distribution
+           #:orca-pt-1-machine
+           #:orca-pt-2-machine))
 (setf (documentation (find-package '#:cl-photonic/time-bins) t)
       "Time-bin processors: light sent bin after bin through fibre delay loops,
 on one rail or several, and the network that makes of its bins.")
@@ -891,6 +897,25 @@ on one rail or several, and the network that makes of its bins.")
                 #:quix-20-mode-processor
                 #:quandela-processor
                 #:joined)               ; internal
+  (:import-from #:cl-photonic/time-bins
+                #:bin-light
+                #:bin-light-p
+                #:bin-light-modes
+                #:time-bin-machine-p
+                #:time-bin-machine-name
+                #:time-bin-machine-bins
+                #:time-bin-machine-modes
+                #:time-bin-machine-stages
+                #:time-bin-machine-phases
+                #:time-bin-machine-at
+                #:time-bin-matrix
+                #:time-bin-samples
+                #:time-bin-distribution
+                #:program-time-bins
+                #:delay-loop-length
+                ;; internal: what a machine can be asked
+                #:programmable-p
+                #:photons-that-fit)
   (:export #:device
            #:device-name
            #:device-modes
@@ -918,6 +943,9 @@ on one rail or several, and the network that makes of its bins.")
            #:feed-forward-device
            #:feed-forward-device-control
            #:make-feed-forward-device
+           #:time-bin-device
+           #:time-bin-device-machine
+           #:make-time-bin-device
            #:sample-record
            #:make-sample-record
            #:sample-record-p
@@ -987,6 +1015,11 @@ sample records.")
                 #:photon-source-overlap
                 #:photon-source-extra-photon
                 #:photon-source-fewest-photons)
+  (:import-from #:cl-photonic/time-bins
+                #:bin-light-p
+                #:make-bin-light
+                #:bin-light-descriptions
+                #:bin-light-cut)
   (:export #:hom-dip
            #:interference-experiment
            #:line-graph
@@ -1003,6 +1036,8 @@ sample records.")
            #:import-gaussian-state
            #:export-photon-source
            #:import-photon-source
+           #:export-bin-light
+           #:import-bin-light
            #:write-report
            #:read-report))
 (setf (documentation (find-package '#:cl-photonic/reports) t)

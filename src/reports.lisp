@@ -484,6 +484,7 @@ report (:PROBABILITY-TABLE :MODES n :TOTAL sum :ENTRIES ((pattern p)
         :input (let ((input (sample-record-input record)))
                  (cond ((gaussian-state-p input) (export-gaussian-state input))
                        ((photon-source-p input) (export-photon-source input))
+                       ((bin-light-p input) (export-bin-light input))
                        (t (copy-list input))))
         :simulated-p (and (sample-record-simulated-p record) t)))
 
@@ -495,7 +496,8 @@ records of the devices layer as (:SAMPLE-LIST :COUNT n :RECORDS (record
 :PHASES, :CALIBRATION, :TIMESTAMP, :INPUT and :SIMULATED-P.  An empty list
 gives (:SAMPLE-LIST :COUNT 0 :SAMPLES ()).  A Gaussian input is written as
 EXPORT-GAUSSIAN-STATE writes it, and IMPORT-GAUSSIAN-STATE reads it back; a
-photon source likewise by EXPORT-PHOTON-SOURCE and IMPORT-PHOTON-SOURCE."
+photon source likewise by EXPORT-PHOTON-SOURCE and IMPORT-PHOTON-SOURCE, and
+light described bin by bin by EXPORT-BIN-LIGHT and IMPORT-BIN-LIGHT."
   (cond ((and (proper-list-p samples) (every #'sample-record-p samples) samples
               (plain-data-p (mapcar #'sample-record-calibration samples) 100))
          (list :sample-list :count (length samples) :records (mapcar #'record-plist samples)))
@@ -653,6 +655,51 @@ figures."
                (loop for name in figures
                      collect name
                      collect (getf plist name)))))))
+
+(defun export-bin-light (light)
+  "LIGHT, described bin by bin, as the report (:BIN-LIGHT :CUT c :BINS (bin
+...)), the arguments of MAKE-BIN-LIGHT, with each complex number a list (real
+imaginary).  IMPORT-BIN-LIGHT reads the light back."
+  (unless (bin-light-p light)
+    (argument-fail 'export-bin-light 'light light "light described bin by bin"))
+  (flet ((plain (z) (list (plain-real (realpart z)) (plain-real (imagpart z)))))
+    (list :bin-light
+          :cut (plain-real (bin-light-cut light))
+          :bins (loop for bin in (bin-light-descriptions light)
+                      collect (if (integerp bin)
+                                  bin
+                                  (loop for (key value) on bin by #'cddr
+                                        collect key
+                                        collect (case key
+                                                  (:displacement (plain value))
+                                                  (:amplitudes (mapcar #'plain value))
+                                                  (:subtracted value)
+                                                  (t (plain-real value)))))))))
+
+(defun import-bin-light (report)
+  "The light that REPORT, as EXPORT-BIN-LIGHT writes it, describes, made by the
+time-bins layer's MAKE-BIN-LIGHT, which checks its figures."
+  (flet ((fail ()
+           (argument-fail 'import-bin-light 'report report "a bin light report, as EXPORT-BIN-LIGHT writes it"))
+         (number-from (pair) (complex (coerce (first pair) 'double-float) (coerce (second pair) 'double-float))))
+    (unless (and (report-p report) (eq (first report) :bin-light) (= (length report) 5)
+                 (eq (second report) :cut) (eq (fourth report) :bins) (listp (fifth report)))
+      (fail))
+    (let ((bins (loop for bin in (fifth report)
+                      collect (cond ((atom bin) bin)
+                                    ((oddp (length bin)) (fail))
+                                    (t (loop for (key value) on bin by #'cddr
+                                             collect key
+                                             collect (case key
+                                                       (:displacement
+                                                        (if (plain-complex-p value) (number-from value) (fail)))
+                                                       (:amplitudes
+                                                        (if (and (listp value) (every #'plain-complex-p value))
+                                                            (mapcar #'number-from value)
+                                                            (fail)))
+                                                       (t value))))))))
+      (as-operator ('import-bin-light)
+        (make-bin-light bins :cut (third report))))))
 
 (defun plain-data-p (object depth)
   "True when OBJECT is plain data no deeper than DEPTH: a real, a string, a

@@ -416,7 +416,7 @@ nor COUNT or more occurrences.  PROBABILITY may be off by 1e-9 either way."
 ;;; ------------------------------------------------------------------
 ;;; Gaussian input (ROADMAP.md, 0.3.0)
 
-(defparameter *input-types* '(:fock :gaussian :source)
+(defparameter *input-types* '(:fock :gaussian :source :bins)
   "Every kind of input a device may declare in DEVICE-INPUT-TYPES.")
 
 (defparameter *click-table-modes* 10
@@ -463,7 +463,7 @@ the stronger default makes a faulty device's clicks easier to tell apart."
 
 (deftest input-types-answer
     (:suite device-conformance
-     :claim "DEVICE-INPUT-TYPES lists kinds of input the protocol knows, :FOCK, :GAUSSIAN and :SOURCE, each once and at least one")
+     :claim "DEVICE-INPUT-TYPES lists kinds of input the protocol knows, :FOCK, :GAUSSIAN, :SOURCE and :BINS, each once and at least one")
   (let ((types (device-input-types (%fresh-device))))
     (expect (and (consp types) (subsetp types *input-types*)) "kinds the protocol knows")
     (expect-equal (length types) (length (remove-duplicates types)) :description "each once")))
@@ -614,6 +614,112 @@ photon.  Returns the source."
     (let* ((device (%source-device 'device-modes 'inject 'detect 'exact-distribution))
            (prng (make-prng seed)))
       (%prepare-source device prng)
+      (let* ((distribution (exact-distribution device))
+             (alpha (/ *false-alarm-rate* (* 2 (length distribution))))
+             (logs (%log-factorials *runs*))
+             (counts (%tally (mapcar #'sample-record-pattern (%detect device *runs* prng)))))
+        (loop for (pattern . probability) in distribution
+              do (let ((count (gethash pattern counts 0)))
+                   (expect (%consistent-p count probability alpha logs)
+                           (format nil "~S: ~D of ~D runs, probability ~A" pattern count *runs* probability))
+                   (remhash pattern counts)))
+        (expect-equal 0 (hash-table-count counts) :description "no pattern outside the distribution")))))
+
+;;; ------------------------------------------------------------------
+;;; Light described bin by bin (ROADMAP.md, 0.8.0)
+
+(defun %bins-device (&rest operations)
+  "A new device under test that takes light described bin by bin.  Skips the
+current test unless it declares it and supports every one of OPERATIONS."
+  (let ((device (apply #'%fresh-device operations)))
+    (unless (member :bins (device-input-types device))
+      (%skip "the device doesn't take light described bin by bin"))
+    device))
+
+(defun %prepare-bins (device prng)
+  "Program DEVICE to a random unitary, when it can realise any, and inject light
+described bin by bin: as many bins as the suite injects photons, one at least,
+hold a photon, a superposition of none, one and two, or light squeezed or
+displaced by at most 0.15 of which half has lost a photon; the others are dark.
+Returns the light."
+  (let* ((modes (device-modes device))
+         (lit (subseq (%random-permutation prng modes) 0 (max 1 (min modes (%photons device))))))
+    (flet ((up-to (most) (* most (prng-float prng)))
+           (turned (size) (* size (cis (* 2 pi (prng-float prng))))))
+      (when (and (device-universal-p device) (%supports-p device 'program-device))
+        (program-device device (random-unitary modes :uniform (%uniform prng))))
+      (inject device
+              (make-bin-light
+               (loop for mode below modes
+                     collect (cond ((not (member mode lit)) 0)
+                                   (t (ecase (prng-below prng 3)
+                                        (0 1)
+                                        (1 (list :amplitudes (list 1 (turned (up-to 1)) (turned (up-to 1/2)))))
+                                        (2 (list :squeezing (+ 1/20 (up-to 1/10)) :phase (up-to 6)
+                                                 :displacement (turned (up-to 3/20)) :subtracted (prng-below prng 2)))))))
+               :cut 1/10000)))))
+
+(defun %most-photons (light)
+  "The most photons that LIGHT, described bin by bin, holds as it was cut."
+  (loop for amplitudes in (bin-light-amplitudes light) sum (1- (length amplitudes))))
+
+(deftest bins-records-are-complete
+    (:suite device-conformance
+     :claim "For light described bin by bin, INJECT returns it, and DETECT returns as many sample records as asked, each a pattern of the device's modes with the device's name and detector model and the injected light; a simulated device detects no more photons than the light holds as it was cut")
+  (with-factors ((seed (%seeds)) (count (integers 0 5)))
+    (let* ((device (%bins-device 'device-modes 'inject 'detect))
+           (prng (make-prng seed))
+           (light (%prepare-bins device prng))
+           (records (%detect device count prng)))
+      (expect (bin-light-p light) "INJECT returns the light")
+      (expect-equal count (length records))
+      (expect (every #'sample-record-p records) "all sample records")
+      (dolist (record records)
+        (let ((pattern (sample-record-pattern record)))
+          (expect-equal (device-modes device) (length pattern) :description "a count for each mode")
+          (expect (eq light (sample-record-input record)) "the injected light")
+          (expect-equal (device-name device) (sample-record-device record))
+          (when (and (%supports-p device 'device-simulated-p) (device-simulated-p device))
+            (expect (<= (photon-count pattern) (%most-photons light)) "no photons from nowhere"))
+          (when (%supports-p device 'device-detection)
+            (expect-equal (device-detection device) (sample-record-detection record)))
+          (when (eq (sample-record-detection record) :threshold)
+            (expect (every (lambda (n) (<= n 1)) pattern) "clicks are 0 or 1")))))))
+
+(deftest bins-distribution-is-one
+    (:suite device-conformance
+     :claim "For light described bin by bin, EXACT-DISTRIBUTION gives each pattern of the device's modes at most once, with probabilities of at least 0 that sum to 1 within the light's error bound and 1e-9; and light with a photon in some of the modes and none in the others has the distribution of the Fock state, within 1e-9")
+  (with-factors ((seed (%seeds)))
+    (let* ((device (%bins-device 'device-modes 'inject 'exact-distribution))
+           (prng (make-prng seed))
+           (light (%prepare-bins device prng))
+           (distribution (exact-distribution device))
+           (patterns (mapcar #'car distribution)))
+      (expect (every (lambda (p) (and (fock-state-p p) (= (length p) (device-modes device)))) patterns)
+              "patterns of the device's modes")
+      (expect-equal (length patterns) (length (remove-duplicates patterns :test #'equal)) :description "each once")
+      (expect (every (lambda (entry) (typep (cdr entry) '(real 0))) distribution) "no negative probability")
+      (expect (<= (abs (- 1 (reduce #'+ distribution :key #'cdr))) (+ (bin-light-error-bound light) 1d-9))
+              "they sum to 1")
+      (when (member :fock (device-input-types device))
+        (let ((photons (%random-input prng (device-modes device) (%photons device))))
+          (flet ((table (input)
+                   (inject device input)
+                   (exact-distribution device)))
+            (let ((fock (table photons)) (bins (table (make-bin-light photons))))
+              (expect (loop for (pattern . p) in (append fock bins)
+                            always (<= (abs (- (or (cdr (assoc pattern fock :test #'equal)) 0)
+                                               (or (cdr (assoc pattern bins :test #'equal)) 0)))
+                                       1d-9))
+                      "photons are photons, however they are described"))))))))
+
+(deftest bins-samples-fit-the-distribution
+    (:suite device-conformance
+     :claim "For light described bin by bin, how often each pattern occurs among the device's samples is consistent with its exact probability, by the exact binomial test with a chance of a false alarm of at most 1e-6 a trial, and no pattern outside the distribution occurs")
+  (with-factors ((seed (%seeds)))
+    (let* ((device (%bins-device 'device-modes 'inject 'detect 'exact-distribution))
+           (prng (make-prng seed)))
+      (%prepare-bins device prng)
       (let* ((distribution (exact-distribution device))
              (alpha (/ *false-alarm-rate* (* 2 (length distribution))))
              (logs (%log-factorials *runs*))
