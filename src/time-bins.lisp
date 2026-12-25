@@ -788,11 +788,61 @@ list."
             (map 'simple-vector (lambda (n) (and (plusp n) (light-state (append (make-list n :initial-element 0) '(1))))) counts)
             share (max 1 (integer-length (reduce #'+ counts))) pick))
 
+(defun column-chances (matrix mode)
+  "The probabilities, a vector, that a photon alone in the input MODE of the
+transfer MATRIX arrives in each mode, and last that it is lost."
+  (let* ((modes (array-dimension matrix 0)) (chances (make-parts (1+ modes))) (left 1d0))
+    (dotimes (i modes)
+      (let ((p (expt (abs (aref matrix i mode)) 2)))
+        (setf (aref chances i) (if (< p 1d-30) 0d0 p))
+        (decf left p)))
+    (setf (aref chances modes) (max 0d0 (if (< left 1d-15) 0d0 left)))
+    chances))
+
+;;; A photon source's pulses fall into groups in orthogonal internal states
+;;; (src/sources.lisp), which don't interfere: the counts of the groups add up.
+;;; One is the photons in the shared state, and goes through as above; a photon
+;;; alone in its state arrives in bin i with the probability |T[i, j]|^2; and two
+;;; of one pulse, alone together, are a group of two.  The loss that all modes
+;;; share is taken out in front, so that the source's photons are drawn as they
+;;; are left by it, given that enough are.
+
+(defun source-drawer (operator moves places source share matrix)
+  "A function of a uniform source that draws what number-resolving detectors
+count for one run of the photon source SOURCE, after a loss that keeps SHARE and
+SCHEDULE's MOVES on PLACES, which alone have the transfer matrix that MATRIX, a
+function of no arguments, returns."
+  (check-kept operator source share 'input)
+  (let* ((modes (photon-source-modes source))
+         (draw (run-drawer source share))
+         (alone (and (or (< (photon-source-overlap source) 1) (plusp (photon-source-g2 source)))
+                     (let ((matrix (funcall matrix)) (columns (make-array modes :initial-element nil)))
+                       (dolist (mode (photon-source-inputs source) columns)
+                         (setf (svref columns mode) (column-chances matrix mode)))))))
+    (lambda (uniform)
+      (let ((counts (make-list modes :initial-element 0)))
+        (dolist (group (funcall draw uniform) counts)
+          (cond ((null group))
+                ((and alone (null (rest group)))
+                 (let ((mode (draw-index (svref alone (first group)) uniform)))
+                   (when (< mode modes) (incf (nth mode counts)))))
+                (t (let ((sent (make-list modes :initial-element 0)))
+                     (dolist (mode group) (incf (nth mode sent)))
+                     (map-into counts #'+ counts
+                               (followed-photons operator moves places sent 1
+                                                 (lambda (weights) (draw-index weights uniform))))))))))))
+
+(defconstant +most-draws+ 1000000
+  "The draws one sample may take before the source's rule counts as one the
+detectors can't meet.")
+
 (defun time-bin-samples (machine input count &key (detection :number-resolving)
                                                (random-state *random-state*) uniform)
   "COUNT samples, as a fresh list of patterns, of what detectors of the type
-DETECTION report behind the time-bin machine MACHINE for INPUT, a Fock state, a
-list of the photons in each of its modes, whose photons are identical.
+DETECTION report behind the time-bin machine MACHINE for the light INPUT: a Fock
+state, a list of the photons in each of the machine's modes, whose photons are
+identical; or a photon source of as many modes, whose rule on the fewest photons
+holds as for SOURCE-SAMPLES.
 
 The samples are exact, and drawn as the light goes through: only the state of the
 light inside the loops is kept, so many bins cost no more than few of them do,
@@ -804,25 +854,35 @@ Uniform numbers come from UNIFORM, a function of no arguments returning reals
 in [0, 1), when given, and otherwise from RANDOM-STATE, a random state or a
 random stream; with a stream, each sample has a SUBSTREAM of its own."
   (check-machine 'time-bin-samples machine)
-  (unless (fock-state-p input)
-    (argument-fail 'time-bin-samples 'input input "a Fock state (a list of non-negative integers)"))
-  (unless (= (length input) (modes machine))
-    (error 'dimension-mismatch :operator 'time-bin-samples
-                               :expected (list (modes machine)) :actual (list (length input))))
-  (unless (typep count `(integer 0 (,array-dimension-limit)))
-    (argument-fail 'time-bin-samples 'count count
-                   (format nil "a non-negative integer below ~D" array-dimension-limit)))
-  (unless (member detection (detection-types))
-    (argument-fail 'time-bin-samples 'detection detection "one of :NUMBER-RESOLVING or :THRESHOLD"))
-  (unless (typep *amplitude-limit* '(integer 1 100000000))
-    (argument-fail 'time-bin-samples '*amplitude-limit* *amplitude-limit* "an integer from 1 to 100000000"))
-  (multiple-value-bind (gates all share) (unrolled machine)
-    (declare (ignore all))
-    (multiple-value-bind (moves places) (schedule gates (modes machine))
-      (multiple-value-bind (stream any-order) (sample-sources 'time-bin-samples random-state uniform)
-        (list-tasks (lambda (i)
-                      (let ((uniform (funcall stream i)))
-                        (detect-pattern (followed-photons 'time-bin-samples moves places input share
-                                                          (lambda (weights) (draw-index weights uniform)))
-                                        detection)))
-                    count (* 3000 (length moves)) :in-order (not any-order))))))
+  (let* ((modes (modes machine))
+         (size (cond ((fock-state-p input) (length input))
+                     ((photon-source-p input) (photon-source-modes input))
+                     (t (argument-fail 'time-bin-samples 'input input "a Fock state or a photon source"))))
+         (fewest (if (photon-source-p input) (photon-source-fewest-photons input) 0)))
+    (unless (= size modes)
+      (error 'dimension-mismatch :operator 'time-bin-samples :expected (list modes) :actual (list size)))
+    (unless (typep count `(integer 0 (,array-dimension-limit)))
+      (argument-fail 'time-bin-samples 'count count
+                     (format nil "a non-negative integer below ~D" array-dimension-limit)))
+    (unless (member detection (detection-types))
+      (argument-fail 'time-bin-samples 'detection detection "one of :NUMBER-RESOLVING or :THRESHOLD"))
+    (unless (typep *amplitude-limit* '(integer 1 100000000))
+      (argument-fail 'time-bin-samples '*amplitude-limit* *amplitude-limit* "an integer from 1 to 100000000"))
+    (multiple-value-bind (gates all share) (unrolled machine)
+      (multiple-value-bind (moves places) (schedule gates modes)
+        (let ((run (if (photon-source-p input)
+                       (source-drawer 'time-bin-samples moves places input share
+                                      (lambda () (gates-matrix gates all modes 1d0)))
+                       (lambda (uniform)
+                         (followed-photons 'time-bin-samples moves places input share
+                                           (lambda (weights) (draw-index weights uniform)))))))
+          (multiple-value-bind (stream any-order) (sample-sources 'time-bin-samples random-state uniform)
+            (list-tasks (lambda (i)
+                          (loop with uniform = (funcall stream i)
+                                repeat +most-draws+
+                                for pattern = (detect-pattern (funcall run uniform) detection)
+                                when (>= (reduce #'+ pattern) fewest)
+                                  return pattern
+                                finally (argument-fail 'time-bin-samples 'input input
+                                                       "a source whose FEWEST-PHOTONS the detectors can report behind this machine")))
+                        count (* 3000 (length moves)) :in-order (not any-order))))))))

@@ -760,6 +760,16 @@ control units that feed-forward needs.")
                 #:detect-pattern)
   (:import-from #:cl-photonic/sampling
                 #:draw-index)           ; internal
+  (:import-from #:cl-photonic/sources
+                #:photon-source-p
+                #:photon-source-modes
+                #:photon-source-inputs
+                #:photon-source-g2
+                #:photon-source-overlap
+                #:photon-source-fewest-photons
+                ;; internal: the photons of one run
+                #:check-kept
+                #:run-drawer)
   (:export #:delay-loop
            #:delay-loop-p
            #:make-delay-loop

@@ -320,3 +320,27 @@ weights: a hash table from what it returns to its probability."
                             (time-bin-samples (make-time-bin-machine 200 (list (make-delay-loop 1 (make-list 199 :initial-element 0.7d0))
                                                                                (make-delay-loop 2 (make-list 198 :initial-element 0.9d0))))
                                               ones 2 :random-state stream))))))
+
+(deftest source-samples-follow-the-table
+    (:suite time-bins :trials 1
+     :claim "Samples of a photon source behind machines of 4 and 6 modes fit SOURCE-DISTRIBUTION through the machine's matrix by Pearson's test: for both kinds of extra photon, with and without loss, on one rail and two, counted and clicking, with and without a rule on the fewest photons: 4000 samples a case, 8 cases, family-wise alpha 10^-6 (Bonferroni)")
+  (with-factors ((seed (seeds)))
+    (let ((prng (make-prng seed)))
+      (check-chi-squared
+       (loop for (label rails lossy kind overlap fewest mean detection)
+               in '((alike 1 nil :distinguishable 1 0 0.8d0 :number-resolving)
+                    (extra 1 nil :distinguishable 0.6d0 0 0.9d0 :number-resolving)
+                    (extra-alike 1 nil :identical 0.6d0 0 0.9d0 :number-resolving)
+                    (lossy 1 t :distinguishable 0.7d0 0 1 :number-resolving)
+                    (clicks 1 t :identical 0.5d0 0 1 :threshold)
+                    (rare 1 t :distinguishable 0.7d0 3 0.05d0 :number-resolving)
+                    (rare-clicks 1 nil :identical 0.7d0 2 0.05d0 :threshold)
+                    (two-rails 2 t :distinguishable 0.7d0 0 1 :number-resolving))
+             for bins = (if (= rails 1) 4 2)
+             for machine = (random-machine prng bins rails 2 :lossy lossy :longest (if (= rails 1) 2 1))
+             for source = (make-photon-source (* bins rails) '(0 1 3) :mean-photons mean :g2 0.2d0 :overlap overlap
+                                                                      :extra-photon kind :fewest-photons fewest)
+             collect (list label
+                           (time-bin-samples machine source +chi-squared-samples+ :detection detection
+                                                                                  :uniform (lambda () (prng-float prng)))
+                           (source-distribution (time-bin-matrix machine) source :detection detection)))))))
