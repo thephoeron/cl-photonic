@@ -131,10 +131,13 @@ behind the last."
 
 (deftest loops-are-networks-on-bins
     (:suite time-bins :trials 150 :evidence (:max-failure-rate 1/50)
-     :claim "For 1 to 3 rails, 2 to 7 bins and 1 to 3 loops of any lengths, emptied or open, with and without loss and phases, TIME-BIN-MATRIX is the matrix of one photon followed tick by tick through a model of the fibre, within 1e-14 an entry")
+     :claim "For 1 to 3 rails, 2 to 7 bins and 1 to 3 loops of any lengths, emptied or open, with and without loss and phases, TIME-BIN-MATRIX is the matrix of one photon followed tick by tick through a model of the fibre, within 1e-14 an entry; and TIME-BIN-MACHINE-AT its own phases is the same machine to the bit")
   (with-factors ((rails (integers 1 3)) (bins (integers 2 7)) (loops (integers 1 3)) (lossy (one-of '(nil t))) (seed (seeds)))
     (let ((machine (random-machine (make-prng seed) bins rails loops :lossy lossy)))
-      (expect (close-p (time-bin-matrix machine) (fibre-matrix machine) 1d-14) (format nil "~S" machine)))))
+      (expect (close-p (time-bin-matrix machine) (fibre-matrix machine) 1d-14) (format nil "~S" machine))
+      (expect (equalp (time-bin-matrix machine)
+                      (time-bin-matrix (time-bin-machine-at machine (time-bin-machine-phases machine))))
+              (format nil "~S" machine)))))
 
 (deftest a-comparison-with-the-fibre-can-fail
     (:suite time-bins :claim "The comparison of the matrix with the fibre sees one switch turned by 1e-6, two loops in the wrong order and a loop that is open and not emptied")
