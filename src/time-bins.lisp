@@ -1548,7 +1548,8 @@ detectors can't meet.")
 (defun check-light (operator machine input detection &rest kinds)
   "Signal an error from OPERATOR unless INPUT is light of one of KINDS, predicates,
 for as many modes as MACHINE has, DETECTION a detection type, and
-*AMPLITUDE-LIMIT* a limit."
+*AMPLITUDE-LIMIT* a limit above the photons in each mode of a Fock state, since a
+switch can make one amplitude more than them."
   (check-machine operator machine)
   (unless (some (lambda (kind) (funcall kind input)) kinds)
     (argument-fail operator 'input input
@@ -1564,7 +1565,11 @@ for as many modes as MACHINE has, DETECTION a detection type, and
   (unless (member detection (detection-types))
     (argument-fail operator 'detection detection "one of :NUMBER-RESOLVING or :THRESHOLD"))
   (unless (typep *amplitude-limit* '(integer 1 100000000))
-    (argument-fail operator '*amplitude-limit* *amplitude-limit* "an integer from 1 to 100000000")))
+    (argument-fail operator '*amplitude-limit* *amplitude-limit* "an integer from 1 to 100000000"))
+  (when (fock-state-p input)
+    (let ((most (reduce #'max input)))
+      (when (and (plusp most) (>= most *amplitude-limit*))
+        (error 'photon-limit-exceeded :operator operator :photons most :limit (1- *amplitude-limit*))))))
 
 (defun time-bin-samples (machine input count &key (detection :number-resolving)
                                                (random-state *random-state*) uniform)
@@ -1653,16 +1658,17 @@ two loops of length 1, with 14 switch settings, all 0 until TIME-BIN-MACHINE-AT 
 PROGRAM-TIME-BINS sets them.  No loss of it was found published, so TRANSMISSION,
 1 by default, is the user's to set, and so is the loss of each loop, by making a
 machine like it."
-  (let ((paper "Slysz et al., arXiv:2508.16297 v2"))
+  (let ((paper "Slysz et al., arXiv:2508.16297 v2")
+        (share (check-share 'orca-pt-1-machine 'transmission transmission)))
     (make-time-bin-machine
      8 (row-of-loops 8 '(1 1))
-     :name "ORCA PT-1" :transmission transmission
+     :name "ORCA PT-1" :transmission share
      :sources (list (list :bins 8 :published (joined paper ": 8 optical modes, up to 4 photons"))
                     (list :loops 2 :published (joined paper ": two delay lines of equal length"))
                     (list :loop-length 1 :derived
                           (joined paper ": 14 beam-splitter settings, and two loops of length L have 2 (8 - L)"))
                     (list :switch-phases 0 :assumption "the published examples set angles only")
-                    (list :transmission (coerce transmission 'double-float) :assumption "not published")))))
+                    (list :transmission share :assumption "not published")))))
 
 (defun orca-pt-2-machine (&key (bins 48) (transmission 0.3d0))
   "A time-bin machine of the published shape of ORCA Computing's PT-2: BINS bins,
@@ -1677,17 +1683,18 @@ published, and the machine puts all of it in front.  A detector that counts up t
 photons in a bin is published too, and not modelled."
   (unless (typep bins '(integer 3 48))
     (argument-fail 'orca-pt-2-machine 'bins bins "an integer from 3 to 48"))
-  (let ((bins-paper "Wijayasiri et al., arXiv:2611.13671 v1")
-        (loss-paper "Kailasanathan et al., arXiv:2508.21438 v2")
-        (published (and (= transmission 0.3d0) (= bins 16))))
+  (let* ((bins-paper "Wijayasiri et al., arXiv:2611.13671 v1")
+         (loss-paper "Kailasanathan et al., arXiv:2508.21438 v2")
+         (share (check-share 'orca-pt-2-machine 'transmission transmission))
+         (published (and (= share 0.3d0) (= bins 16))))
     (make-time-bin-machine
      bins (row-of-loops bins '(1 2))
-     :name "ORCA PT-2" :transmission transmission
+     :name "ORCA PT-2" :transmission share
      :sources (list (list :bins bins (if (= bins 48) :published :assumption)
                           (joined bins-paper ": 48 output modes; fewer are a shorter train"))
                     (list :loop-lengths '(1 2) :published bins-paper)
                     (list :switch-phases 0 :assumption "the published examples set angles only")
-                    (list :transmission (coerce transmission 'double-float) (if published :published :assumption)
+                    (list :transmission share (if published :published :assumption)
                           (joined loss-paper ": losses of roughly 70%, for the whole system at 16 bins, with each delay line said to be as long as the time between photons"))
                     (list :photons-resolved 6 :published
                           (joined loss-paper ": by one detector at the output; not modelled"))))))

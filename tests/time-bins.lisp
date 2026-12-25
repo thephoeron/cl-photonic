@@ -319,11 +319,16 @@ weights it drew them with."
                     (extra-alike 1 nil :identical 0.6d0 0 0.9d0 :number-resolving)
                     (lossy 1 t :distinguishable 0.7d0 0 1 :number-resolving)
                     (clicks 1 t :identical 0.5d0 0 1 :threshold)
-                    (rare 1 t :distinguishable 0.7d0 3 0.05d0 :number-resolving)
+                    (rare 1 t :distinguishable 0.7d0 3 0.3d0 :number-resolving)
                     (rare-clicks 1 nil :identical 0.7d0 2 0.05d0 :threshold)
                     (two-rails 2 t :distinguishable 0.7d0 0 1 :number-resolving))
              for bins = (if (= rails 1) 4 2)
-             for machine = (random-machine prng bins rails 2 :lossy lossy :longest (if (= rails 1) 2 1))
+             ;; a run that keeps 3 photons is drawn again until one does, so there the loss is no more than this
+             for machine = (if (eq label 'rare)
+                               (make-time-bin-machine bins (list (make-delay-loop 1 '(0.7 (1.9 0.4) 2.5) :trip-transmission 0.8)
+                                                                 (make-delay-loop 2 '(0.6 1.2) :switch-transmission 0.9))
+                                                      :transmission 0.6)
+                               (random-machine prng bins rails 2 :lossy lossy :longest (if (= rails 1) 2 1)))
              for source = (make-photon-source (* bins rails) '(0 1 3) :mean-photons mean :g2 0.2d0 :overlap overlap
                                                                       :extra-photon kind :fewest-photons fewest)
              collect (list label
@@ -550,3 +555,210 @@ TARGET's norm: from the overlaps of the rows alone."
         (expect-equal (list 0.9d0 (mapcar (constantly 0.5d0) lengths))
                       (list (time-bin-machine-transmission lossy)
                             (mapcar #'delay-loop-trip-transmission (time-bin-machine-stages lossy))))))))
+
+;;; ------------------------------------------------------------------
+;;; Known answers, arguments that aren't fit, and the exports
+
+(deftest time-bins-known
+    (:suite time-bins :claim "One loop of length 1 on 3 bins has the matrix worked out by hand; its parts are read back as they were set; and a photon in bin 0 of 3 with balanced switches leaves at the start with chance 1/2, then 1/4 and 1/4")
+  (let* ((quarter (/ (coerce pi 'double-float) 4))
+         (loop (make-delay-loop 1 '(0.3d0 (0.5d0 0.7d0)) :switch-transmission 1/2 :trip-transmission 1/4 :phase 2))
+         (machine (make-time-bin-machine 3 (list loop) :name "m" :transmission 1/2 :sources '((:a 1)))))
+    (expect-equal '(1 ((0.3d0 0d0) (0.5d0 0.7d0)) 0 :emptied 0.5d0 0.25d0 2d0)
+                  (list (delay-loop-length loop) (delay-loop-settings loop) (delay-loop-rail loop) (delay-loop-ends loop)
+                        (delay-loop-switch-transmission loop) (delay-loop-trip-transmission loop) (delay-loop-phase loop)))
+    (expect-equal (list "m" 3 1 3 (list loop) 0.5d0 '((:a 1)))
+                  (list (time-bin-machine-name machine) (time-bin-machine-bins machine) (time-bin-machine-rails machine)
+                        (time-bin-machine-modes machine) (time-bin-machine-stages machine)
+                        (time-bin-machine-transmission machine) (time-bin-machine-sources machine)))
+    (expect-equal '(0.3d0 0d0 0.5d0 0.7d0) (coerce (time-bin-machine-phases machine) 'list))
+    ;; photon 0 leaves at the first switch, by cos, or stays, by sin, and so on
+    (let* ((c (cos 0.3d0)) (s (sin 0.3d0)) (d (cos 0.5d0)) (e (* (cis 0.7d0) (sin 0.5d0))) (z (make-complex-matrix 3 3)))
+      (setf (aref z 0 0) (coerce c '(complex double-float)) (aref z 0 1) (coerce (- s) '(complex double-float))
+            (aref z 1 0) (coerce (* d s) '(complex double-float)) (aref z 1 1) (coerce (* d c) '(complex double-float))
+            (aref z 1 2) (- (conjugate e))
+            (aref z 2 0) (* e s) (aref z 2 1) (* e c) (aref z 2 2) (coerce d '(complex double-float)))
+      (expect (close-p z (time-bin-matrix (make-time-bin-machine 3 (list (make-delay-loop 1 '(0.3d0 (0.5d0 0.7d0)))))) 1d-15)))
+    (expect-equal '(((1 0 0) 1/2) ((0 1 0) 1/4) ((0 0 1) 1/4))
+                  (loop for (pattern . p)
+                          in (time-bin-distribution (make-time-bin-machine 3 (list (make-delay-loop 1 (list quarter quarter)))) '(1 0 0))
+                        collect (list pattern (rationalize (/ (round (* p 1d12)) 1000000000000)))))
+    (expect-equal '(((0 0 0) . 1d0)) (time-bin-distribution machine '(0 0 0)))
+    (expect-equal '() (time-bin-samples machine '(1 0 0) 0))))
+
+(deftest time-bins-print
+    (:suite time-bins :claim "A loop, a network across rails, a machine and light described bin by bin print their shapes")
+  (flet ((text (object) (with-plain-printing (princ-to-string object))))
+    (let ((loop (make-delay-loop 2 '(0 0) :rail 1)) (rails (make-rail-network (identity-matrix 2))))
+      (expect (contains (text loop) "length 2, rail 1, 2 settings, emptied"))
+      (expect (contains (text rails) "2 rails, the same network at every bin"))
+      (expect (contains (text (make-rail-network (list (identity-matrix 1) (identity-matrix 1)))) "1 rail, a network for each of 2 bins"))
+      (expect (contains (text (make-time-bin-machine 4 (list loop rails) :rails 2 :name "a")) "\"a\", 4 bins, 2 rails, 2 stages"))
+      (expect (contains (text (make-bin-light '(0 3))) "2 modes, at most 3 photons in one")))))
+
+(deftest orca-machines-known
+    (:suite time-bins :claim "The machines of ORCA's published shapes: PT-1 has 8 bins, two loops of length 1 and 14 switches, PT-2 up to 48 bins, loops of 1 and 2 and a transmission of 0.3, called published at 16 bins alone; each figure in SOURCES says whether it is published, derived or assumed; and both run")
+  (flet ((lengths (machine) (mapcar #'delay-loop-length (time-bin-machine-stages machine)))
+         (switches (machine) (/ (length (time-bin-machine-phases machine)) 2))
+         (status (machine key) (third (assoc key (time-bin-machine-sources machine)))))
+    (let ((one (orca-pt-1-machine)) (two (orca-pt-2-machine)) (short (orca-pt-2-machine :bins 16)))
+      (expect-equal '("ORCA PT-1" 8 (1 1) 14 1d0) (list (time-bin-machine-name one) (time-bin-machine-bins one) (lengths one)
+                                                         (switches one) (time-bin-machine-transmission one)))
+      (expect-equal '("ORCA PT-2" 48 (1 2) 93 0.3d0) (list (time-bin-machine-name two) (time-bin-machine-bins two) (lengths two)
+                                                            (switches two) (time-bin-machine-transmission two)))
+      (dolist (machine (list one two short))
+        (dolist (entry (time-bin-machine-sources machine))
+          (expect (and (keywordp (first entry)) (member (third entry) '(:published :derived :assumption)) (stringp (fourth entry)))
+                  (format nil "~S" entry))))
+      (expect-equal '(:assumption :assumption :published :assumption)
+                    (mapcar (lambda (machine) (status machine :transmission)) (list one two short (orca-pt-2-machine :bins 16 :transmission 1))))
+      (expect-equal '(:published :assumption) (list (status two :bins) (status short :bins)))
+      (expect-equal '((0 1 0 1 0 1 0 1)) (time-bin-samples one '(0 1 0 1 0 1 0 1) 1))
+      (expect-equal '(48) (mapcar #'length (time-bin-samples two (make-list 48 :initial-element 1) 1))))
+    (dolist (bad '(2 49 1.5 nil)) (expect-argument-error (bins orca-pt-2-machine) (orca-pt-2-machine :bins bad)))
+    (expect-argument-error (transmission orca-pt-2-machine) (orca-pt-2-machine :transmission 2))
+    (expect-argument-error (transmission orca-pt-1-machine) (orca-pt-1-machine :transmission -1))))
+
+(deftest time-bins-errors-known
+    (:suite time-bins :claim "Each argument that can't be meant signals ARGUMENT-ERROR with the operator and the argument's name, and a network that isn't unitary NOT-UNITARY")
+  (let* ((one (make-delay-loop 1 '(0 0))) (machine (make-time-bin-machine 3 (list one))) (light (make-bin-light '(1 0 0)))
+         (i3 (identity-matrix 3)))
+    (macrolet ((bad (name operator &rest forms)
+                 `(progn ,@(loop for form in forms collect `(expect-argument-error (,name ,operator) ,form)))))
+      (bad length make-delay-loop (make-delay-loop 0 '(0)))
+      (bad settings make-delay-loop (make-delay-loop 1 0) (make-delay-loop 1 '(1001)) (make-delay-loop 1 '((0 0 0))) (make-delay-loop 1 '(#C(0 1))))
+      (bad rail make-delay-loop (make-delay-loop 1 '(0) :rail -1))
+      (bad ends make-delay-loop (make-delay-loop 1 '(0) :ends :shut))
+      (bad switch-transmission make-delay-loop (make-delay-loop 1 '(0) :switch-transmission 2))
+      (bad trip-transmission make-delay-loop (make-delay-loop 1 '(0) :trip-transmission -1))
+      (bad phase make-delay-loop (make-delay-loop 1 '(0) :phase :pi))
+      (bad network make-rail-network (make-rail-network '()) (make-rail-network 1))
+      (bad transmission make-rail-network (make-rail-network i3 :transmission 2) (make-rail-network i3 :transmission '(1 1)))
+      (bad bins make-time-bin-machine (make-time-bin-machine 0 '()))
+      (bad rails make-time-bin-machine (make-time-bin-machine 3 '() :rails 65))
+      (bad name make-time-bin-machine (make-time-bin-machine 3 '() :name :a))
+      (bad sources make-time-bin-machine (make-time-bin-machine 3 '() :sources 1))
+      (bad transmission make-time-bin-machine (make-time-bin-machine 3 '() :transmission 2))
+      ;; a rail there isn't, no room for the loop, too few settings, too many, a network of other rails or bins
+      (bad stages make-time-bin-machine
+           (make-time-bin-machine 3 1) (make-time-bin-machine 3 '(1))
+           (make-time-bin-machine 3 (list (make-delay-loop 1 '(0 0) :rail 1)))
+           (make-time-bin-machine 3 (list (make-delay-loop 3 '())))
+           (make-time-bin-machine 3 (list (make-delay-loop 1 '(0))))
+           (make-time-bin-machine 3 (list (make-delay-loop 1 '(0 0) :ends :open)))
+           (make-time-bin-machine 3 (list (make-rail-network i3)))
+           (make-time-bin-machine 3 (list (make-rail-network (list (identity-matrix 1) (identity-matrix 1))))))
+      (bad machine time-bin-matrix (time-bin-matrix one))
+      (bad unitary time-bin-settings (time-bin-settings (make-complex-matrix 2 3) '(1)) (time-bin-settings (identity-matrix 1) '(1)))
+      (bad lengths time-bin-settings (time-bin-settings i3 '()) (time-bin-settings i3 '(3)) (time-bin-settings i3 1))
+      (bad iterations time-bin-settings (time-bin-settings i3 '(1) :iterations -1))
+      (bad starts time-bin-settings (time-bin-settings i3 '(1) :starts 1/2))
+      (bad phases time-bin-machine-at (time-bin-machine-at machine '(0 0 0)))
+      (bad machine program-time-bins (program-time-bins (make-time-bin-machine 3 '()) i3))
+      (bad unitary program-time-bins (program-time-bins machine (identity-matrix 2)))
+      (bad descriptions make-bin-light
+           (make-bin-light '()) (make-bin-light '(-1)) (make-bin-light '((:squeezing 3))) (make-bin-light '((:displacement #C(4 4))))
+           (make-bin-light '((:subtracted 21))) (make-bin-light '((:amplitudes (0 0)))) (make-bin-light '((:amplitudes (1) :phase 1)))
+           (make-bin-light '((:light 1))) (make-bin-light '((:subtracted 1))))
+      (bad cut make-bin-light (make-bin-light '(1) :cut 1/2))
+      (bad light bin-light-modes (bin-light-modes '(1)))
+      (bad input time-bin-samples (time-bin-samples machine '(1 -1 0) 1) (time-bin-samples machine (vacuum-state 3) 1))
+      (bad input time-bin-distribution (time-bin-distribution machine (make-photon-source 3 '(0))))
+      (bad count time-bin-samples (time-bin-samples machine light -1))
+      (bad detection time-bin-samples (time-bin-samples machine light 1 :detection :clicks))
+      (bad detection time-bin-distribution (time-bin-distribution machine light :detection :clicks)))
+    (dolist (input (list '(1 0) (make-bin-light '(1)) (make-photon-source 2 '(0))))
+      (expect-signals dimension-mismatch (time-bin-samples machine input 1)))
+    (expect-signals dimension-mismatch (time-bin-distribution machine '(1 0)))
+    (expect-signals photon-limit-exceeded (time-bin-samples machine (list 0 (expt 10 400) 0) 1))
+    (let ((double (make-complex-matrix 3 3 :initial-element 1)))
+      (expect-signals not-unitary (time-bin-settings double '(1)))
+      (expect-signals not-unitary (program-time-bins machine double))
+      (expect-signals not-unitary (make-rail-network double)))))
+
+(defun time-bins-hostile-calls (x)
+  "One call of each time-bins operator with X in a place that wants something else."
+  (let* ((one (make-delay-loop 1 '(0.1d0 0.2d0))) (machine (make-time-bin-machine 3 (list one))) (i3 (identity-matrix 3)))
+    (list (lambda () (make-delay-loop x '(0))) (lambda () (make-delay-loop 1 x)) (lambda () (make-delay-loop 1 (list x)))
+          (lambda () (make-delay-loop 1 (list (list 0 x)))) (lambda () (make-delay-loop 1 '(0) :rail x))
+          (lambda () (make-delay-loop 1 '(0) :ends x)) (lambda () (make-delay-loop 1 '(0) :phase x))
+          (lambda () (make-delay-loop 1 '(0) :switch-transmission x)) (lambda () (make-delay-loop 1 '(0) :trip-transmission x))
+          (lambda () (make-rail-network x)) (lambda () (make-rail-network (list x)))
+          (lambda () (make-rail-network i3 :transmission x)) (lambda () (make-rail-network i3 :transmission (list 1 x 1)))
+          (lambda () (make-time-bin-machine x '())) (lambda () (make-time-bin-machine 3 x))
+          (lambda () (make-time-bin-machine 3 (list x))) (lambda () (make-time-bin-machine 3 '() :rails x))
+          (lambda () (make-time-bin-machine 3 '() :name x)) (lambda () (make-time-bin-machine 3 '() :transmission x))
+          (lambda () (make-time-bin-machine 3 '() :sources x))
+          (lambda () (time-bin-matrix x)) (lambda () (time-bin-machine-modes x)) (lambda () (time-bin-machine-phases x))
+          (lambda () (time-bin-settings x '(1))) (lambda () (time-bin-settings i3 x)) (lambda () (time-bin-settings i3 (list 1 x)))
+          (lambda () (time-bin-settings i3 '(1) :iterations x)) (lambda () (time-bin-settings i3 '(1) :starts x))
+          (lambda () (time-bin-machine-at x '(0 0 0 0))) (lambda () (time-bin-machine-at machine x))
+          (lambda () (time-bin-machine-at machine (list 0 0 0 x)))
+          (lambda () (program-time-bins x i3)) (lambda () (program-time-bins machine x))
+          (lambda () (program-time-bins machine i3 :iterations x)) (lambda () (program-time-bins machine i3 :starts x))
+          (lambda () (make-bin-light x)) (lambda () (make-bin-light (list x))) (lambda () (make-bin-light '(1) :cut x))
+          (lambda () (make-bin-light (list (list :squeezing x)))) (lambda () (make-bin-light (list (list :squeezing 0.1 :phase x))))
+          (lambda () (make-bin-light (list (list :displacement x)))) (lambda () (make-bin-light (list (list :squeezing 0.1 :subtracted x))))
+          (lambda () (make-bin-light (list (list :amplitudes x)))) (lambda () (make-bin-light (list (list :amplitudes (list 1 x)))))
+          (lambda () (make-bin-light (list (list x 1)))) (lambda () (bin-light-modes x))
+          (lambda () (time-bin-samples x '(1 0 0) 1)) (lambda () (time-bin-samples machine x 1))
+          (lambda () (time-bin-samples machine (list 1 0 x) 1)) (lambda () (time-bin-samples machine '(1 0 0) x))
+          (lambda () (time-bin-samples machine '(1 0 0) 1 :detection x))
+          (lambda () (time-bin-samples machine '(1 0 0) 1 :random-state x))
+          (lambda () (time-bin-samples machine '(1 0 0) 1 :uniform (constantly x)))
+          (lambda () (let ((*amplitude-limit* x)) (time-bin-samples machine '(1 0 0) 1)))
+          (lambda () (time-bin-distribution x '(1 0 0))) (lambda () (time-bin-distribution machine x))
+          (lambda () (time-bin-distribution machine '(1 0 0) :detection x))
+          (lambda () (orca-pt-1-machine :transmission x))
+          (lambda () (orca-pt-2-machine :bins x)) (lambda () (orca-pt-2-machine :transmission x)))))
+
+(deftest time-bins-hostile-arguments
+    (:suite time-bins :claim "Every operator of the time-bins layer, given each hostile argument, returns or signals a PHOTONIC-ERROR, never another error; and none of them accepts a real beyond double-float range")
+  (dolist (x (hostile-values))
+    (loop for call in (time-bins-hostile-calls x)
+          for i from 0
+          do (expect-equal :fine
+                           (handler-case (progn (funcall call) :fine)
+                             (photonic-error () :fine)
+                             (error (c) (list :other-error (type-of c))))
+                           :description (let ((*print-circle* t)) (format nil "call ~D with ~S" i x)))))
+  (expect-range-error (phase make-delay-loop) (x) (make-delay-loop 1 '(0) :phase x))
+  (expect-range-error (settings make-delay-loop) (x) (make-delay-loop 1 (list x)))
+  (expect-range-error (descriptions make-bin-light) (x) (make-bin-light (list (list :displacement x))))
+  (expect-range-error (descriptions make-bin-light) (x) (make-bin-light (list (list :amplitudes (list 1 x))))))
+
+(deftest every-time-bins-export-is-covered
+    (:suite time-bins :claim "Every symbol the time-bins package exports is one this suite tests, with a docstring, and the layer imports only the symbols of the layers below that it needs")
+  (let ((types '(delay-loop rail-network time-bin-machine bin-light))
+        ;; DEFSTRUCT made these; ECL and CLISP keep no docstring set on them,
+        ;; and CMUCL none on a structure type, so those checks run elsewhere.
+        (struct-made '(delay-loop-p delay-loop-length delay-loop-settings delay-loop-rail delay-loop-ends
+                       delay-loop-switch-transmission delay-loop-trip-transmission delay-loop-phase
+                       rail-network-p rail-network-networks rail-network-transmission
+                       time-bin-machine-p time-bin-machine-name time-bin-machine-bins time-bin-machine-rails
+                       time-bin-machine-stages time-bin-machine-transmission time-bin-machine-sources
+                       bin-light-p bin-light-descriptions bin-light-amplitudes bin-light-cut bin-light-error-bound))
+        (functions '(make-delay-loop make-rail-network make-time-bin-machine time-bin-machine-modes time-bin-matrix
+                     time-bin-settings time-bin-machine-phases time-bin-machine-at program-time-bins make-bin-light
+                     bin-light-modes time-bin-samples time-bin-distribution orca-pt-1-machine orca-pt-2-machine)))
+    (expect-equal (sort (mapcar #'symbol-name (external-symbols (find-package '#:cl-photonic/time-bins))) #'string<)
+                  (sort (mapcar #'symbol-name (append types struct-made functions '(*amplitude-limit*))) #'string<))
+    (dolist (s (append struct-made functions)) (expect (fboundp s) (format nil "~S is a function" s)))
+    (dolist (s functions) (expect (stringp (documentation s 'function)) (format nil "~S has a docstring" s)))
+    #-(or ecl clisp)
+    (dolist (s struct-made) (expect (stringp (documentation s 'function)) (format nil "~S has a docstring" s)))
+    #-cmucl
+    (dolist (s types) (expect (stringp (documentation s 'structure)) (format nil "~S has a docstring" s)))
+    (expect (stringp (documentation '*amplitude-limit* 'variable))))
+  (expect-equal '("*UNITARITY-TOLERANCE*" "ADJOINT" "CELL-MATRIX" "CHECK-KEPT" "CLEMENTS-DECOMPOSITION"
+                  "COMPLEX-MATRIX-P" "COPY-MATRIX" "DETECT-DISTRIBUTION" "DETECT-PATTERN" "DETECTION-TYPES"
+                  "DRAW-INDEX" "ENSURE-UNITARY" "FOCK-STATE-P" "IDENTITY-MATRIX" "JOINED" "MAKE-COMPLEX-MATRIX"
+                  "MAKE-PARTS" "MAKE-RANDOM-STREAM" "MATRIX*" "MESH-CELL-MODE" "MESH-CELL-PHI" "MESH-CELL-THETA"
+                  "MESH-CELLS" "MESH-PHASES" "NORMAL-EQUATIONS" "PARTS" "PHOTON-SOURCE-FEWEST-PHOTONS"
+                  "PHOTON-SOURCE-G2" "PHOTON-SOURCE-INPUTS" "PHOTON-SOURCE-MODES" "PHOTON-SOURCE-OVERLAP"
+                  "PHOTON-SOURCE-P" "RUN-DRAWER" "SAMPLE-SOURCES" "SOLVE-REAL" "STREAM-UNIFORM"
+                  "UNITARITY-DEVIATION")
+                (sort (loop for s being the present-symbols of '#:cl-photonic/time-bins
+                            when (member (symbol-package s) (remove (find-package '#:cl-photonic/time-bins) +layer-packages+))
+                              collect (symbol-name s))
+                      #'string<)))

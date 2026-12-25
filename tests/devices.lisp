@@ -1017,6 +1017,7 @@ are PHASES."
     (expect (eq light (sample-record-input (make-sample-record :pattern '(0 0 1) :input light))))
     (expect-argument-error (input make-sample-record) (make-sample-record :pattern '(1 0) :input light))
     (expect-equal *photon-limit* (device-photon-limit device))
+    (expect-equal *photon-limit* (device-photon-limit (make-time-bin-device (make-time-bin-machine 3 '()))))
     ;; one bin in the loop and one at the switch: n + 1 or n + 2 over 2 amplitudes
     (expect-equal 12 (let ((*amplitude-limit* 100)) (device-photon-limit device)))
     (expect-equal *distinguishability-limit* (device-photon-limit device :gram (identity-matrix 1)))

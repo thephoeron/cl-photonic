@@ -170,7 +170,10 @@ many trials, drawn from the stream of SEED."
          (chosen (list (random-unitary 2 :random-state (substream stream 5)) (random-unitary 2 :random-state (substream stream 6))))
          (program (make-adaptive-program lossy (list (list :read '(1) :transmission 9/10 :to '(3 0)
                                                            :network (lambda (record) (nth (mod (first record) 2) chosen))))))
-         (processor (make-processor 4 :coupler-errors (random-coupler-errors 4 1/20 :random-state (substream stream 3)))))
+         (processor (make-processor 4 :coupler-errors (random-coupler-errors 4 1/20 :random-state (substream stream 3))))
+         (bins (make-bin-light '(1 (:squeezing 4/10) 0 (:amplitudes (1 1)))))
+         (loops (make-time-bin-machine 4 (list (make-delay-loop 1 '(7/10 8/10 9/10) :trip-transmission 9/10)
+                                               (make-delay-loop 2 '(4/10 5/10))))))
     (flet ((draws () (substream stream 4)))
       (list
        (cons :samples (lambda () (boson-samples u input 9 :random-state (draws))))
@@ -181,6 +184,14 @@ many trials, drawn from the stream of SEED."
        (cons :samples-of-clicks (lambda () (gaussian-samples light 40 :detection :threshold :random-state (draws))))
        (cons :samples-of-a-program (lambda () (adaptive-samples program input 9 :gram gram :random-state (draws))))
        (cons :samples-of-a-source-in-a-program (lambda () (adaptive-samples program source 9 :random-state (draws))))
+       (cons :samples-through-loops (lambda () (time-bin-samples loops input 9 :random-state (draws))))
+       (cons :samples-of-a-source-through-loops (lambda () (time-bin-samples loops source 9 :random-state (draws))))
+       (cons :samples-of-bins-through-loops (lambda () (time-bin-samples loops bins 9 :random-state (draws))))
+       (cons :records-from-loops
+             (lambda ()
+               (let ((device (make-time-bin-device loops :clock (constantly 0))))
+                 (inject device input)
+                 (mapcar #'sample-record-pattern (detect device 9 :random-state (draws))))))
        (cons :samples-from-a-device
              (lambda ()
                (let ((device (make-simulated-device processor :clock (constantly 0))))
@@ -272,6 +283,10 @@ many trials, drawn from the stream of SEED."
                 in (list (cons :random-state (lambda () (boson-samples u '(1 1 0 1) 9 :random-state (make-random-state state))))
                          (cons :uniform (lambda () (boson-samples u '(1 1 0 1) 9 :uniform (numbers))))
                          (cons :source (lambda () (source-samples u source 9 :uniform (numbers))))
+                         (cons :loops
+                               (lambda ()
+                                 (time-bin-samples (make-time-bin-machine 4 (list (make-delay-loop 1 '(7/10 8/10 9/10))))
+                                                   source 9 :uniform (numbers))))
                          (cons :program
                                (lambda ()
                                  (adaptive-samples
