@@ -457,6 +457,180 @@ it."
     (gates-matrix gates all (modes machine) share)))
 
 ;;; ------------------------------------------------------------------
+;;; Light described bin by bin
+;;;
+;;; Squeezing by r at the phase phi and then a displacement by beta make of the
+;;; vacuum the state proportional to exp(A a+^2 / 2 + B a+) |0>, A = e^(i phi)
+;;; tanh r and B = beta - A conj(beta), since the operator (a - beta) - A (a+ -
+;;; conj beta) sends it to 0 (the conventions are the Gaussian layer's).  So its
+;;; amplitudes follow sqrt(n + 1) c_(n+1) = B c_n + A sqrt(n) c_(n-1).  Taking
+;;; one photon away is the lowering operator, c_n <- sqrt(n + 1) c_(n+1), which a
+;;; mirror that reflects next to nothing and a detector that sees one photon
+;;; behind it do in the limit (M. Dakna, T. Anhut, T. Opatrny, L. Knoll and D.-G.
+;;; Welsch, "Generating Schroedinger-cat-like states by means of conditional
+;;; measurements on a beam splitter", Phys. Rev. A 55, 3184, 1997).
+;;;
+;;; Such light has no largest number of photons, so it is cut.  The state that is
+;;; left overlaps with the whole one by the share F of the weight that is kept,
+;;; and no measurement tells the two apart better than their trace distance,
+;;; sqrt(1 - F): so much at most may any set of outcomes gain or lose.
+;;;   The same holds each time that something is left out later, and what comes
+;;; after can only bring two states nearer, so the distances add up at most.  The
+;;; sampler may therefore leave out, at each of S switches, the smallest amplitudes
+;;; that weigh (1 - F) / S^2 together: S distances of sqrt(1 - F) / S.  That keeps
+;;; the states of bright light small, and twice sqrt(1 - F) bounds it all.
+
+(defconstant +longest-expansion+ 4000
+  "The photons up to which a bin's amplitudes are worked out before they are cut.")
+
+(defstruct (bin-light (:constructor %make-bin-light) (:copier nil))
+  "Light that is a product over a machine's modes, and pure in each.  See
+MAKE-BIN-LIGHT."
+  (descriptions '() :type list :read-only t)
+  (amplitudes '() :type list :read-only t)
+  (cut 0d0 :type double-float :read-only t)
+  (error-bound 0d0 :type double-float :read-only t))
+
+(setf (documentation 'bin-light-p 'function) "True when the argument is light described bin by bin."
+      (documentation 'bin-light-descriptions 'function) "The entries of the light, a list with one for each mode: a number of photons, or a property list with every figure, as MAKE-BIN-LIGHT takes them."
+      (documentation 'bin-light-amplitudes 'function) "The amplitudes of the light as it was cut, a list with a vector for each mode: entry n is for n photons."
+      (documentation 'bin-light-cut 'function) "The largest weight that was to be left out of each mode's light."
+      (documentation 'bin-light-error-bound 'function) "The most by which what is left out, here and later at the switches, can change the probability of any set of outcomes.")
+
+(defmethod print-object ((light bin-light) stream)
+  (print-unreadable-object (light stream :type t :identity t)
+    (format stream "~D mode~:P, at most ~D photon~:P in one" (length (bin-light-amplitudes light))
+            (loop for a in (bin-light-amplitudes light) maximize (1- (length a))))))
+
+(defun squared-size (z)
+  "The squared modulus of Z, 0 for one below 1e-300."
+  (let ((size (abs z))) (if (< size 1d-150) 0d0 (* size size))))
+
+(defun expansion (squeezing phase displacement subtracted)
+  "The amplitudes for 0, 1, ... photons of the vacuum squeezed and displaced, with
+SUBTRACTED photons taken away, a vector, not normalised; they are worked out
+until what is left out is below 1e-18 of the weight, or to
++LONGEST-EXPANSION+."
+  (let* ((a (* (tanh squeezing) (phase-factor phase)))
+         (b (- displacement (* a (conjugate displacement))))
+         (terms (list #C(1d0 0d0)))
+         (weight 1d0))
+    ;; once each pair of terms is below 1e-24 of the weight, so is the rest
+    ;; together below 1e-18, for the squeezing allowed
+    (loop with before = 0d0 and last = #C(1d0 0d0)
+          for n from 0 below +longest-expansion+
+          for next = (flushed (/ (+ (* b last) (* a (sqrt (coerce n 'double-float)) before)) (sqrt (coerce (1+ n) 'double-float))))
+          do (push next terms)
+             (incf weight (squared-size next))
+             (shiftf before last next)
+          until (and (> n (+ 8 (* 4 subtracted) (* 4 (abs b) (abs b))))
+                     (< (* (expt (1+ n) subtracted) (+ (squared-size before) (squared-size last))) (* 1d-24 weight))))
+    (let ((amplitudes (coerce (nreverse terms) 'simple-vector)))
+      (loop repeat subtracted
+            do (setf amplitudes (coerce (loop for n from 1 below (length amplitudes)
+                                              collect (* (sqrt (coerce n 'double-float)) (svref amplitudes n)))
+                                        'simple-vector)))
+      amplitudes)))
+
+(defun cut-amplitudes (amplitudes cut)
+  "The vector AMPLITUDES up to the fewest photons that leave out at most the
+share CUT of its weight, normalised; and the share left out.  NIL when the vector
+is dark."
+  (let* ((sizes (map 'vector #'squared-size amplitudes))
+         (whole (reduce #'+ sizes))
+         (left 0d0)
+         (last (1- (length amplitudes))))
+    (when (plusp whole)
+      (loop while (<= (+ left (svref sizes last)) (* cut whole))
+            do (incf left (svref sizes last)) (decf last))
+      (let ((scale (/ (sqrt (- whole left)))))
+        (values (map 'simple-vector (lambda (z) (flushed (* scale z))) (subseq amplitudes 0 (1+ last)))
+                (/ left whole))))))
+
+(defun bin-amplitudes (description cut)
+  "The canonical form of DESCRIPTION, one mode's light as MAKE-BIN-LIGHT takes it,
+its amplitudes cut by CUT, and the weight left out."
+  (flet ((fail (expected) (argument-fail 'make-bin-light 'descriptions description expected))
+         (amplitude (z)
+           (complex (coerce (realpart z) 'double-float) (coerce (imagpart z) 'double-float)))
+         (amplitude-p (z)
+           (and (numberp z) (<= -1000 (realpart z) 1000) (<= -1000 (imagpart z) 1000))))
+    (cond ((typep description '(integer 0 1000))
+           (values description
+                   (let ((v (make-array (1+ description) :initial-element #C(0d0 0d0))))
+                     (setf (svref v description) #C(1d0 0d0))
+                     v)
+                   0d0))
+          ((and (proper-list-p description) (= (length description) 2) (eq (first description) :amplitudes)
+                (proper-list-p (second description)) (<= 1 (length (second description)) 1001)
+                (every #'amplitude-p (second description)))
+           (let ((given (mapcar #'amplitude (second description))))
+             (multiple-value-bind (amplitudes left) (cut-amplitudes (coerce given 'simple-vector) cut)
+               (unless amplitudes (fail "amplitudes that aren't all 0"))
+               (values (list :amplitudes given) amplitudes left))))
+          ((and (consp description) (proper-list-p description) (evenp (length description))
+                (loop for key in description by #'cddr
+                      always (member key '(:squeezing :phase :displacement :subtracted))))
+           (destructuring-bind (&key (squeezing 0) (phase 0) (displacement 0) (subtracted 0)) description
+             (unless (and (realp squeezing) (<= -2 squeezing 2))
+               (fail "a :SQUEEZING from -2 to 2"))
+             (unless (angle-p phase)
+               (fail "a :PHASE from -1000 to 1000"))
+             (unless (and (amplitude-p displacement) (<= (abs displacement) 5))
+               (fail "a :DISPLACEMENT of modulus at most 5"))
+             (unless (typep subtracted '(integer 0 20))
+               (fail "a :SUBTRACTED number of photons from 0 to 20"))
+             (when (and (plusp subtracted) (< (abs squeezing) 1/1000000) (< (abs displacement) 1/1000000))
+               (fail "light to take photons from: a squeezing or a displacement of at least 1e-6"))
+             (let ((squeezing (if (< (abs squeezing) 1d-30) 0d0 (coerce squeezing 'double-float)))
+                   (phase (coerce phase 'double-float))
+                   (displacement (flushed (amplitude displacement))))
+               (multiple-value-bind (amplitudes left)
+                   (cut-amplitudes (expansion squeezing phase displacement subtracted) cut)
+                 (values (list :squeezing squeezing :phase phase :displacement displacement :subtracted subtracted)
+                         amplitudes left)))))
+          (t (fail "a number of photons, or a property list of :SQUEEZING, :PHASE, :DISPLACEMENT and :SUBTRACTED, or of :AMPLITUDES")))))
+
+(defun make-bin-light (descriptions &key (cut 1/10000000000))
+  "Light described bin by bin: DESCRIPTIONS is a list with an entry for each mode
+of a machine, whose light is independent of the others' and pure.  An entry is
+
+- an integer, for so many photons;
+- a property list of any of :SQUEEZING (from -2 to 2) and :PHASE, of the vacuum,
+  :DISPLACEMENT (a number of modulus at most 5) after it, and :SUBTRACTED, the
+  number of photons (from 0 to 20) then taken away by the lowering operator, with
+  the conventions of SQUEEZE and DISPLACE; or
+- (:AMPLITUDES LIST), the amplitudes for 0, 1, ... photons, normalised here.
+
+Light that has no largest number of photons is cut: a mode keeps the fewest that
+leave out at most CUT of its weight, a real from 0 to 1/100, 1e-10 by default.
+TIME-BIN-SAMPLES leaves out a little more on the way, and BIN-LIGHT-ERROR-BOUND
+says how much all of it can matter.  With a CUT of 0 only what rounds to nothing
+is left out."
+  (unless (and (proper-list-p descriptions) descriptions)
+    (argument-fail 'make-bin-light 'descriptions descriptions "a list with an entry for each mode"))
+  (unless (and (realp cut) (<= 0 cut 1/100))
+    (argument-fail 'make-bin-light 'cut cut "a real from 0 to 1/100"))
+  (let ((cut (if (< cut 1d-30) 0d0 (coerce cut 'double-float))) (out 0d0))
+    ;; OUT is 1 less the product of what the modes keep, without the cancellation
+    (loop for description in descriptions
+          for (own amplitudes left) = (multiple-value-list (bin-amplitudes description cut))
+          collect own into canonical
+          collect amplitudes into all
+          do (setf out (+ out (* left (- 1 out))))
+          finally (return (%make-bin-light :descriptions canonical :amplitudes all :cut cut :error-bound (* 2 (sqrt out)))))))
+
+(defun check-bin-light (operator light)
+  "Signal ARGUMENT-ERROR unless LIGHT is light described bin by bin."
+  (unless (bin-light-p light)
+    (argument-fail operator 'light light "light described bin by bin (MAKE-BIN-LIGHT)")))
+
+(defun bin-light-modes (light)
+  "The number of modes that LIGHT, described bin by bin, is for."
+  (check-bin-light 'bin-light-modes light)
+  (length (bin-light-amplitudes light)))
+
+;;; ------------------------------------------------------------------
 ;;; Sampling as the light goes through
 ;;;
 ;;; What has left a loop meets nothing any more, and neither does lost light.  A
@@ -489,10 +663,10 @@ while TIME-BIN-SAMPLES follows it; past it the function signals
 PHOTON-LIMIT-EXCEEDED.  An integer from 1 to 100000000.  Each switch passes
 over all of them, so a state of this size takes about a second at each.")
 
-(defconstant +negligible-amplitude+ 1d-15
-  "The size below which an amplitude of a normalised state is left out.  A state
-of N amplitudes loses at most the length sqrt(N) times this at a switch, less
-than rounding costs it.")
+(defconstant +negligible-weight+ 1d-30
+  "The squared size below which an amplitude of a normalised state is left out
+whatever the light.  A state of N amplitudes then moves by at most sqrt(N) times
+1e-15 at a switch, less than rounding moves it.")
 
 (defstruct (state (:copier nil))
   "The light on its way: the first COUNT of KEYS, photon numbers packed into
@@ -593,9 +767,10 @@ of them were in A before.  LESS is a list of the parts for one photon fewer."
             (when (< (abs (aref im i)) 1d-60) (setf (aref im i) 0d0)))))
     (list re im)))
 
-(defun split-state (operator state gate shift-a shift-b width places)
+(defun split-state (operator state gate shift-a shift-b width places spare)
   "STATE behind GATE, a :SPLIT, on the two of its PLACES whose numbers start at
-the bits SHIFT-A and SHIFT-B."
+the bits SHIFT-A and SHIFT-B, less its smallest amplitudes, of the weight SPARE
+at most."
   (let* ((count (state-count state)) (keys (state-keys state)) (re (state-re state)) (im (state-im state))
          (groups (make-hash-table))     ; from a key with all T photons in A to its place in TOTALS
          (bases (make-array count)) (totals (make-array count)) (starts (make-array count))
@@ -623,8 +798,9 @@ the bits SHIFT-A and SHIFT-B."
     (check-amplitudes operator size places width state)
     (let ((from-re (make-parts size)) (from-im (make-parts size))
           (matrices (make-array (1+ most)))
-          (new-keys (make-array size)) (new-re (make-parts size)) (new-im (make-parts size)) (new 0))
-      (declare (type parts from-re from-im new-re new-im) (type fixnum new))
+          (new-keys (make-array size)) (new-re (make-parts size)) (new-im (make-parts size)) (new 0)
+          (least (max +negligible-weight+ (/ spare size))))
+      (declare (type parts from-re from-im new-re new-im) (type fixnum new) (type double-float least))
       (loop for total from 0 to most
             for matrix = (fuller-split gate total nil) then (fuller-split gate total matrix)
             do (setf (svref matrices total) matrix))
@@ -644,7 +820,7 @@ the bits SHIFT-A and SHIFT-B."
                              (u (aref m-re at)) (v (aref m-im at)))
                          (incf x (- (* u p) (* v q)))
                          (incf y (+ (* u q) (* v p)))))
-              (when (> (+ (* x x) (* y y)) #.(expt 1d-15 2))
+              (when (> (+ (* x x) (* y y)) least)
                 (setf (svref new-keys new) (+ rest (ash k shift-a) (ash (- total k) shift-b))
                       (aref new-re new) x (aref new-im new) y)
                 (incf new))))))
@@ -671,11 +847,19 @@ probability SHARE."
     (loop for k from 0 below lost do (setf ways (/ (* ways (- n k)) (1+ k))))
     (* ways (expt share (- n lost)) (expt (- 1 share) lost))))
 
-(defun drawn-state (state shift width pick chance left)
-  "One photon number drawn at the place at bit SHIFT of STATE, and the state after
-it, normalised.  CHANCE is a function from the photons there and a number drawn
-to the probability of the one given the other, and LEFT one from the two to the
-photons that stay there; PICK draws an index of a vector of weights."
+(defstruct (choice (:copier nil))
+  "A photon number to draw: the vector WEIGHTS of the probabilities of 0, 1, ...;
+BRANCH, a function from a number to the state after it, normalised; and the MODE
+whose detector reads it, or NIL when none does."
+  (weights #() :type parts)
+  (branch #'identity :type function)
+  (mode nil))
+
+(defun choice-at (state shift width chance left &optional mode)
+  "The CHOICE at the place at bit SHIFT of STATE, for MODE.  CHANCE is a function
+from the photons there and a number drawn, no larger, to the probability of the
+second given the first, and LEFT one from the two to the photons that stay
+there."
   (let* ((most (most-at state shift width))
          (chances (make-array (list (1+ most) (1+ most)) :initial-element 0d0))
          (weights (make-parts (1+ most)))
@@ -691,33 +875,39 @@ photons that stay there; PICK draws an index of a vector of weights."
           (let ((c (aref chances n k)))
             (declare (type double-float c))
             (when (> c 0d0) (incf (aref weights k) (* c w)))))))
-    (let* ((drawn (funcall pick weights))
-           (scale (/ (sqrt (max 1d-290 (aref weights drawn)))))
-           (count (loop for i below (state-count state)
-                        count (let ((n (ldb (byte width shift) (svref keys i)))) (and (>= n drawn) (plusp (aref chances n drawn))))))
-           (new-keys (make-array count)) (new-re (make-parts count)) (new-im (make-parts count)) (new 0))
-      (declare (type fixnum drawn new) (type double-float scale) (type parts new-re new-im))
-      (dotimes (i (state-count state))
-        (let* ((key (svref keys i)) (n (ldb (byte width shift) key)))
-          (declare (type fixnum n))
-          (when (and (>= n drawn) (plusp (aref chances n drawn)))
-            (let ((factor (* scale (sqrt (the double-float (aref chances n drawn))))))
-              (declare (type double-float factor))
-              (setf (svref new-keys new) (+ key (ash (- (funcall left n drawn) n) shift))
-                    (aref new-re new) (* factor (aref re i))
-                    (aref new-im new) (* factor (aref im i)))
-              (incf new)))))
-      (values drawn (make-state :keys new-keys :re new-re :im new-im :count new)))))
+    (make-choice :weights weights :mode mode
+                 :branch (lambda (drawn) (branch-state state shift width chances (aref weights drawn) left drawn)))))
 
-(defun read-state (state shift width pick)
-  "The photons a detector counts at the place at bit SHIFT of STATE, and the state
-without them."
-  (drawn-state state shift width pick (lambda (n k) (if (= n k) 1 0)) (constantly 0)))
+(defun branch-state (state shift width chances weight left drawn)
+  "STATE after DRAWN was drawn, with the probability WEIGHT, at the place at bit
+SHIFT: see CHOICE-AT, which makes CHANCES a table."
+  (let* ((keys (state-keys state)) (re (state-re state)) (im (state-im state))
+         (scale (/ (sqrt (max 1d-290 weight))))
+         (count (loop for i below (state-count state)
+                      count (let ((n (ldb (byte width shift) (svref keys i)))) (and (>= n drawn) (plusp (aref chances n drawn))))))
+         (new-keys (make-array count)) (new-re (make-parts count)) (new-im (make-parts count)) (new 0))
+    (declare (type fixnum drawn new) (type double-float scale) (type parts re im new-re new-im))
+    (dotimes (i (state-count state))
+      (let* ((key (svref keys i)) (n (ldb (byte width shift) key)))
+        (declare (type fixnum n))
+        (when (and (>= n drawn) (plusp (aref chances n drawn)))
+          (let ((factor (* scale (sqrt (the double-float (aref chances n drawn))))))
+            (declare (type double-float factor))
+            (setf (svref new-keys new) (+ key (ash (- (funcall left n drawn) n) shift))
+                  (aref new-re new) (* factor (aref re i))
+                  (aref new-im new) (* factor (aref im i)))
+            (incf new)))))
+    (make-state :keys new-keys :re new-re :im new-im :count new)))
 
-(defun kept-state (state share shift width pick)
-  "STATE after a loss that keeps each photon of the place at bit SHIFT with
-probability SHARE."
-  (nth-value 1 (drawn-state state shift width pick (lambda (n k) (lost-share n k share)) #'-)))
+(defun reading (state shift width mode)
+  "The CHOICE of what the detector of MODE counts at the place at bit SHIFT of
+STATE, where nothing is left then."
+  (choice-at state shift width (lambda (n k) (if (= n k) 1 0)) (constantly 0) mode))
+
+(defun losing (state share shift width)
+  "The CHOICE of how many photons leave the place at bit SHIFT of STATE through a
+loss that keeps each with probability SHARE."
+  (choice-at state shift width (lambda (n k) (lost-share n k share)) #'-))
 
 ;;; The gates of a machine, with a place for each mode from its first gate to its
 ;;; last, are worked out once for all samples.
@@ -751,42 +941,94 @@ again once it was read.  The second value is the number of places."
         (unless (gethash mode places) (enter mode) (leave mode))))
     (values (nreverse moves) used)))
 
-(defun followed (operator moves places lights share width pick)
+(defun after-move (operator move state lights share width places spare)
+  "What the MOVE of SCHEDULE, of its PLACES, makes of STATE: a state, or a CHOICE
+when something is to be drawn.  LIGHTS is a vector of the states of the modes, or
+NIL for the dark ones, SHARE what a loss in front leaves of them, and SPARE the
+weight that a switch may leave out."
+  (destructuring-bind (kind . rest) move
+    (ecase kind
+      (:enter
+       (destructuring-bind (place mode) rest
+         (let ((light (svref lights mode)))
+           (flet ((joined (light) (joined-state operator state light (* place width) width places)))
+             (cond ((null light) state)
+                   ((= share 1) (joined light))
+                   (t (let ((choice (losing light share 0 width)))
+                        (make-choice :weights (choice-weights choice)
+                                     :branch (lambda (k) (joined (funcall (choice-branch choice) k)))))))))))
+      (:gate
+       (destructuring-bind (gate place-a place-b) rest
+         (let ((a (* place-a width)) (b (* place-b width)))
+           (ecase (gate-kind gate)
+             (:split (split-state operator state gate a b width places spare))
+             (:turn (turned-state state (gate-aa gate) a width))
+             (:keep (losing state (gate-share gate) a width))))))
+      (:read
+       (destructuring-bind (place mode) rest
+         (reading state (* place width) width mode))))))
+
+(defun followed (operator moves places lights share width spare pick)
   "What detectors count in each mode, a list, for LIGHTS, a vector of the states
 of the modes or NIL for the dark ones, after a loss that keeps SHARE of all of
-them and SCHEDULE's MOVES on its PLACES.  PICK draws an index of a vector of
-weights."
-  (let ((counts (make-array (length lights) :initial-element 0))
+them and SCHEDULE's MOVES on its PLACES, where each switch may leave out the
+weight SPARE.  PICK draws an index of a vector of weights."
+  (let ((counts (make-list (length lights) :initial-element 0))
         (state (light-state '(1))))
-    (dolist (move moves (coerce counts 'list))
-      (destructuring-bind (kind . rest) move
-        (ecase kind
-          (:enter
-           (destructuring-bind (place mode) rest
-             (let ((light (svref lights mode)))
-               (when light
-                 (setf state (joined-state operator state
-                                           (if (= share 1) light (kept-state light share 0 width pick))
-                                           (* place width) width places))))))
-          (:gate
-           (destructuring-bind (gate place-a place-b) rest
-             (let ((a (* place-a width)) (b (* place-b width)))
-               (setf state (ecase (gate-kind gate)
-                             (:split (split-state operator state gate a b width places))
-                             (:turn (turned-state state (gate-aa gate) a width))
-                             (:keep (kept-state state (gate-share gate) a width pick)))))))
-          (:read
-           (destructuring-bind (place mode) rest
-             (multiple-value-bind (count after) (read-state state (* place width) width pick)
-               (setf state after)
-               (when mode (setf (svref counts mode) count))))))))))
+    (dolist (move moves counts)
+      (let ((next (after-move operator move state lights share width places spare)))
+        (if (choice-p next)
+            (let ((k (funcall pick (choice-weights next))))
+              (when (choice-mode next) (setf (nth (choice-mode next) counts) k))
+              (setf state (funcall (choice-branch next) k)))
+            (setf state next))))))
+
+(defun every-count (operator moves places lights share width spare)
+  "The probabilities of everything that detectors can count when FOLLOWED goes
+every way at each choice: a hash table by pattern."
+  (let ((table (make-hash-table :test #'equal)) (counts (make-list (length lights) :initial-element 0)))
+    (labels ((walk (moves state chance)
+               (if (null moves)
+                   (incf (gethash (copy-list counts) table 0d0) chance)
+                   (let ((next (after-move operator (first moves) state lights share width places spare)))
+                     (if (choice-p next)
+                         (loop for w across (choice-weights next)
+                               for k from 0
+                               ;; what is left out sums to nothing that rounding would show
+                               when (> (* chance w) 1d-24)
+                                 do (when (choice-mode next) (setf (nth (choice-mode next) counts) k))
+                                    (walk (rest moves) (funcall (choice-branch next) k) (* chance w)))
+                         (walk (rest moves) next chance))))))
+      (walk moves (light-state '(1)) 1d0))
+    table))
+
+(defun photon-lights (counts)
+  "The states of COUNTS photons in each mode, a list, for FOLLOWED; and the bits
+that a number of them needs."
+  (values (map 'simple-vector
+               (lambda (n) (and (plusp n) (light-state (append (make-list n :initial-element 0) '(1)))))
+               counts)
+          (max 1 (integer-length (reduce #'+ counts)))))
+
+(defun lights-of (input moves)
+  "The states of the modes of INPUT, a Fock state or light described bin by bin,
+for FOLLOWED; the bits that a number of its photons needs; and the weight that
+each switch of MOVES may leave out.  With S switches, each may leave out what is
+at the distance BIN-LIGHT-ERROR-BOUND / 2 S from the whole."
+  (if (bin-light-p input)
+      (let ((amplitudes (bin-light-amplitudes input))
+            (switches (count-if (lambda (move) (and (eq (first move) :gate) (eq (gate-kind (second move)) :split))) moves)))
+        (values (map 'simple-vector (lambda (v) (and (> (length v) 1) (light-state v))) amplitudes)
+                (max 1 (integer-length (loop for v in amplitudes sum (1- (length v)))))
+                (expt (/ (bin-light-error-bound input) 2 (max 1 switches)) 2)))
+      (multiple-value-bind (lights width) (photon-lights input)
+        (values lights width 0d0))))
 
 (defun followed-photons (operator moves places counts share pick)
   "FOLLOWED for photons in one internal state, COUNTS of them in each mode, a
 list."
-  (followed operator moves places
-            (map 'simple-vector (lambda (n) (and (plusp n) (light-state (append (make-list n :initial-element 0) '(1))))) counts)
-            share (max 1 (integer-length (reduce #'+ counts))) pick))
+  (multiple-value-bind (lights width) (photon-lights counts)
+    (followed operator moves places lights share width 0d0 pick)))
 
 (defun column-chances (matrix mode)
   "The probabilities, a vector, that a photon alone in the input MODE of the
@@ -836,13 +1078,35 @@ function of no arguments, returns."
   "The draws one sample may take before the source's rule counts as one the
 detectors can't meet.")
 
+(defun check-light (operator machine input detection &rest kinds)
+  "Signal an error from OPERATOR unless INPUT is light of one of KINDS, predicates,
+for as many modes as MACHINE has, DETECTION a detection type, and
+*AMPLITUDE-LIMIT* a limit."
+  (check-machine operator machine)
+  (unless (some (lambda (kind) (funcall kind input)) kinds)
+    (argument-fail operator 'input input
+                   (if (member 'photon-source-p kinds)
+                       "a Fock state, a photon source or light described bin by bin"
+                       "a Fock state or light described bin by bin")))
+  (let ((modes (modes machine))
+        (size (cond ((photon-source-p input) (photon-source-modes input))
+                    ((bin-light-p input) (bin-light-modes input))
+                    (t (length input)))))
+    (unless (= size modes)
+      (error 'dimension-mismatch :operator operator :expected (list modes) :actual (list size))))
+  (unless (member detection (detection-types))
+    (argument-fail operator 'detection detection "one of :NUMBER-RESOLVING or :THRESHOLD"))
+  (unless (typep *amplitude-limit* '(integer 1 100000000))
+    (argument-fail operator '*amplitude-limit* *amplitude-limit* "an integer from 1 to 100000000")))
+
 (defun time-bin-samples (machine input count &key (detection :number-resolving)
                                                (random-state *random-state*) uniform)
   "COUNT samples, as a fresh list of patterns, of what detectors of the type
 DETECTION report behind the time-bin machine MACHINE for the light INPUT: a Fock
 state, a list of the photons in each of the machine's modes, whose photons are
-identical; or a photon source of as many modes, whose rule on the fewest photons
-holds as for SOURCE-SAMPLES.
+identical; a photon source of as many modes, whose rule on the fewest photons
+holds as for SOURCE-SAMPLES; or light described bin by bin (MAKE-BIN-LIGHT),
+which is sampled as it was cut.
 
 The samples are exact, and drawn as the light goes through: only the state of the
 light inside the loops is kept, so many bins cost no more than few of them do,
@@ -853,36 +1117,58 @@ PHOTON-LIMIT-EXCEEDED, and no sample is ever left out silently.
 Uniform numbers come from UNIFORM, a function of no arguments returning reals
 in [0, 1), when given, and otherwise from RANDOM-STATE, a random state or a
 random stream; with a stream, each sample has a SUBSTREAM of its own."
-  (check-machine 'time-bin-samples machine)
-  (let* ((modes (modes machine))
-         (size (cond ((fock-state-p input) (length input))
-                     ((photon-source-p input) (photon-source-modes input))
-                     (t (argument-fail 'time-bin-samples 'input input "a Fock state or a photon source"))))
-         (fewest (if (photon-source-p input) (photon-source-fewest-photons input) 0)))
-    (unless (= size modes)
-      (error 'dimension-mismatch :operator 'time-bin-samples :expected (list modes) :actual (list size)))
-    (unless (typep count `(integer 0 (,array-dimension-limit)))
-      (argument-fail 'time-bin-samples 'count count
-                     (format nil "a non-negative integer below ~D" array-dimension-limit)))
-    (unless (member detection (detection-types))
-      (argument-fail 'time-bin-samples 'detection detection "one of :NUMBER-RESOLVING or :THRESHOLD"))
-    (unless (typep *amplitude-limit* '(integer 1 100000000))
-      (argument-fail 'time-bin-samples '*amplitude-limit* *amplitude-limit* "an integer from 1 to 100000000"))
-    (multiple-value-bind (gates all share) (unrolled machine)
-      (multiple-value-bind (moves places) (schedule gates modes)
-        (let ((run (if (photon-source-p input)
-                       (source-drawer 'time-bin-samples moves places input share
-                                      (lambda () (gates-matrix gates all modes 1d0)))
+  (check-light 'time-bin-samples machine input detection 'fock-state-p 'photon-source-p 'bin-light-p)
+  (unless (typep count `(integer 0 (,array-dimension-limit)))
+    (argument-fail 'time-bin-samples 'count count
+                   (format nil "a non-negative integer below ~D" array-dimension-limit)))
+  (multiple-value-bind (gates all share) (unrolled machine)
+    (multiple-value-bind (moves places) (schedule gates (modes machine))
+      (let ((fewest (if (photon-source-p input) (photon-source-fewest-photons input) 0))
+            (run (if (photon-source-p input)
+                     (source-drawer 'time-bin-samples moves places input share
+                                    (lambda () (gates-matrix gates all (modes machine) 1d0)))
+                     (multiple-value-bind (lights width spare) (lights-of input moves)
                        (lambda (uniform)
-                         (followed-photons 'time-bin-samples moves places input share
-                                           (lambda (weights) (draw-index weights uniform)))))))
-          (multiple-value-bind (stream any-order) (sample-sources 'time-bin-samples random-state uniform)
-            (list-tasks (lambda (i)
-                          (loop with uniform = (funcall stream i)
-                                repeat +most-draws+
-                                for pattern = (detect-pattern (funcall run uniform) detection)
-                                when (>= (reduce #'+ pattern) fewest)
-                                  return pattern
-                                finally (argument-fail 'time-bin-samples 'input input
-                                                       "a source whose FEWEST-PHOTONS the detectors can report behind this machine")))
-                        count (* 3000 (length moves)) :in-order (not any-order))))))))
+                         (followed 'time-bin-samples moves places lights share width spare
+                                   (lambda (weights) (draw-index weights uniform))))))))
+        (multiple-value-bind (stream any-order) (sample-sources 'time-bin-samples random-state uniform)
+          (list-tasks (lambda (i)
+                        (loop with uniform = (funcall stream i)
+                              repeat +most-draws+
+                              for pattern = (detect-pattern (funcall run uniform) detection)
+                              when (>= (reduce #'+ pattern) fewest)
+                                return pattern
+                              finally (argument-fail 'time-bin-samples 'input input
+                                                     "a source whose FEWEST-PHOTONS the detectors can report behind this machine")))
+                      count (* 3000 (length moves)) :in-order (not any-order)))))))
+
+(defun pattern-before-p (a b)
+  "True when the pattern A comes before the pattern B of as many modes: fewer
+photons first, then the larger count in the earliest mode where they differ."
+  (let ((photons-a (reduce #'+ a)) (photons-b (reduce #'+ b)))
+    (if (/= photons-a photons-b)
+        (< photons-a photons-b)
+        (loop for x in a for y in b when (/= x y) return (> x y)))))
+
+(defun time-bin-distribution (machine input &key (detection :number-resolving))
+  "The exact distribution of what detectors of the type DETECTION report behind
+the time-bin machine MACHINE for the light INPUT, a Fock state of identical
+photons or light described bin by bin, as it was cut: a fresh list of (pattern .
+probability) in pattern order, without the patterns that never come up.  The
+second value is a bound on the change that the cut can make to the probability of
+any set of patterns, BIN-LIGHT-ERROR-BOUND, or 0 for a Fock state.
+
+It goes every way that TIME-BIN-SAMPLES can go, so it is for small machines and
+few photons: the ways are as many as the patterns times the ways in which photons
+can be lost.  For a photon source take SOURCE-DISTRIBUTION with the machine's
+TIME-BIN-MATRIX."
+  (check-light 'time-bin-distribution machine input detection 'fock-state-p 'bin-light-p)
+  (multiple-value-bind (gates all share) (unrolled machine)
+    (declare (ignore all))
+    (multiple-value-bind (moves places) (schedule gates (modes machine))
+      (multiple-value-bind (lights width spare) (lights-of input moves)
+        (let ((entries '()))
+          (maphash (lambda (pattern p) (push (cons pattern p) entries))
+                   (every-count 'time-bin-distribution moves places lights share width spare))
+          (values (detect-distribution (sort entries #'pattern-before-p :key #'car) detection)
+                  (if (bin-light-p input) (bin-light-error-bound input) 0d0)))))))

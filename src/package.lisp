@@ -757,7 +757,8 @@ control units that feed-forward needs.")
   (:import-from #:cl-photonic/photons
                 #:fock-state-p
                 #:detection-types
-                #:detect-pattern)
+                #:detect-pattern
+                #:detect-distribution)
   (:import-from #:cl-photonic/sampling
                 #:draw-index)           ; internal
   (:import-from #:cl-photonic/sources
@@ -796,8 +797,17 @@ control units that feed-forward needs.")
            #:time-bin-machine-transmission
            #:time-bin-machine-sources
            #:time-bin-matrix
+           #:bin-light
+           #:bin-light-p
+           #:make-bin-light
+           #:bin-light-modes
+           #:bin-light-descriptions
+           #:bin-light-amplitudes
+           #:bin-light-cut
+           #:bin-light-error-bound
            #:*amplitude-limit*
-           #:time-bin-samples))
+           #:time-bin-samples
+           #:time-bin-distribution))
 (setf (documentation (find-package '#:cl-photonic/time-bins) t)
       "Time-bin processors: light sent bin after bin through fibre delay loops,
 on one rail or several, and the network that makes of its bins.")
