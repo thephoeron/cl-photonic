@@ -1,0 +1,207 @@
+;;;; tests/time-bins.lisp
+
+;;;; Copyright (c) 2026 the cl-photonic authors: Claude (Anthropic), author,
+;;;; and "the Phoeron" Colin J.E. Lupton, maintainer.
+;;;; Released under the MIT License. See cl-photonic/LICENSE for more information.
+
+(in-package #:cl-photonic/tests)
+
+;;; Tests of the time-bins layer (ROADMAP.md, 0.8.0).  The reference is a model
+;;; of the fibre: one photon goes in, and its amplitude is followed tick by tick,
+;;; through a ring of slots that turns by one at each tick.  It knows nothing of
+;;; bins that take the numbers of others, which is what the layer rests on.
+;;;
+;;; The helpers come from tests/matrices.lisp, tests/photons.lisp,
+;;; tests/sampling.lisp, tests/sources.lisp and tests/gaussian.lisp, as those
+;;; files' headers say.
+
+;;; ------------------------------------------------------------------
+;;; The reference: a photon in the fibre
+;;;
+;;; The light is a list of ticks, each the list of the rails' amplitudes.
+
+(defun rail-out (rail light)
+  "The amplitudes on RAIL of LIGHT, tick by tick."
+  (mapcar (lambda (tick) (nth rail tick)) light))
+
+(defun fibre (length switches keep-pass keep-trip phase light)
+  "What leaves a loop of LENGTH, tick by tick, when LIGHT comes in: a switch, set
+to the next of SWITCHES, (theta phi), at each tick, in front of a ring of slots."
+  (let ((ring (make-list length :initial-element 0))
+        (pass (sqrt keep-pass))
+        (trip (* (sqrt keep-trip) (cis phase))))
+    (loop for new in light
+          for (theta phi) in switches
+          for back = (pop ring)
+          collect (* pass (- (* (cos theta) back) (* (cis (- phi)) (sin theta) new)))
+          do (setf ring (append ring (list (* pass trip (+ (* (cis phi) (sin theta) back) (* (cos theta) new)))))))))
+
+(defun behind-loop (loop bins light)
+  "LIGHT, of BINS ticks, behind the delay loop LOOP."
+  (let* ((rail (delay-loop-rail loop))
+         (length (delay-loop-length loop))
+         (dark (make-list length :initial-element 0))
+         (exchange (make-list length :initial-element '(0 0)))
+         (new (rail-out rail light))
+         (out (if (eq (delay-loop-ends loop) :open)
+                  (fibre length (delay-loop-settings loop) (delay-loop-switch-transmission loop)
+                         (delay-loop-trip-transmission loop) (delay-loop-phase loop) new)
+                  ;; LENGTH ticks to fill the loop, and LENGTH more to empty it
+                  (nthcdr length
+                          (fibre length (append exchange (delay-loop-settings loop) exchange)
+                                 (delay-loop-switch-transmission loop) (delay-loop-trip-transmission loop)
+                                 (delay-loop-phase loop) (append new dark))))))
+    (assert (= bins (length out)))
+    (mapcar (lambda (tick z) (loop for x in tick for r from 0 collect (if (= r rail) z x))) light out)))
+
+(defun behind-network (stage light)
+  "LIGHT behind the network across rails STAGE."
+  (let* ((networks (rail-network-networks stage)) (transmission (rail-network-transmission stage)))
+    (loop for tick in light
+          for m = (first networks) then (if (rest networks) (progn (pop networks) (first networks)) m)
+          collect (loop for r below (length tick)
+                        collect (* (sqrt (if (listp transmission) (nth r transmission) transmission))
+                                   (loop for x in tick for q from 0 sum (* (aref m r q) x)))))))
+
+(defun fibre-matrix (machine)
+  "The transfer matrix of MACHINE, one photon at a time."
+  (let* ((bins (time-bin-machine-bins machine)) (rails (time-bin-machine-rails machine)) (modes (* bins rails))
+         (matrix (make-complex-matrix modes modes)))
+    (dotimes (j modes matrix)
+      (let ((light (loop for b below bins
+                         collect (loop for r below rails
+                                       collect (if (= j (+ r (* rails b))) (sqrt (time-bin-machine-transmission machine)) 0)))))
+        (dolist (stage (time-bin-machine-stages machine))
+          (setf light (if (delay-loop-p stage) (behind-loop stage bins light) (behind-network stage light))))
+        (loop for tick in light
+              for b from 0
+              do (loop for z in tick for r from 0
+                       do (setf (aref matrix (+ r (* rails b)) j) (coerce z '(complex double-float)))))))))
+
+;;; ------------------------------------------------------------------
+;;; Random machines
+
+(defun random-turn (prng)
+  "A uniform angle from 0 to 2 pi."
+  (* 2 (coerce pi 'double-float) (prng-float prng)))
+
+(defun some-share (prng lossy)
+  "1, or with LOSSY, two times in three, a share from 0.4 to 1."
+  (if (and lossy (plusp (prng-below prng 3))) (+ 0.4d0 (* 0.6d0 (prng-float prng))) 1))
+
+(defun random-loop (prng bins length &key (rail 0) (ends :emptied) lossy (phase 0))
+  "A delay loop of LENGTH for a machine of BINS with random settings: one in
+eight of them open, shut or balanced."
+  (make-delay-loop length
+                   (loop repeat (if (eq ends :open) bins (- bins length))
+                         collect (list (if (zerop (prng-below prng 8))
+                                           (* 1/4 (coerce pi 'double-float) (prng-below prng 4))
+                                           (random-turn prng))
+                                       (random-turn prng)))
+                   :rail rail :ends ends :phase phase
+                   :switch-transmission (some-share prng lossy) :trip-transmission (some-share prng lossy)))
+
+(defun random-machine (prng bins rails loops &key lossy (ends '(:emptied :open)) (longest (1- bins)))
+  "A machine with LOOPS random delay loops of at most LONGEST bins, whose ends are
+drawn from ENDS, and with several rails a random network in front of each loop and
+behind the last."
+  (flet ((network ()
+           (make-rail-network (if (zerop (prng-below prng 2))
+                                  (haar (prng-below prng 1000000) rails)
+                                  (loop repeat bins collect (haar (prng-below prng 1000000) rails)))
+                              :transmission (if (zerop (prng-below prng 2))
+                                                (some-share prng lossy)
+                                                (loop repeat rails collect (some-share prng lossy))))))
+    (make-time-bin-machine
+     bins
+     (append (loop repeat loops
+                   when (> rails 1) collect (network)
+                   collect (random-loop prng bins (1+ (prng-below prng longest))
+                                        :rail (prng-below prng rails) :lossy lossy :phase (random-turn prng)
+                                        :ends (nth (prng-below prng (length ends)) ends)))
+             (when (> rails 1) (list (network))))
+     :rails rails :transmission (some-share prng lossy))))
+
+;;; ------------------------------------------------------------------
+;;; The matrix
+
+(deftest loops-are-networks-on-bins
+    (:suite time-bins :trials 150 :evidence (:max-failure-rate 1/50)
+     :claim "For 1 to 3 rails, 2 to 7 bins and 1 to 3 loops of any lengths, emptied or open, with and without loss and phases, TIME-BIN-MATRIX is the matrix of one photon followed tick by tick through a model of the fibre, within 1e-14 an entry")
+  (with-factors ((rails (integers 1 3)) (bins (integers 2 7)) (loops (integers 1 3)) (lossy (one-of '(nil t))) (seed (seeds)))
+    (let ((machine (random-machine (make-prng seed) bins rails loops :lossy lossy)))
+      (expect (close-p (time-bin-matrix machine) (fibre-matrix machine) 1d-14) (format nil "~S" machine)))))
+
+(deftest a-comparison-with-the-fibre-can-fail
+    (:suite time-bins :claim "The comparison of the matrix with the fibre sees one switch turned by 1e-6, two loops in the wrong order and a loop that is open and not emptied")
+  (let* ((settings (lambda (n) (loop for k below n collect (list (+ 0.4d0 (* 0.3d0 k)) (* 0.7d0 k)))))
+         (one (make-delay-loop 1 (funcall settings 5)))
+         (two (make-delay-loop 2 (funcall settings 4)))
+         (matrix (time-bin-matrix (make-time-bin-machine 6 (list one two))))
+         (turned (make-delay-loop 1 (cons '(0.400001d0 0) (rest (delay-loop-settings one))))))
+    (expect (close-p matrix (fibre-matrix (make-time-bin-machine 6 (list one two))) 1d-14))
+    (dolist (stages (list (list turned two) (list two one)
+                          (list one (make-delay-loop 2 (funcall settings 6) :ends :open))))
+      (expect (not (close-p matrix (fibre-matrix (make-time-bin-machine 6 stages)) 1d-8)) (format nil "~S" stages)))))
+
+(deftest loops-reach-only-so-far
+    (:suite time-bins :trials 100 :evidence (:max-failure-rate 1/33)
+     :claim "Through 1 to 3 emptied loops on one rail no light arrives more bins early than the sum of their lengths, or by a number of bins that isn't a multiple of their greatest common divisor; without loss the matrix is unitary, and with loss its singular values are at most 1")
+  (with-factors ((bins (integers 3 9)) (loops (integers 1 3)) (lossy (one-of '(nil t))) (seed (seeds)))
+    (let* ((machine (random-machine (make-prng seed) bins 1 loops :lossy lossy :ends '(:emptied)))
+           (lengths (mapcar #'delay-loop-length (time-bin-machine-stages machine)))
+           (u (time-bin-matrix machine)))
+      (dotimes (i bins)
+        (dotimes (j bins)
+          (when (or (> j (+ i (reduce #'+ lengths))) (plusp (mod (- i j) (reduce #'gcd lengths))))
+            (expect (zerop (aref u i j)) (format nil "~S: from bin ~D to bin ~D" machine j i)))))
+      (if lossy
+          ;; its dilation exists only then
+          (expect (complex-matrix-p (loss-dilation u)) (format nil "~S" machine))
+          (expect (unitaryp u) (format nil "~S" machine))))))
+
+(deftest loss-follows-the-trips
+    (:suite time-bins :trials 60 :evidence (:max-failure-rate 1/15)
+     :claim "Behind one emptied loop of length L that keeps the share s a pass and d a trip, the amplitude from bin j to bin i is the lossless one times sqrt(d^n s^(n+1)) for n = (i - j)/L + 1 trips; and several loops that each keep q^L a trip make a factor sqrt(q^(i - j + S)) of it, S the sum of their lengths; both within 1e-14")
+  (with-factors ((bins (integers 3 9)) (seed (seeds)))
+    (let* ((prng (make-prng seed)) (s (some-share prng t)) (d (some-share prng t)))
+      (flet ((matrix (loops &optional (pass 1) (trip (constantly 1)))
+               (time-bin-matrix
+                (make-time-bin-machine bins (mapcar (lambda (l)
+                                                      (make-delay-loop (delay-loop-length l) (delay-loop-settings l)
+                                                                       :switch-transmission pass
+                                                                       :trip-transmission (funcall trip (delay-loop-length l))))
+                                                    loops))))
+             (scaled-by (u share)
+               (let ((u (copy-matrix u)))
+                 (dotimes (i bins u)
+                   (dotimes (j bins) (setf (aref u i j) (* (aref u i j) (sqrt (funcall share (- i j))))))))))
+        (let* ((loops (loop repeat 3 collect (random-loop prng bins (1+ (prng-below prng (1- bins))))))
+               (one (list (first loops))) (length (delay-loop-length (first loops)))
+               (sum (reduce #'+ loops :key #'delay-loop-length)))
+          (expect (close-p (matrix one s (constantly d))
+                           (scaled-by (matrix one)
+                                      (lambda (delay)
+                                        (let ((n (1+ (floor delay length)))) (if (minusp n) 0 (* (expt d n) (expt s (1+ n)))))))
+                           1d-14))
+          (expect (close-p (matrix loops 1 (lambda (l) (expt d l)))
+                           (scaled-by (matrix loops) (lambda (delay) (if (minusp (+ delay sum)) 0 (expt d (+ delay sum)))))
+                           1d-14)))))))
+
+(deftest phases-that-photons-cant-tell
+    (:suite time-bins :trials 40 :evidence (:max-failure-rate 1/10)
+     :claim "For photons in Fock states, no phase of a single loop changes the distribution, and two loops of lengths 1 and 2 with their trips' phases x and 2x give the one without, within 1e-12, while a phase of the second alone changes it by more than 1e-4 in at least 9 cases of 10")
+  (with-factors ((seed (seeds)))
+    (let* ((prng (make-prng seed)) (bins 5) (input '(1 1 0 1 0)) (x (+ 0.5d0 (* 5 (prng-float prng)))) (seen 0))
+      (flet ((table (&rest loops) (output-distribution (time-bin-matrix (make-time-bin-machine bins loops)) input))
+             (turned (loop phase &optional without)
+               (make-delay-loop (delay-loop-length loop)
+                                (mapcar (lambda (s) (if without (first s) s)) (delay-loop-settings loop))
+                                :phase phase)))
+        (let ((one (random-loop prng bins (1+ (prng-below prng 3)))))
+          (expect (close-distributions-p (table one) (table (turned one x t)) 1d-12) (format nil "~S" one)))
+        (dotimes (k 10)
+          (let* ((one (random-loop prng bins 1)) (two (random-loop prng bins 2)) (table (table one two)))
+            (expect (close-distributions-p table (table (turned one x) (turned two (* 2 x))) 1d-12))
+            (unless (close-distributions-p table (table one (turned two x)) 1d-4) (incf seen))))
+        (expect (>= seen 9) (format nil "~D of 10" seen))))))

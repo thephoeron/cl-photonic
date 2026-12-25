@@ -731,6 +731,52 @@ descriptions, presets from the published figures of QuiX Quantum, Quandela and
 PsiQuantum, programming under imperfections, simulated characterisation and the
 control units that feed-forward needs.")
 
+(defpackage #:cl-photonic/time-bins
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:copy-matrix
+                #:unitarity-deviation
+                #:*unitarity-tolerance*)
+  (:import-from #:cl-photonic/meshes
+                #:clements-decomposition
+                #:cell-matrix
+                #:mesh-cells
+                #:mesh-phases
+                #:mesh-cell-mode
+                #:mesh-cell-theta
+                #:mesh-cell-phi)
+  (:export #:delay-loop
+           #:delay-loop-p
+           #:make-delay-loop
+           #:delay-loop-length
+           #:delay-loop-settings
+           #:delay-loop-rail
+           #:delay-loop-ends
+           #:delay-loop-switch-transmission
+           #:delay-loop-trip-transmission
+           #:delay-loop-phase
+           #:rail-network
+           #:rail-network-p
+           #:make-rail-network
+           #:rail-network-networks
+           #:rail-network-transmission
+           #:time-bin-machine
+           #:time-bin-machine-p
+           #:make-time-bin-machine
+           #:time-bin-machine-name
+           #:time-bin-machine-bins
+           #:time-bin-machine-rails
+           #:time-bin-machine-modes
+           #:time-bin-machine-stages
+           #:time-bin-machine-transmission
+           #:time-bin-machine-sources
+           #:time-bin-matrix))
+(setf (documentation (find-package '#:cl-photonic/time-bins) t)
+      "Time-bin processors: light sent bin after bin through fibre delay loops,
+on one rail or several, and the network that makes of its bins.")
+
 (defpackage #:cl-photonic/devices
   (:use #:cl #:cl-photonic/conditions)
   (:import-from #:cl-photonic/matrices
@@ -929,6 +975,7 @@ fidelity reports and exported phase settings.")
         #:cl-photonic/adaptive
         #:cl-photonic/entanglement
         #:cl-photonic/hardware
+        #:cl-photonic/time-bins
         #:cl-photonic/devices
         #:cl-photonic/reports)
   (:export))
