@@ -452,3 +452,101 @@ hafnian: its rows are the photons counted and those taken away (docs/time-bins.m
         (expect (< 5 (/ far near) 20) (format nil "~S to ~S" far near))
         (expect (< 5 (/ near nearest) 20) (format nil "~S to ~S" near nearest))
         (expect (< nearest 1d-3) (format nil "~S" nearest))))))
+
+;;; ------------------------------------------------------------------
+;;; Settings
+
+(defun row-machine (bins lengths settings &rest options)
+  "A machine of BINS whose loops, of LENGTHS, have the SETTINGS, a list for each."
+  (apply #'make-time-bin-machine bins (mapcar #'make-delay-loop lengths settings) options))
+
+(defun random-row (prng bins lengths &key special)
+  "The network of a row of loops of LENGTHS with random settings; with SPECIAL, one
+in three each of open, shut and balanced switches without a phase."
+  (time-bin-matrix
+   (row-machine bins lengths
+                (loop for length in lengths
+                      collect (loop repeat (- bins length)
+                                    collect (if special
+                                                (* 1/4 (coerce pi 'double-float) (prng-below prng 3))
+                                                (list (random-turn prng) (random-turn prng))))))))
+
+(defun distance-by-output (made target)
+  "The Frobenius distance of MADE from TARGET with the best phase on each row, over
+TARGET's norm: from the overlaps of the rows alone."
+  (let ((n (array-dimension target 0)) (sum 0d0))
+    (dotimes (i n (sqrt (/ (max 0d0 sum) n)))
+      (incf sum (- (loop for j below n sum (+ (expt (abs (aref made i j)) 2) (expt (abs (aref target i j)) 2)))
+                   (* 2 (abs (loop for j below n sum (* (conjugate (aref target i j)) (aref made i j))))))))))
+
+(deftest settings-are-found-when-lengths-divide
+    (:suite time-bins :trials 100 :evidence (:max-failure-rate 1/33)
+     :claim "For rows of 1 to 4 loops whose lengths each divide the next, or each the one before, and 5 to 12 bins, TIME-BIN-SETTINGS finds settings for every network such loops make, random ones and ones with switches open, shut or balanced: the machine set to them is within 1e-12 of it, the distance reported is that distance within 1e-7, and the exact method alone comes within 1e-8")
+  (with-factors ((lengths (one-of '((1) (3) (1 1) (1 2) (2 4) (1 2 4) (1 3 3) (1 1 1 1) (1 1 2 4)))) (backwards (one-of '(nil t)))
+                 (bins (integers 5 12)) (special (one-of '(nil t))) (seed (seeds)))
+    (let* ((lengths (if backwards (reverse lengths) lengths))
+           (target (random-row (make-prng seed) bins lengths :special special)))
+      (multiple-value-bind (settings distance) (time-bin-settings target lengths :starts 0)
+        (let ((made (time-bin-matrix (row-machine bins lengths settings))))
+          (expect (< distance 1d-12) (format nil "~S, ~D bins: ~S" lengths bins distance))
+          ;; refining would hide a fault of the exact method
+          (let* ((angles (cl-photonic/time-bins::exact-angles target lengths))
+                 (raw (cl-photonic/time-bins::network-distance
+                       (cl-photonic/time-bins::switched (cl-photonic/time-bins::switches-of lengths bins) angles bins) target)))
+            (expect (< raw 1d-8) (format nil "~S, ~D bins, not refined: ~S" lengths bins raw)))
+          ;; the check by overlaps loses half the digits
+          (expect (< (abs (- distance (distance-by-output made target))) 1d-7)
+                  (format nil "~S, ~D bins: ~S and ~S" lengths bins distance (distance-by-output made target))))))))
+
+(deftest settings-are-searched-for-otherwise
+    (:suite time-bins :trials 12 :evidence (:max-failure-rate 1/3)
+     :claim "For rows of lengths that don't divide, 2 and 3, 3 and 2, and 1, 3 and 2, on 6 or 7 bins, the search finds settings within 1e-9 of the network of random settings from its 10 starts")
+  (with-factors ((lengths (one-of '((2 3) (3 2) (1 3 2)))) (bins (integers 6 7)) (seed (seeds)))
+    (let ((distance (nth-value 1 (time-bin-settings (random-row (make-prng seed) bins lengths) lengths))))
+      (expect (< distance 1d-9) (format nil "~S, ~D bins: ~S" lengths bins distance)))))
+
+(deftest what-loops-can-make
+    (:suite time-bins :trials 10 :evidence (:max-failure-rate 1/3)
+     :claim "Loops of length 1, one fewer than the bins or more, make every one of 5 Haar-random networks of 5 bins within 1e-12, while loops of 1 and 2 are left at a distance above 0.05 from such a network of 6 bins, for which the exact method finds no room, and the search gives the same settings each time")
+  (with-factors ((seed (seeds)))
+    (let ((u (haar seed 5)) (v (haar seed 6)))
+      (expect (< (nth-value 1 (time-bin-settings u '(1 1 1 1) :starts 0)) 1d-12))
+      (expect (< (nth-value 1 (time-bin-settings u '(1 1 1 1 1) :starts 0)) 1d-12))
+      (multiple-value-bind (settings distance) (time-bin-settings v '(1 2) :starts 1)
+        (expect (> distance 0.05d0) (format nil "~S" distance))
+        (expect (null (cl-photonic/time-bins::exact-angles v '(1 2))))
+        (expect (null (cl-photonic/time-bins::exact-angles v '(2 1))))
+        (expect-equal settings (time-bin-settings v '(1 2) :starts 1))))))
+
+(deftest settings-of-forty-eight-bins
+    (:suite time-bins :claim "The settings of loops 1 and 2 for a network of 48 bins that they make are found within 1e-13, and refining takes settings that are off by up to 0.01 to within 1e-13 of a network of 12 bins")
+  (expect (< (nth-value 1 (time-bin-settings (random-row (make-prng 48) 48 '(1 2)) '(1 2) :starts 0)) 1d-13))
+  (let* ((prng (make-prng 12)) (switches (cl-photonic/time-bins::switches-of '(1 2) 12))
+         (angles (coerce (loop repeat (* 2 (length switches)) collect (random-turn prng)) '(simple-array double-float (*))))
+         (target (cl-photonic/time-bins::switched switches angles 12))
+         (off (map '(simple-array double-float (*)) (lambda (x) (+ x (* 0.02d0 (- (prng-float prng) 0.5d0)))) angles)))
+    (flet ((distance (angles) (cl-photonic/time-bins::network-distance (cl-photonic/time-bins::switched switches angles 12) target)))
+      (expect (> (distance off) 1d-3))
+      (expect (< (distance (cl-photonic/time-bins::refined-angles switches off target 20)) 1d-13)))))
+
+(deftest a-programmed-machine
+    (:suite time-bins :trials 40 :evidence (:max-failure-rate 1/10)
+     :claim "PROGRAM-TIME-BINS sets a machine whose loops turn the light on their trips to a network that such loops make: without loss the distribution of three photons is the network's within 1e-10, the machine keeps its loss and phases, and TIME-BIN-MACHINE-AT its phases gives the same matrix")
+  (with-factors ((lengths (one-of '((1) (1 2) (2 1)))) (seed (seeds)))
+    (let* ((prng (make-prng seed)) (bins 5) (target (random-row prng bins lengths)) (x (random-turn prng))
+           (loops (lambda (share)
+                    (loop for l in lengths for k from 1
+                          collect (make-delay-loop l (make-list (- bins l) :initial-element 1) :phase (* k x)
+                                                                                                :trip-transmission share))))
+           (input (random-input prng bins 3)))
+      (multiple-value-bind (machine distance) (program-time-bins (make-time-bin-machine bins (funcall loops 1) :name "a") target)
+        (expect (< distance 1d-12))
+        (expect (close-distributions-p (output-distribution target input)
+                                       (output-distribution (time-bin-matrix machine) input) 1d-10))
+        (expect-equal "a" (time-bin-machine-name machine))
+        (expect (same-entries-p (time-bin-matrix machine)
+                                (time-bin-matrix (time-bin-machine-at machine (time-bin-machine-phases machine))))))
+      (let ((lossy (program-time-bins (make-time-bin-machine bins (funcall loops 0.5d0) :transmission 0.9d0) target)))
+        (expect-equal (list 0.9d0 (mapcar (constantly 0.5d0) lengths))
+                      (list (time-bin-machine-transmission lossy)
+                            (mapcar #'delay-loop-trip-transmission (time-bin-machine-stages lossy))))))))

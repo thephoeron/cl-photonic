@@ -669,8 +669,11 @@ from photon counts.")
                 #:overlap-from-visibility)
   (:import-from #:cl-photonic/heralding
                 #:make-pair-source)
-  ;; internal, for the devices layer: strings put together
-  (:intern #:joined)
+  ;; internal: for the devices layer, strings put together, and for the
+  ;; time-bins layer, a least-squares step
+  (:intern #:joined
+           #:normal-equations
+           #:solve-real)
   (:export #:phase-response
            #:make-phase-response
            #:phase-response-p
@@ -736,11 +739,17 @@ control units that feed-forward needs.")
   (:import-from #:cl-photonic/tasks
                 #:list-tasks)
   (:import-from #:cl-photonic/streams
+                #:make-random-stream
+                #:stream-uniform
                 #:sample-sources)
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
                 #:make-complex-matrix
                 #:copy-matrix
+                #:identity-matrix
+                #:matrix*
+                #:adjoint
+                #:ensure-unitary
                 #:unitarity-deviation
                 #:*unitarity-tolerance*
                 ;; internal arithmetic for the kernels
@@ -771,6 +780,10 @@ control units that feed-forward needs.")
                 ;; internal: the photons of one run
                 #:check-kept
                 #:run-drawer)
+  (:import-from #:cl-photonic/hardware
+                ;; internal: a least-squares step
+                #:normal-equations
+                #:solve-real)
   (:export #:delay-loop
            #:delay-loop-p
            #:make-delay-loop
@@ -797,6 +810,10 @@ control units that feed-forward needs.")
            #:time-bin-machine-transmission
            #:time-bin-machine-sources
            #:time-bin-matrix
+           #:time-bin-settings
+           #:time-bin-machine-phases
+           #:time-bin-machine-at
+           #:program-time-bins
            #:bin-light
            #:bin-light-p
            #:make-bin-light

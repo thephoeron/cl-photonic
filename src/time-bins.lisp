@@ -457,6 +457,466 @@ it."
     (gates-matrix gates all (modes machine) share)))
 
 ;;; ------------------------------------------------------------------
+;;; Settings for a network
+;;;
+;;; What a row of emptied loops of the lengths L_1, L_2, ... can make of the bins
+;;; is limited: no light arrives more than their sum early, nor by a number of
+;;; bins that isn't a multiple of their greatest common divisor.  When each
+;;; length divides the next, F. R. Rytter and J. E. Andersen ("Characterization
+;;; and compilation of loop-based time-bin interferometers", arXiv:2612.35526v1)
+;;; prove that these zeros and bounds on the ranks of some blocks are all, and
+;;; their proof finds the settings.  The method below follows it: with P_h the
+;;; network of the loops up to number h, each column of P_(h-1) for the bin i is
+;;; chosen in the space of the bins i modulo L_h, orthogonal to the later columns
+;;; of the target that the loops before h couldn't bring there; then P_h
+;;; P_(h-1)+, which is one loop, is taken apart entry by entry.  The page
+;;; docs/time-bins.md says what of this was checked, and how.
+;;;
+;;; A phase on a loop's input goes through its switches: S(theta, phi) after the
+;;; phases p and q is the phases p and q after S(theta, phi + p - q).  So phases
+;;; that one loop leaves on its outputs move through all later ones to the outputs
+;;; of the whole, where no detector sees them; and the row turned round, L_1 last,
+;;; is the same problem for J U+ J, J the reversal of the bins.
+;;;
+;;; Rounding grows from one loop to the next, so the settings are then refined by
+;;; Levenberg-Marquardt steps on the distance to the target, whose best phases on
+;;; the outputs are taken out of the residual and of its derivatives.  Where the
+;;; lengths don't divide, or the target can't be made, the same steps are a search
+;;; from several starts.
+
+(defun closest-phases (made target)
+  "The phase factor for each row of TARGET, a vector, that brings it closest to
+MADE."
+  (let* ((n (array-dimension target 0)) (phases (make-array n)))
+    (dotimes (i n phases)
+      (let* ((overlap (loop for j below n sum (* (conjugate (aref target i j)) (aref made i j)))) (size (abs overlap)))
+        (setf (svref phases i) (if (< size 1d-100) #C(1d0 0d0) (coerce (/ overlap size) '(complex double-float))))))))
+
+(defun network-distance (made target)
+  "The Frobenius distance of the network MADE from the unitary TARGET with the best
+phase on each output, over the norm of TARGET."
+  (let ((n (array-dimension target 0)) (phases (closest-phases made target)) (sum 0d0))
+    (dotimes (i n (sqrt (/ sum n)))
+      (dotimes (j n)
+        (incf sum (squared-size (- (aref made i j) (* (svref phases i) (aref target i j)))))))))
+
+(defun switches-of (lengths bins)
+  "The pairs of bins that the switches of loops of LENGTHS meet in BINS bins, a
+vector of (EARLIER . LATER) in the order of the loops."
+  (coerce (loop for length in lengths
+                nconc (loop for b from length below bins collect (cons (- b length) b)))
+          'simple-vector))
+
+(defun switched (switches angles bins)
+  "The network of SWITCHES at ANGLES, a vector with THETA and PHI for each."
+  (let ((m (identity-matrix bins)))
+    (loop for (a . b) across switches
+          for k from 0 by 2
+          for theta = (aref angles k) for phi = (aref angles (1+ k))
+          for c = (cos theta) for z = (* (sin theta) (phase-factor phi))
+          do (dotimes (j bins)
+               (let ((x (aref m a j)) (y (aref m b j)))
+                 (setf (aref m a j) (flushed (- (* c x) (* (conjugate z) y)))
+                       (aref m b j) (flushed (+ (* z x) (* c y)))))))
+    m))
+
+;;; The exact method.  A vector is a simple vector of complex double-floats.
+
+(defconstant +no-room+ 1d-7
+  "A vector whose part in a space is shorter than this has none there.")
+
+(defun inner-product (x y)
+  "The inner product of the vectors X and Y, X conjugated."
+  (let ((sum #C(0d0 0d0)))
+    (dotimes (i (length x) sum) (incf sum (* (conjugate (svref x i)) (svref y i))))))
+
+(defun without (vector basis count)
+  "VECTOR less its parts along the first COUNT of the orthonormal vectors BASIS,
+taken off twice, since the first pass leaves the rounding of large parts."
+  (let ((v (copy-seq vector)))
+    (loop repeat 2
+          do (dotimes (k count)
+               (let* ((b (aref basis k)) (z (inner-product b v)))
+                 (dotimes (i (length v)) (setf (svref v i) (flushed (- (svref v i) (* z (svref b i)))))))))
+    v))
+
+(defun norm (v)
+  "The length of the vector V."
+  (sqrt (loop for z across v sum (squared-size z))))
+
+(defun add-direction (v basis)
+  "Add V, orthogonal to BASIS, to it, scaled to the length 1."
+  (let ((scale (/ (norm v))))
+    (vector-push-extend (map 'simple-vector (lambda (z) (* scale z)) v) basis)))
+
+(defun column (matrix j &optional (rows nil some))
+  "Column J of MATRIX as a vector, only on ROWS when given and 0 elsewhere."
+  (let ((v (make-array (array-dimension matrix 0) :initial-element #C(0d0 0d0))))
+    (if some
+        (dolist (i rows v) (setf (svref v i) (aref matrix i j)))
+        (dotimes (i (length v) v) (setf (svref v i) (aref matrix i j))))))
+
+(defun class-columns (target above class reach)
+  "The columns for the bins CLASS, those of one residue, of the network of the
+loops before one, as a vector of vectors: ABOVE is the network up to that loop
+and REACH the sum of the lengths before it.  NIL when there is no room for one."
+  (let* ((bins (array-dimension target 0))
+         (barred (make-array 8 :adjustable t :fill-pointer 0))
+         ;; how many of BARRED the columns from bin k on span
+         (counts (make-array (1+ bins) :initial-element 0))
+         (found (make-array (length class) :adjustable t :fill-pointer 0)))
+    (loop for k from (1- bins) downto 0
+          do (let ((v (without (column target k class) barred (length barred))))
+               (when (> (norm v) +no-room+) (add-direction v barred))
+               (setf (svref counts k) (length barred))))
+    (flet ((clear (v bin)
+             (without (without v barred (svref counts (min bins (+ bin reach 1)))) found (length found))))
+      (loop for bin in class
+            for before = nil then last
+            for last = bin
+            do (let ((v (and before (clear (column above before) bin))))
+                 (when (or (null v) (< (norm v) +no-room+))
+                   ;; nothing is asked of this column: take the bin with most room
+                   (setf v (loop with best = nil
+                                 for i in class
+                                 for e = (make-array bins :initial-element #C(0d0 0d0))
+                                 do (setf (svref e i) #C(1d0 0d0))
+                                    (let ((w (clear e bin)))
+                                      (when (or (null best) (> (norm w) (norm best))) (setf best w)))
+                                 finally (return best))))
+                 (when (< (norm v) +no-room+) (return-from class-columns nil))
+                 (add-direction v found))))
+    found))
+
+(defun one-loop-angles (network length)
+  "The angles, a list, of the switches of one loop of LENGTH that make NETWORK up
+to a phase on each output, and those phases, a vector."
+  (let* ((h (copy-matrix network)) (bins (array-dimension h 0)) (angles '()))
+    (loop for a from 0 below (- bins length)
+          for b = (+ a length)
+          do (let* ((x (aref h a a)) (y (aref h a b))
+                    (n (sqrt (+ (squared-size x) (squared-size y))))
+                    (turn (if (> (abs x) 1d-100) (/ x (abs x)) #C(1d0 0d0)))
+                    (c (if (< n 1d-100) 1d0 (/ (abs x) n)))
+                    ;; row A behind the switch is a phase times (c, -conj z)
+                    (z (if (< n 1d-100) #C(0d0 0d0) (- (conjugate (/ y turn n))))))
+               (push (atan (abs z) c) angles)
+               (push (if (< (abs z) 1d-100) 0d0 (phase z)) angles)
+               ;; take the switch off
+               (dotimes (i bins)
+                 (let ((s (aref h i a)) (r (aref h i b)))
+                   (setf (aref h i a) (flushed (- (* c s) (* z r)))
+                         (aref h i b) (flushed (+ (* (conjugate z) s) (* c r))))))))
+    (values (nreverse angles)
+            (let ((phases (make-array bins)))
+              (dotimes (i bins phases)
+                (let ((z (aref h i i))) (setf (svref phases i) (if (< (abs z) 1d-100) #C(1d0 0d0) (/ z (abs z))))))))))
+
+(defun dividing-angles (target lengths)
+  "The angles, a vector, at which the switches of loops of LENGTHS, each of which
+divides the next, make TARGET up to a phase on each output, and those phases, a
+vector; or NIL when there is no room for it."
+  (let* ((bins (array-dimension target 0)) (above (identity-matrix bins)) (loops '()))
+    (loop for h from (1- (length lengths)) downto 1
+          for length = (nth h lengths)
+          for reach = (reduce #'+ lengths :end h)
+          do (let ((before (make-complex-matrix bins bins)))
+               (dotimes (r length)
+                 (let* ((class (loop for i from r below bins by length collect i))
+                        (columns (class-columns target above class reach)))
+                   (unless columns (return-from dividing-angles nil))
+                   (loop for j in class for v across columns
+                         do (dotimes (i bins) (setf (aref before i j) (svref v i))))))
+               (push (matrix* (adjoint above) before) loops)
+               (setf above before)))
+    (push (matrix* (adjoint above) target) loops)
+    (let ((phases (make-array bins :initial-element #C(1d0 0d0))) (angles '()))
+      (loop for network in loops for length in lengths
+            do (let ((turned (copy-matrix network)))
+                 (dotimes (i bins)
+                   (dotimes (j bins) (setf (aref turned i j) (flushed (* (aref turned i j) (svref phases j))))))
+                 (multiple-value-bind (own left) (one-loop-angles turned length)
+                   (setf angles (append angles own) phases left))))
+      (values (map 'parts (lambda (x) (coerce x 'double-float)) angles) phases))))
+
+(defun dividing-p (lengths)
+  "True when each of LENGTHS divides the next."
+  (loop for (a b) on lengths always (or (null b) (zerop (mod b a)))))
+
+(defun turned-round (target)
+  "J U+ J for the unitary U, TARGET, and J the reversal of the bins."
+  (let* ((n (array-dimension target 0)) (result (make-complex-matrix n n)))
+    (dotimes (i n result)
+      (dotimes (j n)
+        (setf (aref result i j) (conjugate (aref target (- n j 1) (- n i 1))))))))
+
+(defun exact-angles (target lengths)
+  "The angles at which loops of LENGTHS make TARGET, by DIVIDING-ANGLES on the row
+or on the row turned round; NIL when neither divides or there is no room."
+  (cond ((dividing-p lengths) (values (dividing-angles target lengths)))
+        ((dividing-p (reverse lengths))
+         (multiple-value-bind (angles phases) (dividing-angles (turned-round target) (reverse lengths))
+           (when angles
+             ;; The switches of the row turned round are these backwards, each the
+             ;; inverse of its own with its bins exchanged: THETA and -PHI.  The
+             ;; phases on its outputs are now on the inputs, and go through.
+             (let* ((bins (length phases)) (switches (switches-of lengths bins)) (turned (make-parts (length angles))))
+               (flet ((input-phase (bin) (- (phase (svref phases (- bins bin 1))))))
+                 (loop for (a . b) across switches
+                       for to from 0 by 2
+                       for k = (- (length angles) to 2)
+                       do (setf (aref turned to) (aref angles k)
+                                (aref turned (1+ to)) (+ (- (aref angles (1+ k))) (input-phase a) (- (input-phase b))))))
+               turned))))))
+
+;;; Refining
+
+(defun phase-free-residual (switches angles target)
+  "MADE less TARGET with its best phases, row by row in real and imaginary parts, a
+vector; its squared length; and TARGET with those phases."
+  (let* ((bins (array-dimension target 0)) (made (switched switches angles bins))
+         (phases (closest-phases made target)) (fitted (make-complex-matrix bins bins))
+         (r (make-parts (* 2 bins bins))) (cost 0d0) (k -1))
+    (declare (type parts r) (type double-float cost) (type fixnum k))
+    (dotimes (i bins)
+      (dotimes (j bins)
+        (let* ((u (flushed (* (svref phases i) (aref target i j)))) (z (flushed (- (aref made i j) u))))
+          (setf (aref fitted i j) u
+                (aref r (incf k)) (realpart z)
+                (aref r (incf k)) (imagpart z))
+          (incf cost (squared-size z)))))
+    (values r cost fitted)))
+
+(defun residual-derivatives (switches angles fitted)
+  "The derivatives of PHASE-FREE-RESIDUAL by each of ANGLES, one after another in a
+vector, without their parts along the phases of FITTED's rows."
+  (let* ((bins (array-dimension fitted 0)) (count (length switches)) (size (* 2 bins bins))
+         (jacobian (make-parts (* size (length angles))))
+         ;; the rows of a switch's two bins behind it, and the columns of what follows
+         (rows (make-array count))
+         (after (identity-matrix bins)) (before (identity-matrix bins)))
+    (flet ((entries (k)
+             (values (cos (aref angles (* 2 k))) (sin (aref angles (* 2 k))) (phase-factor (aref angles (1+ (* 2 k))))))
+           (row (m i) (let ((v (make-array bins))) (dotimes (j bins v) (setf (svref v j) (aref m i j))))))
+      (dotimes (k count)
+        (destructuring-bind (a . b) (svref switches k)
+          (setf (svref rows k) (cons (row before a) (row before b)))
+          (multiple-value-bind (c s e) (entries k)
+            (let ((z (* s e)))
+              (dotimes (j bins)
+                (let ((x (aref before a j)) (y (aref before b j)))
+                  (setf (aref before a j) (flushed (- (* c x) (* (conjugate z) y)))
+                        (aref before b j) (flushed (+ (* z x) (* c y))))))))))
+      (loop for k from (1- count) downto 0
+            do (destructuring-bind (a . b) (svref switches k)
+                 (multiple-value-bind (c s e) (entries k)
+                   (destructuring-bind (row-a . row-b) (svref rows k)
+                     (flet ((fill-in (column aa ab ba bb)
+                              ;; AFTER's two columns times [[AA, AB], [BA, BB]] times the two rows
+                              (let ((x (make-array bins)) (y (make-array bins)) (at (* column size)))
+                                (declare (type fixnum at))
+                                (dotimes (j bins)
+                                  (setf (svref x j) (flushed (+ (* aa (svref row-a j)) (* ab (svref row-b j))))
+                                        (svref y j) (flushed (+ (* ba (svref row-a j)) (* bb (svref row-b j))))))
+                                (dotimes (i bins)
+                                  (let ((p (aref after i a)) (q (aref after i b)) (along 0d0) (start at))
+                                    (declare (type double-float along) (type fixnum start))
+                                    (dotimes (j bins)
+                                      (let ((d (flushed (+ (* p (svref x j)) (* q (svref y j))))))
+                                        (setf (aref jacobian at) (realpart d) (aref jacobian (1+ at)) (imagpart d))
+                                        (incf at 2)
+                                        ;; the part along i times the row of FITTED
+                                        (incf along (imagpart (* (conjugate (aref fitted i j)) d)))))
+                                    (dotimes (j bins)
+                                      (let ((u (aref fitted i j)))
+                                        (incf (aref jacobian start) (* along (imagpart u)))
+                                        (decf (aref jacobian (1+ start)) (* along (realpart u)))
+                                        (incf start 2))))))))
+                       (let ((ie (* #C(0d0 1d0) e)))
+                         (fill-in (* 2 k) (- s) (- (* c (conjugate e))) (* c e) (- s))
+                         (fill-in (1+ (* 2 k)) 0d0 (- (* s (conjugate ie))) (* s ie) 0d0))))
+                   ;; AFTER takes the switch in on its right
+                   (let ((z (* s e)))
+                     (dotimes (i bins)
+                       (let ((p (aref after i a)) (q (aref after i b)))
+                         (setf (aref after i a) (flushed (+ (* c p) (* z q)))
+                               (aref after i b) (flushed (- (* c q) (* (conjugate z) p)))))))))))
+    jacobian))
+
+(defun refined-angles (switches angles target iterations)
+  "ANGLES after at most ITERATIONS Levenberg-Marquardt steps toward TARGET, and
+the squared length of the residual they leave."
+  (let ((count (length angles)) (damping 1d-3))
+    (multiple-value-bind (r cost fitted) (phase-free-residual switches angles target)
+      (loop repeat iterations
+            until (< cost 1d-28)
+            do (multiple-value-bind (jtj jtr) (normal-equations (residual-derivatives switches angles fitted) r)
+                 (loop repeat 10
+                       do (let ((damped (make-array (list count count) :element-type 'double-float)))
+                            (dotimes (i (array-total-size damped))
+                              (setf (row-major-aref damped i) (row-major-aref jtj i)))
+                            (dotimes (a count)
+                              (incf (aref damped a a) (* damping (+ (aref jtj a a) 1d-6))))
+                            (let ((step (solve-real damped jtr)))
+                              (when step
+                                (let ((trial (map 'parts #'+ angles step)))
+                                  (multiple-value-bind (r2 cost2 fitted2) (phase-free-residual switches trial target)
+                                    (when (< cost2 cost)
+                                      (setf angles trial r r2 fitted fitted2 damping (max 1d-15 (/ damping 10)))
+                                      ;; a gain that small is the end of it
+                                      (when (> cost2 (* cost (- 1 1d-6)))
+                                        (return-from refined-angles (values angles cost2)))
+                                      (setf cost cost2)
+                                      (return))))))
+                            (setf damping (* damping 10)))
+                       finally (return-from refined-angles (values angles cost)))))
+      (values angles cost))))
+
+(defconstant +turn+ #.(* 2 (coerce pi 'double-float))
+  "A full turn, in radians.")
+
+(defun within-a-turn (angles)
+  "ANGLES, a vector, each less its whole turns, from 0 up to a turn."
+  (map 'parts (lambda (x) (mod x +turn+)) angles))
+
+(defconstant +search-seed+ 280800
+  "The seed of the random stream that gives a search its starts, always the same.")
+
+(defun best-angles (target lengths iterations starts)
+  "Angles at which the switches of loops of LENGTHS come close to TARGET: the exact
+ones, refined, or the best of STARTS searches; and the distance they leave."
+  (let* ((bins (array-dimension target 0)) (switches (switches-of lengths bins)))
+    (flet ((distance (angles) (network-distance (switched switches angles bins) target)))
+      (let ((exact (exact-angles target lengths)))
+        (when exact
+          (setf exact (within-a-turn (refined-angles switches exact target iterations)))
+          (let ((distance (distance exact)))
+            (when (< distance 1d-6) (return-from best-angles (values exact distance)))))
+        (let* ((stream (make-random-stream +search-seed+)) (best (or exact (make-parts (* 2 (length switches))))) (nearest (distance best)))
+          (loop repeat starts
+                until (< nearest 1d-10)
+                do (let ((angles (make-parts (* 2 (length switches)))))
+                     (dotimes (i (length angles)) (setf (aref angles i) (* +turn+ (stream-uniform stream))))
+                     (setf angles (within-a-turn (refined-angles switches angles target iterations)))
+                     (let ((distance (distance angles)))
+                       (when (< distance nearest) (setf best angles nearest distance)))))
+          (values best nearest))))))
+
+(defun check-row (operator lengths bins)
+  "Signal ARGUMENT-ERROR unless LENGTHS are the lengths of loops for BINS bins."
+  (unless (and lengths (proper-list-p lengths) (every (lambda (l) (typep l `(integer 1 ,(1- bins)))) lengths))
+    (argument-fail operator 'lengths lengths
+                   (format nil "a list of one or more loop lengths, integers from 1 below ~D" bins))))
+
+(defun check-effort (operator iterations starts)
+  "Signal ARGUMENT-ERROR unless ITERATIONS and STARTS are numbers of steps and of
+searches."
+  (unless (typep iterations '(integer 0 10000))
+    (argument-fail operator 'iterations iterations "an integer from 0 to 10000"))
+  (unless (typep starts '(integer 0 10000))
+    (argument-fail operator 'starts starts "an integer from 0 to 10000")))
+
+(defun time-bin-settings (unitary lengths &key (iterations 100) (starts 10))
+  "Settings at which a row of emptied delay loops of LENGTHS, a list in the order
+light meets them, makes of its bins the network UNITARY, a unitary complex matrix
+with a row for each bin: a list with the settings of each loop, as
+MAKE-DELAY-LOOP takes them; and how far the loops are from UNITARY then: the
+Frobenius distance, with the best phase on each output, which no detector sees,
+over the norm of UNITARY.
+
+When each length divides the next, or each the one before, and the loops can make
+UNITARY, the settings are found exactly, and refined by at most ITERATIONS
+Levenberg-Marquardt steps, 100 by default, against rounding.  Otherwise they are
+searched for by such steps, from STARTS random starts, 10 by default and the same
+in every call: the best are returned, with no promise that there are no better
+ones.  Loops shorter than the bins less one in total can't make every network, so
+look at the distance."
+  (unless (and (complex-matrix-p unitary) (= (array-dimension unitary 0) (array-dimension unitary 1))
+               (> (array-dimension unitary 0) 1))
+    (argument-fail 'time-bin-settings 'unitary unitary "a square complex matrix of 2 rows or more"))
+  (ensure-unitary unitary :operator 'time-bin-settings)
+  (let ((bins (array-dimension unitary 0)))
+    (check-row 'time-bin-settings lengths bins)
+    (check-effort 'time-bin-settings iterations starts)
+    (multiple-value-bind (angles distance) (best-angles unitary lengths iterations starts)
+      (values (loop with k = 0
+                    for length in lengths
+                    collect (loop repeat (- bins length)
+                                  collect (list (aref angles k) (aref angles (1+ k)))
+                                  do (incf k 2)))
+              distance))))
+
+(defun time-bin-machine-phases (machine)
+  "The settings of the switches of the time-bin machine MACHINE as a fresh vector:
+THETA and PHI of every setting of every loop, in the order of the stages and, in
+each loop, of the bins."
+  (check-machine 'time-bin-machine-phases machine)
+  (coerce (loop for stage in (time-bin-machine-stages machine)
+                when (delay-loop-p stage)
+                  append (loop for setting in (delay-loop-settings stage) append setting))
+          'simple-vector))
+
+(defun time-bin-machine-at (machine phases)
+  "The time-bin machine MACHINE with its switches set to PHASES, a sequence of
+angles from -1000 to 1000 in the order of TIME-BIN-MACHINE-PHASES."
+  (check-machine 'time-bin-machine-at machine)
+  (let ((count (length (time-bin-machine-phases machine))) (at 0))
+    (unless (and (or (vectorp phases) (proper-list-p phases)) (= (length phases) count) (every #'angle-p phases))
+      (argument-fail 'time-bin-machine-at 'phases phases
+                     (format nil "a sequence of ~D angles from -1000 to 1000" count)))
+    (let ((phases (map 'vector (lambda (x) (coerce x 'double-float)) phases)))
+      (flet ((set-loop (loop)
+               (%make-delay-loop :length (delay-loop-length loop) :rail (delay-loop-rail loop)
+                                 :ends (delay-loop-ends loop) :phase (delay-loop-phase loop)
+                                 :switch-transmission (delay-loop-switch-transmission loop)
+                                 :trip-transmission (delay-loop-trip-transmission loop)
+                                 :settings (loop repeat (length (delay-loop-settings loop))
+                                                 collect (list (aref phases at) (aref phases (1+ at)))
+                                                 do (incf at 2)))))
+        (%make-time-bin-machine
+         :name (time-bin-machine-name machine) :bins (time-bin-machine-bins machine)
+         :rails (time-bin-machine-rails machine) :transmission (time-bin-machine-transmission machine)
+         :sources (time-bin-machine-sources machine)
+         :stages (loop for stage in (time-bin-machine-stages machine)
+                       collect (if (delay-loop-p stage) (set-loop stage) stage)))))))
+
+(defun programmable-p (machine)
+  "True when TIME-BIN-SETTINGS is for machines like MACHINE: one rail, and nothing
+on it but one or more emptied loops."
+  (and (= 1 (time-bin-machine-rails machine))
+       (time-bin-machine-stages machine)
+       (every (lambda (stage) (and (delay-loop-p stage) (eq (delay-loop-ends stage) :emptied)))
+              (time-bin-machine-stages machine))))
+
+(defun program-time-bins (machine unitary &key (iterations 100) (starts 10))
+  "The time-bin machine MACHINE, which has one rail and on it nothing but emptied
+loops, set to make UNITARY of its bins, as far as its loops can; and how far they
+are from it, as TIME-BIN-SETTINGS says, which also takes ITERATIONS and STARTS.
+The phases of the loops' trips are made up for.  The settings and the distance
+are those without loss: loss that differs from path to path changes the network
+further."
+  (check-machine 'program-time-bins machine)
+  (unless (programmable-p machine)
+    (argument-fail 'program-time-bins 'machine machine "a machine of one rail with nothing but emptied loops"))
+  (let ((bins (time-bin-machine-bins machine)) (stages (time-bin-machine-stages machine)))
+    (unless (and (complex-matrix-p unitary) (equal (array-dimensions unitary) (list bins bins)))
+      (argument-fail 'program-time-bins 'unitary unitary (format nil "a ~D x ~:*~D complex matrix" bins)))
+    (ensure-unitary unitary :operator 'program-time-bins)
+    (check-effort 'program-time-bins iterations starts)
+    (multiple-value-bind (angles distance)
+        (best-angles unitary (mapcar #'delay-loop-length stages) iterations starts)
+      ;; TURNED holds how far each bin's light is turned against the settings'
+      (let ((turned (make-array bins :initial-element 0d0)) (k 1))
+        (dolist (stage stages)
+          (dotimes (b bins)
+            (let ((a (- b (delay-loop-length stage))))
+              (unless (minusp a)
+                (setf (aref angles k) (+ (aref angles k) (- (svref turned b) (svref turned a))))
+                (incf k 2))
+              (incf (svref turned b) (delay-loop-phase stage))))))
+      (values (time-bin-machine-at machine (within-a-turn angles)) distance))))
+
+;;; ------------------------------------------------------------------
 ;;; Light described bin by bin
 ;;;
 ;;; Squeezing by r at the phase phi and then a displacement by beta make of the
