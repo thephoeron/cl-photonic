@@ -196,7 +196,7 @@ merges and tags.
    loops' lengths divide each other. On 2026-12-25 Colin chose to include photon-subtracted light, several waveguides, and presets of the
    published shapes of ORCA's PT-1 and PT-2. The model is [held to a published
    experiment](docs/time-bins.md#the-model-against-an-experiment), and the gap in visibility isn't explained by figures the paper gives.
-   Gate, met: exact samples of 48 photons in 48 bins through loops of 1 and 2, with loss, in 0.0013 s each on SBCL, where 0.1 s
+   Gate, met: exact samples of 48 photons in 48 bins through loops of 1 and 2, with loss, in about 0.001 s each on SBCL, where 0.1 s
    was asked, and the sampler's whole law equal to the exact tables on every small case.
 8. **0.9.0, constraint search (D11).** An optional system,
    `cl-photonic/search`, built on Screamer, for the hardware layer's search

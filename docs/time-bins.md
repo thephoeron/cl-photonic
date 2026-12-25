@@ -331,16 +331,20 @@ The limit in the message is the number of photons up to which every input of thi
 
 ### Times
 
-One sample on SBCL 2.6.11, on an Intel Xeon at 2.10 GHz in a shared cloud workspace, with random settings:
+One sample on SBCL 2.6.11, on an Intel Xeon at 2.60 GHz in a shared cloud workspace, with random settings. The first
+three columns have a photon in every bin, and the last two, through loops of 1 and 2, light squeezed by 0.2 with a photon
+taken from every bin:
 
-| Loops | Bins | Light | Time |
-|---|---|---|---|
-| 1 and 2 | 48 | 48 photons | 0.0014 s |
-| 1 and 2, each keeping 95 % a pass and a trip | 48 | 48 photons | 0.0013 s |
-| 1, 2 and 4 | 48 | 24 photons | 0.008 s |
-| 1, 2 and 4 | 48 | 48 photons | 0.16 s |
-| 1 and 2 | 48 | squeezed by 0.2, one photon taken from each bin | 0.54 s, or 0.15 s with a cut of 10⁻⁶ |
-| 1 and 2 | 16 | squeezed by 0.4, one photon taken from each bin | 1.3 s, or 0.24 s with a cut of 10⁻⁶ |
+| Bins | Loops 1 and 2 (s) | The same, 95 % kept a pass and a trip (s) | Loops 1, 2 and 4 (s) | Photon-subtracted (s) | With a cut of 10⁻⁶ (s) |
+|---|---|---|---|---|---|
+| 8 | 0.0001 | 0.0001 | 0.003 | 0.05 | 0.01 |
+| 16 | 0.0002 | 0.0003 | 0.02 | 0.14 | 0.04 |
+| 24 | 0.0003 | 0.0004 | 0.07 | 0.24 | 0.05 |
+| 32 | 0.0005 | 0.0006 | 0.08 | 0.33 | 0.08 |
+| 48 | 0.0007 | 0.0009 | 0.28 | 0.51 | 0.15 |
+
+Brighter light costs more: squeezed by 0.4, 16 such bins took 1.3 s, or 0.24 s with a cut of 10⁻⁶. The settings matter too, and
+times wander by tens of per cent. `tests/tools/timing.lisp` remakes the table.
 
 Through the machine's matrix, 24 photons in 48 bins took 8.6 s a sample with 0.7.0, and 48 were refused.
 
