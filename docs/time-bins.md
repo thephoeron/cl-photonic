@@ -431,7 +431,17 @@ The visibility comes from this, where a loop's 97 % is the three parts' 1 % each
 
 ## How the layer is tested
 
-TESTING
+The cl-falsify suite `time-bins` has 28 tests. The reference for the matrix is a model of the fibre: one photon goes in, and its
+amplitude is followed tick by tick through a ring of slots that turns by one at each tick. It knows nothing of bins that take
+the numbers of others, which is what the layer rests on, and a comparison with a setting off by 10⁻⁶ or loops exchanged
+fails. For the sampler, `time-bin-distribution` goes every way that it can go, with the same moves and weights, and the whole law agrees with the exact tables
+within 10⁻¹², on one to three rails, with emptied and open loops and with loss. Another test holds the sampler itself to those ways, and its samples pass
+Pearson's χ² test, for photons and for sources with every kind of extra photon. Light described bin by bin is held to the [Gaussian layer](gaussian.md), the hafnian
+above and a weak mirror whose reflection falls to nothing. Settings are found for random networks that loops make, for ones with switches open, shut, balanced or
+nearly so, and refused or left at a distance where loops can't make them. Other tests check what loops can't reach, loss by path, which phases matter, limits, hostile
+arguments and strict float traps. The [devices](devices.md#how-the-layer-is-tested) and [conformance](conformance.md) suites add theirs.
+
+BRANCHES Each of the deliberate breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
 ## Sources
 

@@ -868,7 +868,7 @@ simulated device.  DETECT goes far beyond it for photons spread over the bins."
   (setf (%machine device) (as-operator ('set-phases) (time-bin-machine-at (%machine device) drives)))
   (device-phases device))
 
-(defparameter *made-distance* 1d-6
+(defconstant +made-distance+ 1d-6
   "The distance from a target, as TIME-BIN-SETTINGS measures it, up to which a
 time-bin device counts it as made.")
 
@@ -883,7 +883,7 @@ aren't found to make, it signals ARGUMENT-ERROR and leaves the device as it was.
     (multiple-value-bind (programmed distance)
         (as-operator ('program-device)
           (program-time-bins machine (if (mesh-p target) (mesh-unitary target) target) :iterations iterations))
-      (when (> distance *made-distance*)
+      (when (> distance +made-distance+)
         (argument-fail 'program-device 'target target
                        (format nil "a network that the device's loops can make; the nearest found is at a distance of ~,3E"
                                distance)))

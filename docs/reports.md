@@ -10,7 +10,7 @@ keywords, `t` and `nil`, with no arrays, structures or complex numbers,
 so that it can be printed, saved, read back by any Lisp and compared with
 `equal`. It also turns probability tables, sample lists, sample records
 and fidelities into reports, and exports a processor's phase setting, a
-Gaussian state and a photon source as plain data and reads them back.
+Gaussian state, a photon source and light described bin by bin as plain data and reads them back.
 
 It is pure Common Lisp. It uses `common-lisp` and
 `cl-photonic/conditions`, and imports five symbols from
@@ -23,7 +23,9 @@ It is pure Common Lisp. It uses `common-lisp` and
 `processor-modes`, `processor-layout`, `processor-convention`,
 `element-phases`, `transfer-matrix`, `program-unitary`,
 `amplitude-fidelity`), nine from [`cl-photonic/devices`](devices.md)
-(`sample-record-p` and the eight `sample-record-` readers), nine from
+(`sample-record-p` and the eight `sample-record-` readers), four from
+[`cl-photonic/time-bins`](time-bins.md) (`bin-light-p`, `bin-light-descriptions`,
+`bin-light-cut`, `make-bin-light`), nine from
 [`cl-photonic/sources`](sources.md) (`photon-source-p`, the seven readers of its
 figures and `make-photon-source`) and six from
 [`cl-photonic/gaussian`](gaussian.md) (`gaussian-state-p`,
@@ -236,7 +238,7 @@ deeper than 100 lists. Integers stay integers and every other real is a
 double-float; a complex matrix entry is the list (real imaginary). Each
 report's first element says what it is: `:hom-dip`, `:interference`,
 `:quantum-walk`, `:probability-table`, `:sample-list`, `:fidelity`,
-`:phase-setting`, `:gaussian-state` or `:photon-source`.
+`:phase-setting`, `:gaussian-state`, `:photon-source` or `:bin-light`.
 
 ### `report-p` *object*
 
@@ -275,7 +277,8 @@ simulated flag. Records whose calibration is not plain data are refused.
 An empty list gives `(:sample-list :count 0 :samples ())`. A record's
 Gaussian input is written as `export-gaussian-state` writes it, and
 `import-gaussian-state` reads it back; a photon source is written and read back
-by `export-photon-source` and `import-photon-source`.
+by `export-photon-source` and `import-photon-source`, and light described bin by bin by
+`export-bin-light` and `import-bin-light`.
 
 ```lisp
 (sample-report '((1 1 0) (0 2 0)))
@@ -399,6 +402,28 @@ one that no source has.
 ;; => 0.019d0
 ```
 
+### `export-bin-light` *light*
+
+The light *light* described [bin by bin](time-bins.md#light-bin-by-bin) as a report of what it was made
+from: its cut and the description of each bin, with a complex number as a list of its real and imaginary
+parts. Added in 0.8.0.
+
+```lisp
+(export-bin-light (make-bin-light '(1 (:squeezing 1/5 :subtracted 1))))
+;; => (:BIN-LIGHT :CUT 1.0d-10 :BINS (1 (:SQUEEZING 0.2d0 :PHASE 0.0d0 :DISPLACEMENT (0.0d0 0.0d0) :SUBTRACTED 1)))
+```
+
+### `import-bin-light` *report*
+
+The light that *report*, as `export-bin-light` writes it, describes, made by `make-bin-light`, which works its
+amplitudes out again and checks its figures. Signals `argument-error` naming *report* for anything else, and
+naming the argument for a figure that no light has. Added in 0.8.0.
+
+```lisp
+(bin-light-modes (import-bin-light (export-bin-light (make-bin-light '(1 0 (:displacement 1/2))))))
+;; => 3
+```
+
 ### `write-report` *report* `&optional` *stream*
 
 Writes *report* to *stream* (by default `*standard-output*`) as one
@@ -459,7 +484,7 @@ notes).
 
 ## How the layer is tested
 
-The cl-falsify suite `reports` has 21 tests: the HOM dip on balanced
+The cl-falsify suite `reports` has 22 tests: the HOM dip on balanced
 cells against (1 − s² exp(−(τ/τc)²))/2, on Haar-random and uniformly lossy
 2 x 2 matrices against the closed form and the photons layer, and its
 known reports; the interference experiment against the photons layer's
@@ -472,7 +497,7 @@ photons layer, with and without a processor; probability, sample,
 fidelity and phase-setting reports, and every report written and read
 back; Gaussian states and the records of a device with a Gaussian input
 written, read back and imported with the same moments within 1e-15, photon
-sources likewise with the same figures, and
+sources likewise with the same figures, light described bin by bin with the same amplitudes, and
 imports that are refused; `read-report` refusing `#.`, stray symbols, unfinished and
 non-report text; every argument error; hostile arguments; strict float
 traps; and a check that every export is tested and every import used.

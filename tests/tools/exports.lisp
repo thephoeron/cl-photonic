@@ -29,7 +29,7 @@
 (defparameter *layers*
   '("conditions" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian" "sampling"
     "hardware" "devices" "reports" "streams" "sources" "heralding"
-    "adaptive" "entanglement")
+    "adaptive" "entanglement" "time-bins")
   "The layers whose symbols cl-photonic exports too.")
 
 (defparameter *separate* '("parallel")

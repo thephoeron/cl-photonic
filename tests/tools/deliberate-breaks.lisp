@@ -34,22 +34,24 @@ NAME.lisp of the system."
 (defun restore ()
   "Load the real source again, over whatever a break changed.  The
 DEFVARs of *UNITARITY-TOLERANCE*, *CELL-CONVENTION*, *PHOTON-LIMIT*,
-*DISTINGUISHABILITY-LIMIT*, *HAFNIAN-LIMIT* and *PURITY-TOLERANCE* set them
-only when they are unbound, so they are made unbound first, and so are the
+*DISTINGUISHABILITY-LIMIT*, *HAFNIAN-LIMIT*, *AMPLITUDE-LIMIT* and
+*PURITY-TOLERANCE* set them only when they are unbound, so they are made unbound first, and so are the
 variables of the tasks layer."
   (makunbound 'cl-photonic/tasks:*runner*)
   (makunbound 'cl-photonic/tasks:*least-work*)
   (makunbound 'cl-photonic/matrices:*unitarity-tolerance*)
   (makunbound 'cl-photonic/hafnians:*hafnian-limit*)
   (makunbound 'cl-photonic/gaussian::*purity-tolerance*)
+  (makunbound 'cl-photonic/time-bins:*amplitude-limit*)
   (makunbound 'cl-photonic/meshes:*cell-convention*)
   (makunbound 'cl-photonic/permanents:*photon-limit*)
   (makunbound 'cl-photonic/photons:*distinguishability-limit*)
   (handler-bind ((warning #'muffle-warning))
     (dolist (name '("package" "conditions" "tasks" "streams" "matrices" "meshes" "permanents" "hafnians" "photons" "gaussian"
-                    "sampling" "sources" "heralding" "adaptive" "entanglement" "hardware" "devices" "reports" "cl-photonic" "conformance/conformance"
+                    "sampling" "sources" "heralding" "adaptive" "entanglement" "hardware" "time-bins"
+                    "devices" "reports" "cl-photonic" "conformance/conformance"
                     "tests/statistics" "tests/permanents" "tests/hafnians" "tests/photons" "tests/sampling" "tests/sources"
-                    "tests/gaussian" "tests/heralding" "tests/adaptive" "tests/entanglement" "tests/hardware" "tests/devices" "tests/quandela" "tests/reports"
+                    "tests/gaussian" "tests/heralding" "tests/adaptive" "tests/entanglement" "tests/hardware" "tests/time-bins" "tests/devices" "tests/quandela" "tests/reports"
                     "tests/tasks" "parallel/workers" "parallel/lparallel"))
       (load (source name)))))
 
@@ -1119,7 +1121,7 @@ with OLD replaced by NEW."
              (argument-fail 'inject 'gram gram"))
      (cl-photonic/tests::devices-gaussian-input-known))
     ("DETECT leaves out the transfer matrix for Gaussian light"
-     ((:edit "devices" "(gaussian-samples (apply-network input (device-matrix device)) count" "(gaussian-samples input count"))
+     ((:edit "devices" "(gaussian-samples (apply-network input matrix) count" "(gaussian-samples input count"))
      (cl-photonic/tests::devices-gaussian-detect-matches-gaussian))
     ("number-resolving detectors give a click table for Gaussian light"
      ((:edit "devices" "((eq (%detection device) :threshold)
@@ -1352,14 +1354,11 @@ with OLD replaced by NEW."
              (argument-fail 'inject 'gram gram \"NIL: a photon source gives its photons' overlap itself\"))" ""))
      (cl-photonic/tests::devices-source-input-known))
     ("a source's rule counts photons, not a threshold device's clicks"
-     ((:edit "devices" "(source-samples (device-matrix device) input count
-                                              :detection detection"
-             "(source-samples (device-matrix device) input count
-                                              :detection :number-resolving"))
+     ((:edit "devices" "(source-samples matrix input count :detection detection" "(source-samples matrix input count :detection :number-resolving"))
      (cl-photonic/tests::devices-source-matches-sources))
     ("a device's table for a source is of photon counts"
-     ((:edit "devices" "(source-distribution (device-matrix device) input :detection (%detection device))"
-             "(source-distribution (device-matrix device) input)"))
+     ((:edit "devices" "(source-distribution matrix input :detection (%detection device))"
+             "(source-distribution matrix input)"))
      (cl-photonic/tests::devices-source-matches-sources))
     ("a sample record takes a source of any number of modes"
      ((:edit "devices" "((photon-source-p input) (photon-source-modes input))" "((photon-source-p input) (length pattern))"))
@@ -1376,7 +1375,7 @@ with OLD replaced by NEW."
                        always (member name (rest report)))" "t"))
      (cl-photonic/tests::reports-photon-source-errors))
     ("the conformance suite doesn't know photon sources"
-     ((:edit "conformance/conformance" "'(:fock :gaussian :source)" "'(:fock :gaussian)"))
+     ((:edit "conformance/conformance" "'(:fock :gaussian :source :bins)" "'(:fock :gaussian :bins)"))
      (cl-photonic/tests::broken-devices-are-caught))
     ;; The Quandela presets (0.5.0).
     ("Ascella's chip loses nothing"
@@ -1660,6 +1659,123 @@ with OLD replaced by NEW."
      (cl-photonic/tests::feed-forward-refusals))
     ("the conformance suite takes any path for the right one"
      ((:edit "conformance/conformance" "(<= stray (+ (* 10 modes (expt *tolerance* 2)) 1d-12))" "(<= stray 1)"))
+     (cl-photonic/tests::broken-devices-are-caught))
+    ;; delay loops
+    ("a loop's switches meet the bins in the wrong order"
+     ((:edit "time-bins" "(list (switch-gate back mode (nth (- bin length) settings)))" "(list (switch-gate mode back (nth (- bin length) settings)))"))
+     (cl-photonic/tests::loops-are-networks-on-bins cl-photonic/tests::time-bins-known))
+    ("a later loop doesn't wait for the one before it"
+     ((:edit "time-bins" "(incf start (delay-loop-length stage))" "start"))
+     (cl-photonic/tests::loops-are-networks-on-bins))
+    ("light that leaves an emptied loop passes its switch for nothing"
+     ((:edit "time-bins" "(when (and (>= bin length) (< bin (+ bins length))) (leaving back))" "(when nil (leaving back))"))
+     (cl-photonic/tests::loops-are-networks-on-bins cl-photonic/tests::loss-follows-the-trips))
+    ("an open loop starts with the wrong slot"
+     ((:edit "time-bins" "(slot (+ slots (mod bin length)))" "(slot (+ slots (mod (1+ bin) (1+ length))))"))
+     (cl-photonic/tests::loops-are-networks-on-bins))
+    ("a trip loses twice what it should"
+     ((:edit "time-bins" "(* pass (delay-loop-trip-transmission loop))" "(* pass (expt (delay-loop-trip-transmission loop) 2))"))
+     (cl-photonic/tests::loops-are-networks-on-bins cl-photonic/tests::loss-follows-the-trips))
+    ("a trip adds no phase"
+     ((:edit "time-bins" "(unless-zero (delay-loop-phase loop) mode)" "'()"))
+     (cl-photonic/tests::loops-are-networks-on-bins cl-photonic/tests::phases-that-photons-cant-tell))
+    ("the loss in common is taken off twice"
+     ((:edit "time-bins" "(flet ((leaving (mode) (if common '() (unless-one pass mode)))" "(flet ((leaving (mode) (unless-one pass mode))"))
+     (cl-photonic/tests::loops-are-networks-on-bins cl-photonic/tests::loss-follows-the-trips))
+    ("every bin meets the first bin's network across the rails"
+     ((:edit "time-bins" "(if (rest networks) (nth bin networks) (first networks))" "(first networks)"))
+     (cl-photonic/tests::loops-are-networks-on-bins))
+    ;; settings
+    ("the exact method leaves the phases of a loop's outputs behind"
+     ((:edit "time-bins" "(flushed (* (aref turned i j) (svref phases j)))" "(aref turned i j)"))
+     (cl-photonic/tests::settings-are-found-when-lengths-divide))
+    ("a row turned round forgets its input phases"
+     ((:edit "time-bins" "(+ (- (aref angles (1+ k))) (input-phase a) (- (input-phase b)))" "(progn #'input-phase a b (- (aref angles (1+ k))))"))
+     (cl-photonic/tests::settings-are-found-when-lengths-divide))
+    ("the exact method lets in columns that loops can't make"
+     ((:edit "time-bins" "(svref counts (min bins (+ bin reach 1)))" "0"))
+     (cl-photonic/tests::settings-are-found-when-lengths-divide))
+    ("a small direction counts as none"
+     ((:edit "time-bins" "for room in '(1d-7 1d-10 1d-13)" "for room in '(1d-7)"))
+     (cl-photonic/tests::settings-of-nearly-nothing))
+    ("a derivative by PHI has the wrong sign"
+     ((:edit "time-bins" "(fill-in (1+ (* 2 k)) 0d0 (- (* s (conjugate ie))) (* s ie) 0d0)" "(fill-in (1+ (* 2 k)) 0d0 (* s (conjugate ie)) (- (* s ie)) 0d0)"))
+     (cl-photonic/tests::settings-of-forty-eight-bins cl-photonic/tests::settings-are-searched-for-otherwise))
+    ("the output phases aren't taken out of the derivatives"
+     ((:edit "time-bins" "(setf along (quiet along))" "(setf along 0d0)"))
+     (cl-photonic/tests::settings-of-forty-eight-bins cl-photonic/tests::settings-are-searched-for-otherwise))
+    ("the phases of the trips aren't made up for"
+     ((:edit "time-bins" "(+ (aref angles k) (- (svref turned b) (svref turned a)))" "(aref angles k)"))
+     (cl-photonic/tests::a-programmed-machine))
+    ("TIME-BIN-MACHINE-AT drops the loops' loss"
+     ((:edit "time-bins" "                                 :trip-transmission (delay-loop-trip-transmission loop)
+" ""))
+     (cl-photonic/tests::a-programmed-machine))
+    ;; light described bin by bin
+    ("squeezed light has the squeezing's sign reversed"
+     ((:edit "time-bins" "(a (* (tanh squeezing) (phase-factor phase)))" "(a (- (* (tanh squeezing) (phase-factor phase))))"))
+     (cl-photonic/tests::bins-of-squeezed-light))
+    ("a displacement takes no notice of the squeezing"
+     ((:edit "time-bins" "(b (- displacement (* a (conjugate displacement))))" "(b displacement)"))
+     (cl-photonic/tests::bins-of-squeezed-light))
+    ("a photon is taken away without its square root"
+     ((:edit "time-bins" "collect (* (sqrt (coerce n 'double-float)) (svref amplitudes n))" "collect (svref amplitudes n)"))
+     (cl-photonic/tests::bins-with-photons-taken-away cl-photonic/tests::a-weak-mirror-takes-a-photon-away))
+    ("the error bound forgets the cut"
+     ((:edit "time-bins" ":error-bound (* 2 (sqrt out))" ":error-bound 0d0"))
+     (cl-photonic/tests::bins-of-squeezed-light cl-photonic/tests::bins-with-photons-taken-away))
+    ;; the sampler
+    ("a switch splits photons without interference"
+     ((:edit "time-bins" "(incf x (- (* u p) (* v q)))" "(incf x (* (abs u) (abs p)))"))
+     (cl-photonic/tests::streaming-is-the-exact-law cl-photonic/tests::streaming-samples-follow-the-table))
+    ("a detector's reading leaves its photons in the state"
+     ((:edit "time-bins" "(constantly 0) mode)" "(lambda (n k) (declare (ignore k)) n) mode)"))
+     (cl-photonic/tests::streaming-is-the-exact-law))
+    ("photons are lost with the chance of staying"
+     ((:edit "time-bins" "(expt share kept) (expt gone lost)" "(expt share lost) (expt gone kept)"))
+     (cl-photonic/tests::streaming-is-the-exact-law))
+    ("a state after a draw isn't weighed by what was drawn"
+     ((:edit "time-bins" "(sqrt (the double-float (aref chances n drawn)))" "1d0"))
+     (cl-photonic/tests::streaming-is-the-exact-law cl-photonic/tests::streaming-samples-follow-the-table))
+    ("the sampler leaves out amplitudes that matter"
+     ((:edit "time-bins" "(least (max +negligible-weight+ (/ spare size)))" "(least (max 1d-2 (/ spare size)))"))
+     (cl-photonic/tests::streaming-is-the-exact-law cl-photonic/tests::the-sampler-goes-the-ways-of-its-law))
+    ("a photon alone in its state interferes"
+     ((:edit "time-bins" "((and alone (null (rest group)))" "((and (not alone) (null (rest group)))"))
+     (cl-photonic/tests::source-samples-follow-the-table))
+    ("a lone photon that is lost arrives in the first mode"
+     ((:edit "time-bins" "(when (< mode modes) (incf (nth mode counts)))" "(incf (nth (mod mode modes) counts))"))
+     (cl-photonic/tests::source-samples-follow-the-table))
+    ("a source's rule on the fewest photons is dropped"
+     ((:edit "time-bins" "(if (photon-source-p input) (photon-source-fewest-photons input) 0)" "0"))
+     (cl-photonic/tests::source-samples-follow-the-table))
+    ("the state may outgrow *AMPLITUDE-LIMIT*"
+     ((:edit "time-bins" "(when (> count *amplitude-limit*)" "(when (> 0 *amplitude-limit*)"))
+     (cl-photonic/tests::a-state-too-large-is-refused))
+    ("PT-2's transmission is called published at any size"
+     ((:edit "time-bins" "(and (= share 0.3d0) (= bins 16))" "(= share 0.3d0)"))
+     (cl-photonic/tests::orca-machines-known))
+    ;; the device of delay loops
+    ("a device of loops samples from a network it can't make"
+     ((:edit "devices" "(when (> distance +made-distance+)" "(when (> distance 10)"))
+     (cl-photonic/tests::time-bin-devices-refuse-what-loops-cannot-make))
+    ("any row of loops is universal"
+     ((:edit "devices" "(>= (length (time-bin-machine-stages machine)) (1- (time-bin-machine-bins machine)))" "t"))
+     (cl-photonic/tests::time-bin-devices-known))
+    ("a device of loops forgets the photons' Gram matrix"
+     ((:edit "devices" "(or gram (gaussian-state-p input))" "(progn gram (gaussian-state-p input))"))
+     (cl-photonic/tests::time-bin-devices-match-the-layers))
+    ("a device of loops takes light of any number of modes"
+     ((:edit "devices" "(and (bin-light-p input) (= (bin-light-modes input) modes))" "(bin-light-p input)"))
+     (cl-photonic/tests::time-bin-devices-inputs))
+    ("a sample record takes bin light of any number of modes"
+     ((:edit "devices" "((bin-light-p input) (bin-light-modes input))" "((bin-light-p input) (length pattern))"))
+     (cl-photonic/tests::time-bin-devices-inputs))
+    ("a report leaves out the light of the bins"
+     ((:edit "reports" "((bin-light-p input) (export-bin-light input))" "((bin-light-p input) nil)"))
+     (cl-photonic/tests::reports-bin-light))
+    ("the conformance suite takes any samples of bins"
+     ((:edit "conformance/conformance" "(deftest bins-samples-fit-the-distribution" "(deftest bins-samples-forgotten"))
      (cl-photonic/tests::broken-devices-are-caught))
 ))
 
