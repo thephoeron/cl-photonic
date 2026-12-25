@@ -733,12 +733,19 @@ control units that feed-forward needs.")
 
 (defpackage #:cl-photonic/time-bins
   (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:list-tasks)
+  (:import-from #:cl-photonic/streams
+                #:sample-sources)
   (:import-from #:cl-photonic/matrices
                 #:complex-matrix-p
                 #:make-complex-matrix
                 #:copy-matrix
                 #:unitarity-deviation
-                #:*unitarity-tolerance*)
+                #:*unitarity-tolerance*
+                ;; internal arithmetic for the kernels
+                #:parts
+                #:make-parts)
   (:import-from #:cl-photonic/meshes
                 #:clements-decomposition
                 #:cell-matrix
@@ -747,6 +754,12 @@ control units that feed-forward needs.")
                 #:mesh-cell-mode
                 #:mesh-cell-theta
                 #:mesh-cell-phi)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:detection-types
+                #:detect-pattern)
+  (:import-from #:cl-photonic/sampling
+                #:draw-index)           ; internal
   (:export #:delay-loop
            #:delay-loop-p
            #:make-delay-loop
@@ -772,7 +785,9 @@ control units that feed-forward needs.")
            #:time-bin-machine-stages
            #:time-bin-machine-transmission
            #:time-bin-machine-sources
-           #:time-bin-matrix))
+           #:time-bin-matrix
+           #:*amplitude-limit*
+           #:time-bin-samples))
 (setf (documentation (find-package '#:cl-photonic/time-bins) t)
       "Time-bin processors: light sent bin after bin through fibre delay loops,
 on one rail or several, and the network that makes of its bins.")

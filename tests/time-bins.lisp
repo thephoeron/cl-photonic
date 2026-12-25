@@ -205,3 +205,118 @@ behind the last."
             (expect (close-distributions-p table (table (turned one x) (turned two (* 2 x))) 1d-12))
             (unless (close-distributions-p table (table one (turned two x)) 1d-4) (incf seen))))
         (expect (>= seen 9) (format nil "~D of 10" seen))))))
+
+;;; ------------------------------------------------------------------
+;;; The sampler: its whole law
+;;;
+;;; The sampler draws by a function that picks an index of a vector of weights.
+;;; Given the choices to make, and then always the first, it goes one way through;
+;;; the product of the weights is the chance of that way, and the ways are all
+;;; found by going back to each choice for the others.
+
+(defun every-way (run)
+  "The law of RUN, a function of a function that picks an index of a vector of
+weights: a hash table from what it returns to its probability."
+  (let ((table (make-hash-table :test #'equal)) (waiting (list '())))
+    (loop while waiting
+          do (let ((script (pop waiting)) (taken '()) (chance 1d0))
+               (let ((result (funcall run
+                                      (lambda (weights)
+                                        (let ((sum (reduce #'+ weights))
+                                              (pick (if script
+                                                        (pop script)
+                                                        (let ((there (loop for w across weights for i from 0
+                                                                           when (> w 1d-16) collect i)))
+                                                          (dolist (i (rest there))
+                                                            (push (reverse (cons i taken)) waiting))
+                                                          (first there)))))
+                                          (assert (< (abs (- 1 sum)) 1d-10))
+                                          (setf chance (* chance (/ (aref weights pick) sum)))
+                                          (push pick taken)
+                                          pick)))))
+                 (incf (gethash result table 0d0) chance))))
+    table))
+
+(defun streaming-law (machine input)
+  "The law of TIME-BIN-SAMPLES for the Fock state INPUT, as a hash table."
+  (multiple-value-bind (gates all share) (cl-photonic/time-bins::unrolled machine)
+    (declare (ignore all))
+    (multiple-value-bind (moves places) (cl-photonic/time-bins::schedule gates (time-bin-machine-modes machine))
+      (every-way (lambda (pick)
+                   (cl-photonic/time-bins::followed-photons 'streaming-law moves places input share pick))))))
+
+(deftest streaming-is-the-exact-law
+    (:suite time-bins :trials 100 :evidence (:max-failure-rate 1/33)
+     :claim "For 1 to 3 photons, some in one mode, in machines of up to 3 rails and 8 modes with 1 or 2 loops, emptied or open, with and without loss, the probabilities of every way through the sampler add up to LOSSY-OUTPUT-DISTRIBUTION of the machine's matrix, within 1e-12")
+  (with-factors ((rails (integers 1 3)) (loops (integers 1 2)) (photons (integers 1 3)) (lossy (one-of '(nil t))) (seed (seeds)))
+    (let* ((prng (make-prng seed))
+           (bins (+ 2 (prng-below prng (- (floor 8 rails) 1))))
+           (photons (if (and lossy (> loops 1)) (min photons 2) photons))
+           (machine (random-machine prng bins rails loops :lossy lossy :longest (min 3 (1- bins))))
+           (input (random-input prng (* bins rails) photons)))
+      (expect (table-matches-p (lossy-output-distribution (time-bin-matrix machine) input) (streaming-law machine input) 1d-12)
+              (format nil "~S ~S" machine input)))))
+
+(deftest many-photons-at-a-switch
+    (:suite time-bins :trials 40 :evidence (:max-failure-rate 1/10)
+     :claim "The matrix by which a switch sends T photons on is unitary within 1e-12 for T up to 60, and for T up to 8 its entries are TRANSITION-AMPLITUDE's within 1e-13")
+  (with-factors ((total (integers 0 60)) (few (integers 0 8)) (seed (seeds)))
+    (let* ((u (haar seed 2))
+           (gate (cl-photonic/time-bins::make-gate :aa (aref u 0 0) :ab (aref u 0 1) :ba (aref u 1 0) :bb (aref u 1 1))))
+      (flet ((matrix (total)
+               (let ((parts nil) (m (make-complex-matrix (1+ total) (1+ total))))
+                 (loop for k from 0 to total do (setf parts (cl-photonic/time-bins::fuller-split gate k parts)))
+                 (dotimes (k (1+ total) m)
+                   (dotimes (n (1+ total))
+                     (let ((at (+ k (* n (1+ total)))))
+                       (setf (aref m k n) (complex (aref (first parts) at) (aref (second parts) at)))))))))
+        (expect (< (unitarity-deviation (matrix total)) 1d-12) (format nil "~D photons: ~S" total (unitarity-deviation (matrix total))))
+        (let ((m (matrix few)))
+          (dotimes (k (1+ few))
+            (dotimes (n (1+ few))
+              (expect (<= (abs (- (aref m k n) (transition-amplitude u (list n (- few n)) (list k (- few k))))) 1d-13)
+                      (format nil "~D photons, ~D to ~D" few n k)))))))))
+
+(deftest streaming-samples-follow-the-table
+    (:suite time-bins :trials 1
+     :claim "Samples of 3 photons in machines of 5 and 6 modes, on one rail and two, with and without loss, counted and clicking, fit the exact distribution by Pearson's test: 4000 samples a case, 8 cases, family-wise alpha 10^-6 (Bonferroni)")
+  (with-factors ((seed (seeds)))
+    (let ((prng (make-prng seed)))
+      (check-chi-squared
+       (loop for (label rails lossy detection) in '((one-rail 1 nil :number-resolving) (one-rail-lossy 1 t :number-resolving)
+                                                    (one-rail-clicks 1 nil :threshold) (one-rail-lossy-clicks 1 t :threshold)
+                                                    (two-rails 2 nil :number-resolving) (two-rails-lossy 2 t :number-resolving)
+                                                    (two-rails-clicks 2 nil :threshold) (two-rails-lossy-clicks 2 t :threshold))
+             for bins = (if (= rails 1) 5 3)
+             for machine = (random-machine prng bins rails 2 :lossy lossy :longest 2)
+             for input = (random-input prng (* bins rails) 3)
+             collect (list label
+                           (time-bin-samples machine input +chi-squared-samples+ :detection detection
+                                                                                 :uniform (lambda () (prng-float prng)))
+                           (detect-distribution (lossy-output-distribution (time-bin-matrix machine) input) detection)))))))
+
+(deftest a-state-too-large-is-refused
+    (:suite time-bins :claim "A state that would pass *AMPLITUDE-LIMIT* signals PHOTON-LIMIT-EXCEEDED, with more photons than the limit it reports; every input of that many photons is sampled; and the state stays small for 200 bins with a photon in each")
+  (let* ((balanced (/ (coerce pi 'double-float) 4))
+         (machine (make-time-bin-machine 9 (list (make-delay-loop 1 (make-list 8 :initial-element balanced))
+                                                 (make-delay-loop 2 (make-list 7 :initial-element balanced)))))
+         (stream (make-random-stream 8)))
+    (let* ((*amplitude-limit* 100)
+           (limit (handler-case (progn (time-bin-samples machine '(3 3 3 3 3 3 3 3 3) 20 :random-state stream) nil)
+                    (photon-limit-exceeded (c)
+                      (expect-equal 'time-bin-samples (photonic-condition-operator c))
+                      (expect (> (photon-limit-exceeded-photons c) (photon-limit-exceeded-limit c)))
+                      (photon-limit-exceeded-limit c)))))
+      ;; three bins in the loops and one at the switches: C(8, 4) is 70 and C(9, 5) 126
+      (expect-equal 4 limit)
+      (dotimes (m 9)
+        (expect-equal 5 (length (time-bin-samples machine (loop for i below 9 collect (if (= i m) limit 0)) 5 :random-state stream)))))
+    (dolist (bad '(0 1.5 100000001))
+      (let ((*amplitude-limit* bad))
+        (expect-argument-error (*amplitude-limit* time-bin-samples) (time-bin-samples machine '(1 1 1 1 1 1 1 1 1) 1))))
+    (let ((*amplitude-limit* 1000) (ones (make-list 200 :initial-element 1)))
+      (expect-equal '(200 200)
+                    (mapcar (lambda (p) (reduce #'+ p))
+                            (time-bin-samples (make-time-bin-machine 200 (list (make-delay-loop 1 (make-list 199 :initial-element 0.7d0))
+                                                                               (make-delay-loop 2 (make-list 198 :initial-element 0.9d0))))
+                                              ones 2 :random-state stream))))))
