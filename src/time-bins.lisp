@@ -679,7 +679,7 @@ integers, and the parts RE and IM of their amplitudes."
 (defun light-state (amplitudes)
   "The state of one place with AMPLITUDES, a sequence of numbers, for 0, 1, ...
 photons."
-  (let* ((present (loop for z being the elements of (coerce amplitudes 'simple-vector)
+  (let* ((present (loop for z across (coerce amplitudes 'simple-vector)
                         for n from 0
                         unless (zerop z) collect (cons n z)))
          (count (length present)))
