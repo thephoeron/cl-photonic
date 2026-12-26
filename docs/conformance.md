@@ -73,13 +73,16 @@ as well as what passed.
 | `detection-keeps-to-the-time-limit` | One `detect` of *runs* runs keeps to `device-time-limit`. |
 | `characterisation-is-recorded` | `characterise-device` returns a matrix of the device's modes and the calibration it then keeps. |
 | `bad-arguments-are-refused` | Phases, targets, feed-forward steps, inputs and run counts no device can take signal a `photonic-error`. |
-| `input-types-answer` | `device-input-types` lists kinds of input the protocol knows, `:fock`, `:gaussian` and `:source`, each once and at least one. |
+| `input-types-answer` | `device-input-types` lists kinds of input the protocol knows, `:fock`, `:gaussian`, `:source` and `:bins`, each once and at least one. |
 | `gaussian-records-are-complete` | For a Gaussian input, `detect` returns as many records as asked, each with the device's name and detector model and the injected state. |
 | `gaussian-distribution-is-one` | For a Gaussian input on threshold detectors, `exact-distribution` gives every click pattern once, with probabilities that sum to 1; on number-resolving detectors it signals `unsupported-operation`. |
 | `gaussian-samples-fit-the-distribution` | For a Gaussian input on threshold detectors, how often each click pattern occurs is consistent with its exact probability. |
 | `source-records-are-complete` | For a photon source, `detect` returns as many records as asked, each with the device's name and detector model and the injected source, and with no fewer photons than its rule asks for. |
 | `source-distribution-is-one` | For a photon source, `exact-distribution` gives each pattern at most once, none with fewer photons than its rule or more than two a pulse, with probabilities that sum to 1. |
 | `source-samples-fit-the-distribution` | For a photon source, how often each pattern occurs is consistent with its exact probability. |
+| `bins-records-are-complete` | For light described bin by bin, `detect` returns as many records as asked, each with the device's name and detector model and the injected light. |
+| `bins-distribution-is-one` | For light described bin by bin, `exact-distribution` gives each pattern at most once, with probabilities that sum to 1 within the light's error bound, and for whole photons it is the Fock state's. |
+| `bins-samples-fit-the-distribution` | For light described bin by bin, how often each pattern occurs is consistent with its exact probability. |
 | `feed-forward-follows-the-reading` | On a universal device with a step set, what a detector reads chooses the network the other photon meets, and the phases between the modes that wait are the target's. |
 | `feed-forward-records-are-complete` | With a step set, `detect` returns as many records as asked, with the device's name and input, and the same phases for the same reading. |
 | `feed-forward-distribution-is-one` | With a step set, `exact-distribution` gives each pattern at most once, with probabilities that sum to 1. |
@@ -99,6 +102,12 @@ suite injects photons, one at least, of half a photon to one, with a *g*² of up
 0.4 and any overlap, half the time with a rule that keeps only the runs with a
 photon.
 
+The three `bins-` tests, new in 0.8.0, run only on a device whose `device-input-types`
+include `:bins`, and are skipped otherwise, so nothing changes for a device without it. They light as many
+modes as the suite injects photons, one at least, each with a photon, a superposition of none, one and two, or
+weakly squeezed and displaced light, from which half the time a photon was taken. The other modes are dark, so that
+the table stays small.
+
 The three `gaussian-` tests run only on a device whose `device-input-types`
 include `:gaussian`, and are skipped otherwise. They inject up to three squeezed
 and displaced modes (squeezing at most 0.5 and displacement at most 0.5,
@@ -108,7 +117,7 @@ Haar-random unitary, and, on a universal device, program another. A device of mo
 the click-table tests, whose tables have 2^*M* patterns.
 
 `samples-fit-the-distribution` and the tests like it for Gaussian states, photon
-sources and feed-forward apply the exact binomial test to each pattern, with the significance level shared out over the patterns, so a
+sources, light described bin by bin and feed-forward apply the exact binomial test to each pattern, with the significance level shared out over the patterns, so a
 device whose samples follow its exact distribution fails a trial with a
 chance of at most 1e-6.
 
@@ -150,10 +159,10 @@ each operation it supports:
 
 ## How the suite is tested
 
-The cl-falsify suite `conformance` has 8 tests. Simulated devices with both
+The cl-falsify suite `conformance` has 9 tests. Simulated devices with both
 layouts, conventions and detector models, with loss and with coupler
-errors, pass, with feed-forward and without, and so do the QuiX device, Quandela's Altair and a device written
-with the protocol's exports alone. Then 38 devices, each broken in one way, must
+errors, pass, with feed-forward and without, and so do the QuiX device, Quandela's Altair, devices of delay loops and a device written
+with the protocol's exports alone. Then 41 devices, each broken in one way, must
 each fail the test aimed at that way, and every test of the suite must
 catch at least one of them.
 

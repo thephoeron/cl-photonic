@@ -669,8 +669,11 @@ from photon counts.")
                 #:overlap-from-visibility)
   (:import-from #:cl-photonic/heralding
                 #:make-pair-source)
-  ;; internal, for the devices layer: strings put together
-  (:intern #:joined)
+  ;; internal: for the devices layer, strings put together, and for the
+  ;; time-bins layer, a least-squares step
+  (:intern #:joined
+           #:normal-equations
+           #:solve-real)
   (:export #:phase-response
            #:make-phase-response
            #:phase-response-p
@@ -730,6 +733,107 @@ from photon counts.")
 descriptions, presets from the published figures of QuiX Quantum, Quandela and
 PsiQuantum, programming under imperfections, simulated characterisation and the
 control units that feed-forward needs.")
+
+(defpackage #:cl-photonic/time-bins
+  (:use #:cl #:cl-photonic/conditions)
+  (:import-from #:cl-photonic/tasks
+                #:list-tasks)
+  (:import-from #:cl-photonic/streams
+                #:make-random-stream
+                #:stream-uniform
+                #:sample-sources)
+  (:import-from #:cl-photonic/matrices
+                #:complex-matrix-p
+                #:make-complex-matrix
+                #:copy-matrix
+                #:identity-matrix
+                #:matrix*
+                #:adjoint
+                #:ensure-unitary
+                #:unitarity-deviation
+                #:*unitarity-tolerance*
+                ;; internal arithmetic for the kernels
+                #:parts
+                #:make-parts)
+  (:import-from #:cl-photonic/meshes
+                #:clements-decomposition
+                #:cell-matrix
+                #:mesh-cells
+                #:mesh-phases
+                #:mesh-cell-mode
+                #:mesh-cell-theta
+                #:mesh-cell-phi)
+  (:import-from #:cl-photonic/photons
+                #:fock-state-p
+                #:detection-types
+                #:detect-pattern
+                #:detect-distribution)
+  (:import-from #:cl-photonic/sampling
+                #:draw-index)           ; internal
+  (:import-from #:cl-photonic/sources
+                #:photon-source-p
+                #:photon-source-modes
+                #:photon-source-inputs
+                #:photon-source-g2
+                #:photon-source-overlap
+                #:photon-source-fewest-photons
+                ;; internal: the photons of one run
+                #:check-kept
+                #:run-drawer)
+  (:import-from #:cl-photonic/hardware
+                ;; internal: strings put together, and a least-squares step
+                #:joined
+                #:normal-equations
+                #:solve-real)
+  ;; internal, for the devices layer: what a machine can be asked
+  (:intern #:programmable-p
+           #:photons-that-fit)
+  (:export #:delay-loop
+           #:delay-loop-p
+           #:make-delay-loop
+           #:delay-loop-length
+           #:delay-loop-settings
+           #:delay-loop-rail
+           #:delay-loop-ends
+           #:delay-loop-switch-transmission
+           #:delay-loop-trip-transmission
+           #:delay-loop-phase
+           #:rail-network
+           #:rail-network-p
+           #:make-rail-network
+           #:rail-network-networks
+           #:rail-network-transmission
+           #:time-bin-machine
+           #:time-bin-machine-p
+           #:make-time-bin-machine
+           #:time-bin-machine-name
+           #:time-bin-machine-bins
+           #:time-bin-machine-rails
+           #:time-bin-machine-modes
+           #:time-bin-machine-stages
+           #:time-bin-machine-transmission
+           #:time-bin-machine-sources
+           #:time-bin-matrix
+           #:time-bin-settings
+           #:time-bin-machine-phases
+           #:time-bin-machine-at
+           #:program-time-bins
+           #:bin-light
+           #:bin-light-p
+           #:make-bin-light
+           #:bin-light-modes
+           #:bin-light-descriptions
+           #:bin-light-amplitudes
+           #:bin-light-cut
+           #:bin-light-error-bound
+           #:*amplitude-limit*
+           #:time-bin-samples
+           #:time-bin-distribution
+           #:orca-pt-1-machine
+           #:orca-pt-2-machine))
+(setf (documentation (find-package '#:cl-photonic/time-bins) t)
+      "Time-bin processors: light sent bin after bin through fibre delay loops,
+on one rail or several, and the network that makes of its bins.")
 
 (defpackage #:cl-photonic/devices
   (:use #:cl #:cl-photonic/conditions)
@@ -793,6 +897,25 @@ control units that feed-forward needs.")
                 #:quix-20-mode-processor
                 #:quandela-processor
                 #:joined)               ; internal
+  (:import-from #:cl-photonic/time-bins
+                #:bin-light
+                #:bin-light-p
+                #:bin-light-modes
+                #:time-bin-machine-p
+                #:time-bin-machine-name
+                #:time-bin-machine-bins
+                #:time-bin-machine-modes
+                #:time-bin-machine-stages
+                #:time-bin-machine-phases
+                #:time-bin-machine-at
+                #:time-bin-matrix
+                #:time-bin-samples
+                #:time-bin-distribution
+                #:program-time-bins
+                #:delay-loop-length
+                ;; internal: what a machine can be asked
+                #:programmable-p
+                #:photons-that-fit)
   (:export #:device
            #:device-name
            #:device-modes
@@ -820,6 +943,9 @@ control units that feed-forward needs.")
            #:feed-forward-device
            #:feed-forward-device-control
            #:make-feed-forward-device
+           #:time-bin-device
+           #:time-bin-device-machine
+           #:make-time-bin-device
            #:sample-record
            #:make-sample-record
            #:sample-record-p
@@ -889,6 +1015,11 @@ sample records.")
                 #:photon-source-overlap
                 #:photon-source-extra-photon
                 #:photon-source-fewest-photons)
+  (:import-from #:cl-photonic/time-bins
+                #:bin-light-p
+                #:make-bin-light
+                #:bin-light-descriptions
+                #:bin-light-cut)
   (:export #:hom-dip
            #:interference-experiment
            #:line-graph
@@ -905,6 +1036,8 @@ sample records.")
            #:import-gaussian-state
            #:export-photon-source
            #:import-photon-source
+           #:export-bin-light
+           #:import-bin-light
            #:write-report
            #:read-report))
 (setf (documentation (find-package '#:cl-photonic/reports) t)
@@ -929,6 +1062,7 @@ fidelity reports and exported phase settings.")
         #:cl-photonic/adaptive
         #:cl-photonic/entanglement
         #:cl-photonic/hardware
+        #:cl-photonic/time-bins
         #:cl-photonic/devices
         #:cl-photonic/reports)
   (:export))

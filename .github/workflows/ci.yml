@@ -33,7 +33,7 @@ jobs:
     name: ${{ matrix.lisp }}
     runs-on: ubuntu-24.04
     continue-on-error: ${{ matrix.lisp != 'sbcl' }}
-    timeout-minutes: 100
+    timeout-minutes: 130
     strategy:
       fail-fast: false
       matrix:
@@ -86,10 +86,10 @@ jobs:
           mv cl-falsify ~/quicklisp/local-projects/
 
       - name: Run the tests
-        # Clasp takes 33 minutes with the tests of 0.7.0, and a test of Gaussian
-        # samples that draws many photons, as few seeds do, can double the time of
-        # a slow Lisp.
-        timeout-minutes: 65
+        # Clasp takes 44 to 51 minutes with the tests of 0.8.0 and CLISP up to 55,
+        # some runners are half as slow again, and a test of Gaussian samples that
+        # draws many photons, as few seeds do, can take a slow Lisp much longer.
+        timeout-minutes: 95
         run: |
           run-lisp .github/ci/run-tests.lisp 2>&1 | tee test.log
           grep -qx 'CL-PHOTONIC-TESTS-PASSED' test.log

@@ -39,7 +39,8 @@
     cl-photonic/hafnians:*hafnian-limit*
     cl-photonic/matrices:*unitarity-tolerance*
     cl-photonic/gaussian::*purity-tolerance*
-    cl-photonic/meshes:*cell-convention*)
+    cl-photonic/meshes:*cell-convention*
+    cl-photonic/time-bins:*amplitude-limit*)
   "The library's variables a caller may bind, which its workers must see.")
 
 (defconstant +blocks-per-worker+ 8

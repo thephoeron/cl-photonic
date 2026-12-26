@@ -31,6 +31,9 @@
 ;;;; detectors decide mid-run what the light left goes through, and a
 ;;;; simulated device of that kind, FEED-FORWARD-DEVICE.
 ;;;;
+;;;; Since 0.8.0 there is a simulated device of delay loops, TIME-BIN-DEVICE, and
+;;;; a kind of input for light described bin by bin.
+;;;;
 ;;;; A record of threshold detection shows only click or no click in each
 ;;;; mode, so a count above one is lost: bunched occupations appear in the
 ;;;; records only with number-resolving detection.
@@ -156,8 +159,9 @@ alone, and each sample record's are those of its own run.")
 the photons' internal states given by GRAM as for the photons layer, or,
 on a device whose DEVICE-INPUT-TYPES include :GAUSSIAN, the Gaussian
 state INPUT of the gaussian layer, or, where they include :SOURCE, the
-photon source INPUT of the sources layer, both with no GRAM.  Returns
-INPUT.")
+photon source INPUT of the sources layer, or, where they include :BINS, the
+light INPUT described bin by bin of the time-bins layer, all three with no GRAM.
+Returns INPUT.")
   (:method ((device t) input &key gram)
     (declare (ignore input gram)) (not-a-device 'inject device))
   (:method ((device device) input &key gram)
@@ -254,8 +258,9 @@ seconds: a positive real, or NIL, the default, when it declares none.")
 (defgeneric device-input-types (device)
   (:documentation "The kinds of light INJECT takes on DEVICE, as a fresh list
 of keywords: :FOCK for Fock states, the default and the only kind before
-0.3.0, :GAUSSIAN for Gaussian states of the gaussian layer, and, since
-0.5.0, :SOURCE for photon sources of the sources layer.")
+0.3.0, :GAUSSIAN for Gaussian states of the gaussian layer, since 0.5.0
+:SOURCE for photon sources of the sources layer, and since 0.8.0 :BINS for light
+described bin by bin, of the time-bins layer.")
   (:method ((device t)) (not-a-device 'device-input-types device))
   (:method ((device device)) (list :fock)))
 
@@ -412,8 +417,8 @@ source of the device's modes, without GRAM."
     input))
 
 (defun record-input (input)
-  "INPUT as a sample record keeps it: a fresh copy of a Fock state, a
-Gaussian state or a photon source as it is, since nothing changes one."
+  "INPUT as a sample record keeps it: a fresh copy of a Fock state, and any other
+light as it is, since nothing changes it."
   (if (listp input) (copy-list input) input))
 
 (defun injected-input (operator device)
@@ -437,22 +442,24 @@ function from a pattern to the phases of its run."
                                      :simulated-p t)))
             patterns)))
 
+(defun network-samples (matrix input gram count detection random-state uniform)
+  "COUNT samples of INPUT, with the photons' internal states GRAM, through the
+transfer matrix MATRIX, by the layer that INPUT belongs to.  Those of a Fock state
+are counts, whatever the DETECTION."
+  (cond ((gaussian-state-p input)
+         (gaussian-samples (apply-network input matrix) count
+                           :detection detection :random-state random-state :uniform uniform))
+        ((photon-source-p input)
+         (source-samples matrix input count :detection detection :random-state random-state :uniform uniform))
+        (t (lossy-boson-samples matrix input count :gram gram :random-state random-state :uniform uniform))))
+
 (defmethod detect ((device simulated-device) count &key (random-state *random-state*) uniform)
   (let ((input (injected-input 'detect device)))
-    (let* ((detection (%detection device))
-           (patterns (as-operator ('detect)
-                       (cond ((gaussian-state-p input)
-                              (gaussian-samples (apply-network input (device-matrix device)) count
-                                                :detection detection :random-state random-state
-                                                :uniform uniform))
-                             ((photon-source-p input)
-                              (source-samples (device-matrix device) input count
-                                              :detection detection :random-state random-state
-                                              :uniform uniform))
-                             (t (lossy-boson-samples (device-matrix device) input count
-                                                     :gram (%gram device) :random-state random-state
-                                                     :uniform uniform))))))
-      (records device patterns (constantly (%phases device))))))
+    (records device
+             (as-operator ('detect)
+               (network-samples (device-matrix device) input (%gram device) count (%detection device)
+                                random-state uniform))
+             (constantly (%phases device)))))
 
 (defmethod characterise-device ((device simulated-device)
                                 &key photons (detector-noise 0) (random-state *random-state*) uniform)
@@ -478,18 +485,23 @@ second value the sum of the bounds on their rounding errors.  A Gaussian
 state on number-resolving detectors has no end of patterns, so the device
 signals UNSUPPORTED-OPERATION, whose description points to the gaussian
 layer's GAUSSIAN-DISTRIBUTION with a photon cap."
+  (network-distribution device (device-matrix device)))
+
+(defun network-distribution (device matrix)
+  "The exact distribution of what DEVICE's detectors report for its injected
+input behind the transfer matrix MATRIX, as EXACT-DISTRIBUTION on a simulated
+device describes it."
   (let ((input (injected-input 'exact-distribution device)))
     (cond ((photon-source-p input)
            (as-operator ('exact-distribution)
-             (source-distribution (device-matrix device) input :detection (%detection device))))
+             (source-distribution matrix input :detection (%detection device))))
           ((not (gaussian-state-p input))
            (as-operator ('exact-distribution)
-             (detect-distribution (lossy-output-distribution (device-matrix device) input
-                                                             :gram (%gram device))
+             (detect-distribution (lossy-output-distribution matrix input :gram (%gram device))
                                   (%detection device))))
           ((eq (%detection device) :threshold)
            (as-operator ('exact-distribution)
-             (gaussian-distribution (apply-network input (device-matrix device)) :detection :threshold)))
+             (gaussian-distribution (apply-network input matrix) :detection :threshold)))
           (t (error 'unsupported-operation
                     :operator 'exact-distribution :device (device-name device)
                     :operation (joined "EXACT-DISTRIBUTION of a Gaussian input on number-resolving "
@@ -751,6 +763,178 @@ UNSUPPORTED-OPERATION for them."
       (call-next-method)))
 
 ;;; ------------------------------------------------------------------
+;;; A simulated device of delay loops (ROADMAP.md, 0.8.0)
+;;;
+;;; The device is a machine of the time-bins layer, whose phases are the settings
+;;; of its switches.  Photons, photon sources and light described bin by bin are
+;;; sampled as they go through its loops; what that sampler doesn't take, photons
+;;; with a Gram matrix and Gaussian states, goes through the machine's transfer
+;;; matrix, as on every simulated device.  It has no processor of the hardware
+;;; layer, so its class stands beside SIMULATED-DEVICE, not under it.
+
+(defclass time-bin-device (device)
+  ((machine :initarg :machine :accessor %machine
+            :documentation "The time-bins layer's machine, with its switches as they are set now.")
+   (detection :initarg :detection :reader %detection
+              :documentation "What the detectors report: :NUMBER-RESOLVING or :THRESHOLD.")
+   (input :initform nil :accessor %input
+          :documentation "The light injected, or NIL.")
+   (gram :initform nil :accessor %gram
+         :documentation "The Gram matrix of the photons injected, or NIL.")
+   (calibration :initarg :calibration :accessor %calibration
+                :documentation "The calibration reference in effect, a property list.")
+   (clock :initarg :clock :reader %clock
+          :documentation "A function of no arguments returning a universal time."))
+  (:documentation "A device simulated on a processor of delay loops.  See
+MAKE-TIME-BIN-DEVICE."))
+
+(defun make-time-bin-device (machine &key name (detection :number-resolving) (clock #'get-universal-time))
+  "A simulated device on MACHINE, a machine of the time-bins layer, whose modes
+are the bins of its rails and whose phases are the settings of its switches, as
+TIME-BIN-MACHINE-PHASES orders them.  It has detectors of the type DETECTION
+(:NUMBER-RESOLVING, the default, or :THRESHOLD) and is named NAME, a string, by
+default \"Simulated \" and the machine's name, or \"Simulated time-bin device\" for
+a machine without one.  CLOCK stamps its records, as for MAKE-SIMULATED-DEVICE.
+
+It takes Fock states, Gaussian states, photon sources and light described bin by
+bin, :BINS among its input types.  PROGRAM-DEVICE is for machines of one rail with
+nothing but emptied loops, and signals ARGUMENT-ERROR for a network that the loops
+can't make: it never sets them to another one.  The device can't be
+characterised, and has no feed-forward."
+  (unless (time-bin-machine-p machine)
+    (argument-fail 'make-time-bin-device 'machine machine "a machine of the time-bins layer"))
+  (unless (or (null name) (stringp name))
+    (argument-fail 'make-time-bin-device 'name name "NIL or a string"))
+  (unless (member detection (detection-types))
+    (argument-fail 'make-time-bin-device 'detection detection "one of :NUMBER-RESOLVING or :THRESHOLD"))
+  (unless (functionp clock)
+    (argument-fail 'make-time-bin-device 'clock clock "a function returning a universal time"))
+  (let ((label (time-bin-machine-name machine)))
+    (make-instance 'time-bin-device
+                   :name (or name (joined "Simulated " (if (string= label "") "time-bin device" label)))
+                   :machine machine :detection detection :clock clock
+                   :calibration (list :id 0 :method :model :processor label))))
+
+(defun time-bin-device-machine (device)
+  "The time-bins layer's machine that DEVICE, a time-bin device, simulates, with
+its switches as they are set now."
+  (unless (typep device 'time-bin-device)
+    (argument-fail 'time-bin-device-machine 'device device "a time-bin device"))
+  (%machine device))
+
+(defmethod device-modes ((device time-bin-device))
+  (time-bin-machine-modes (%machine device)))
+
+(defmethod device-detection ((device time-bin-device))
+  (%detection device))
+
+(defmethod device-simulated-p ((device time-bin-device))
+  t)
+
+(defmethod device-phases ((device time-bin-device))
+  (time-bin-machine-phases (%machine device)))
+
+(defmethod device-calibration ((device time-bin-device))
+  (copy-list (%calibration device)))
+
+(defmethod device-input-types ((device time-bin-device))
+  "Fock states, Gaussian states, photon sources and light described bin by bin."
+  (list :fock :gaussian :source :bins))
+
+(defmethod device-operations ((device time-bin-device))
+  "The operations that the class has methods for, and PROGRAM-DEVICE only when
+the machine is one that PROGRAM-TIME-BINS takes."
+  (if (programmable-p (%machine device))
+      (call-next-method)
+      (remove 'program-device (call-next-method))))
+
+(defmethod device-universal-p ((device time-bin-device))
+  "True for a machine of one rail with nothing but emptied loops of length 1, at
+least one fewer than its bins: they contain a triangle of beam splitters."
+  (let ((machine (%machine device)))
+    (and (programmable-p machine)
+         (every (lambda (loop) (= 1 (delay-loop-length loop))) (time-bin-machine-stages machine))
+         (>= (length (time-bin-machine-stages machine)) (1- (time-bin-machine-bins machine))))))
+
+(defmethod device-photon-limit ((device time-bin-device) &key gram)
+  "The photons up to which every input stays within *AMPLITUDE-LIMIT* while it
+goes through the loops, and within *PHOTON-LIMIT*, which bounds
+EXACT-DISTRIBUTION; with GRAM within *DISTINGUISHABILITY-LIMIT* too, as on a
+simulated device.  DETECT goes far beyond it for photons spread over the bins."
+  (min *photon-limit*
+       (if gram *distinguishability-limit* (photons-that-fit (%machine device)))))
+
+(defmethod set-phases ((device time-bin-device) drives)
+  (setf (%machine device) (as-operator ('set-phases) (time-bin-machine-at (%machine device) drives)))
+  (device-phases device))
+
+(defconstant +made-distance+ 1d-6
+  "The distance from a target, as TIME-BIN-SETTINGS measures it, up to which a
+time-bin device counts it as made.")
+
+(defmethod program-device ((device time-bin-device) target &key (iterations 100))
+  "Set the switches of a time-bin device by PROGRAM-TIME-BINS with ITERATIONS steps
+to make TARGET, a unitary or a mesh, whose unitary is taken.  Returns the drives and
+their distance from TARGET, which is at most 1e-6: for a target that the loops
+aren't found to make, it signals ARGUMENT-ERROR and leaves the device as it was."
+  (let ((machine (%machine device)))
+    (unless (programmable-p machine)
+      (unsupported 'program-device device))
+    (multiple-value-bind (programmed distance)
+        (as-operator ('program-device)
+          (program-time-bins machine (if (mesh-p target) (mesh-unitary target) target) :iterations iterations))
+      (when (> distance +made-distance+)
+        (argument-fail 'program-device 'target target
+                       (format nil "a network that the device's loops can make; the nearest found is at a distance of ~,3E"
+                               distance)))
+      (setf (%machine device) programmed)
+      (values (device-phases device) distance))))
+
+(defmethod inject ((device time-bin-device) input &key gram)
+  "Inject a Fock state, with or without GRAM, or a Gaussian state, a photon source
+or light described bin by bin of the device's modes, without GRAM."
+  (let ((modes (device-modes device)))
+    (cond ((and (fock-state-p input) (= (length input) modes))
+           ;; no samples, but every check of the input and GRAM
+           (handler-bind ((method-substituted #'muffle-warning))
+             (when gram
+               (as-operator ('inject) (lossy-boson-samples (identity-matrix modes) input 0 :gram gram)))))
+          ((not (or (and (gaussian-state-p input) (= (gaussian-modes input) modes))
+                    (and (photon-source-p input) (= (photon-source-modes input) modes))
+                    (and (bin-light-p input) (= (bin-light-modes input) modes))))
+           (argument-fail 'inject 'input input
+                          (format nil "a Fock state, a Gaussian state, a photon source or light described bin by bin, of ~D modes" modes)))
+          (gram
+           (argument-fail 'inject 'gram gram "NIL: only a Fock state takes a Gram matrix")))
+    (setf (%input device) (record-input input) (%gram device) gram)
+    input))
+
+(defun by-matrix-p (input gram)
+  "True when a time-bin device sends INPUT through its machine's matrix."
+  (or gram (gaussian-state-p input)))
+
+(defmethod detect ((device time-bin-device) count &key (random-state *random-state*) uniform)
+  (let ((input (injected-input 'detect device)))
+    (records device
+             (as-operator ('detect)
+               (if (by-matrix-p input (%gram device))
+                   (network-samples (time-bin-matrix (%machine device)) input (%gram device) count
+                                    (%detection device) random-state uniform)
+                   (time-bin-samples (%machine device) input count :detection (%detection device)
+                                                                   :random-state random-state :uniform uniform)))
+             (constantly (device-phases device)))))
+
+(defmethod exact-distribution ((device time-bin-device))
+  "For light described bin by bin, TIME-BIN-DISTRIBUTION's, whose second value
+bounds what its cut can change; for any other input, that of the machine's
+matrix, as on a simulated device."
+  (let ((input (injected-input 'exact-distribution device)))
+    (if (bin-light-p input)
+        (as-operator ('exact-distribution)
+          (time-bin-distribution (%machine device) input :detection (%detection device)))
+        (network-distribution device (time-bin-matrix (%machine device))))))
+
+;;; ------------------------------------------------------------------
 ;;; F8.3  Sample records
 
 (defstruct (sample-record (:constructor %make-sample-record) (:copier nil))
@@ -762,7 +946,7 @@ how.  See MAKE-SAMPLE-RECORD."
   (phases #() :type simple-vector :read-only t)
   (calibration '() :type list :read-only t)
   (timestamp 0 :type integer :read-only t)
-  (input '() :type (or list gaussian-state photon-source) :read-only t)
+  (input '() :type (or list gaussian-state photon-source bin-light) :read-only t)
   (simulated-p t :read-only t))
 
 (setf (documentation 'sample-record-pattern 'function) "What the detectors reported in each mode: counts for number-resolving detection, 1 or 0 for threshold detection."
@@ -771,7 +955,7 @@ how.  See MAKE-SAMPLE-RECORD."
       (documentation 'sample-record-phases 'function) "The device's phase setting, a vector of its drives."
       (documentation 'sample-record-calibration 'function) "The calibration reference in effect, a property list."
       (documentation 'sample-record-timestamp 'function) "When the record was made, a universal time."
-      (documentation 'sample-record-input 'function) "The input injected: a Fock state, a Gaussian state or a photon source."
+      (documentation 'sample-record-input 'function) "The input injected: a Fock state, a Gaussian state, a photon source or light described bin by bin."
       (documentation 'sample-record-simulated-p 'function) "True when a simulated device made the record, false for a live one.")
 
 (setf (documentation 'sample-record-p 'function) "True when the argument is a sample record.")
@@ -782,8 +966,9 @@ how.  See MAKE-SAMPLE-RECORD."
 PATTERN, a list of non-negative integers (each 0 or 1 for :THRESHOLD
 detection); DETECTION; DEVICE, a string; PHASES, a sequence of reals,
 kept as a vector of double-floats; CALIBRATION, a property list;
-TIMESTAMP, a universal time; INPUT, a Fock state, a Gaussian state or a
-photon source of as many modes as PATTERN; and SIMULATED-P, true or false."
+TIMESTAMP, a universal time; INPUT, a Fock state, a Gaussian state, a photon
+source or light described bin by bin, of as many modes as PATTERN; and
+SIMULATED-P, true or false."
   (unless (fock-state-p pattern)
     (argument-fail 'make-sample-record 'pattern pattern "a list of non-negative integers"))
   (unless (member detection (detection-types))
@@ -804,9 +989,10 @@ photon source of as many modes as PATTERN; and SIMULATED-P, true or false."
   (unless (eql (length pattern)
                (cond ((gaussian-state-p input) (gaussian-modes input))
                      ((photon-source-p input) (photon-source-modes input))
+                     ((bin-light-p input) (bin-light-modes input))
                      ((fock-state-p input) (length input))))
     (argument-fail 'make-sample-record 'input input
-                   "a Fock state, a Gaussian state or a photon source of as many modes as PATTERN"))
+                   "a Fock state, a Gaussian state, a photon source or light described bin by bin, of as many modes as PATTERN"))
   (%make-sample-record :pattern (copy-list pattern) :detection detection :device device
                        :phases (map 'simple-vector (lambda (d) (coerce d 'double-float)) phases)
                        :calibration (copy-list calibration) :timestamp timestamp

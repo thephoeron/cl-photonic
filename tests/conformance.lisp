@@ -27,16 +27,24 @@
     "FEED-FORWARD-RECORDS-ARE-COMPLETE" "FEED-FORWARD-SAMPLES-FIT-THE-DISTRIBUTION")
   "The names of the tests that devices without feed-forward skip.")
 
-(defun expect-conformance (description make-device skipped &rest keys &key feed-forward &allow-other-keys)
+(defparameter *bins-tests*
+  '("BINS-DISTRIBUTION-IS-ONE" "BINS-RECORDS-ARE-COMPLETE" "BINS-SAMPLES-FIT-THE-DISTRIBUTION")
+  "The names of the tests that devices skip which don't take light described bin
+by bin.")
+
+(defun expect-conformance (description make-device skipped &rest keys &key feed-forward bins &allow-other-keys)
   "Expect the devices MAKE-DEVICE makes to pass the conformance suite, with
 the tests named by the strings SKIPPED and no others skipped, but for those of
-*FEED-FORWARD-TESTS*, skipped unless FEED-FORWARD.  The other KEYS are passed
-to CHECK-DEVICE."
-  (setf keys (copy-list keys))
+*FEED-FORWARD-TESTS*, skipped unless FEED-FORWARD, and those of *BINS-TESTS*,
+skipped unless BINS.  The other KEYS are passed to CHECK-DEVICE."
+  (setf keys (copy-list keys)
+        skipped (union skipped (append (if feed-forward '() *feed-forward-tests*) (if bins '() *bins-tests*))
+                       :test #'string=))
   (remf keys :feed-forward)
+  (remf keys :bins)
   (let ((report (apply #'cl-photonic/conformance:check-device make-device :stream nil keys)))
     (expect-equal '() (outcomes report '(:failed :errored :exited)) :description (format nil "~A: nothing fails" description))
-    (expect-equal (sort (copy-list (union skipped (if feed-forward '() *feed-forward-tests*) :test #'string=)) #'string<)
+    (expect-equal (sort (copy-list skipped) #'string<)
                   (sort (mapcar #'symbol-name (outcomes report '(:skipped))) #'string<)
                   :description (format nil "~A: what is skipped" description))))
 
@@ -89,6 +97,28 @@ to CHECK-DEVICE."
     (conforms "clicks, Reck" (make-control-unit :inputs 1 :outputs 2)
               :layout :reck :convention :ps-then-tbs :detection :threshold :feed-forward t)
     (conforms "a unit without inputs" (make-control-unit :inputs 0))))
+
+(deftest time-bin-devices-conform (:suite conformance :claim "Simulated devices of delay loops pass the conformance suite, its tests of light described bin by bin included: a universal one, one of loops 1 and 2 with loss and phases, one that clicks, and one of two rails, which can't be programmed and has the tests of that skipped")
+  (flet ((conforms (description machine detection &rest skipped)
+           (expect-conformance description (lambda () (make-time-bin-device machine :detection detection))
+                               (append '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "CHARACTERISATION-IS-RECORDED")
+                                       (if (eq detection :threshold) '() '("GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION"))
+                                       skipped)
+                               :trials 5 :runs 400 :seed 1 :bins t))
+         (balanced (length count &rest options)
+           (apply #'make-delay-loop length (make-list count :initial-element 0.8d0) options)))
+    (conforms "universal" (make-time-bin-machine 3 (list (balanced 1 2) (balanced 1 2))) :number-resolving)
+    (conforms "loops 1 and 2"
+              (make-time-bin-machine 4 (list (balanced 1 3 :switch-transmission 0.9 :phase 1)
+                                             (balanced 2 2 :trip-transmission 0.8)))
+              :number-resolving "PROGRAMMING-REACHES-THE-TARGET" "PROGRAMMED-PHOTONS-GO-WHERE-SENT")
+    (conforms "clicks" (make-time-bin-machine 3 (list (balanced 1 2)) :transmission 0.7) :threshold
+              "PROGRAMMING-REACHES-THE-TARGET" "PROGRAMMED-PHOTONS-GO-WHERE-SENT")
+    (conforms "two rails"
+              (make-time-bin-machine 2 (list (make-rail-network (beam-splitter 1/2)) (balanced 1 2 :rail 1 :ends :open)
+                                             (make-rail-network (beam-splitter 1/2)))
+                                     :rails 2)
+              :number-resolving "PROGRAMMING-REACHES-THE-TARGET" "PROGRAMMED-PHOTONS-GO-WHERE-SENT")))
 
 (defclass fixed-chip (device)
   ((input :initform nil :accessor fixed-chip-input
@@ -313,6 +343,46 @@ light for a Gaussian input on number-resolving detectors, with the fault
          (list (cons (list 0 0) 1)))
         (t (call-next-method))))
 
+(defclass broken-loops (time-bin-device)
+  ((fault :initarg :fault :reader broken-device-fault
+          :documentation "Which promise the device breaks."))
+  (:documentation "A simulated device of delay loops with one fault."))
+
+(defmethod detect ((device broken-loops) count &key (random-state *random-state*) uniform)
+  "Records without photons, or with other light than was injected, with two
+faults."
+  (declare (ignore random-state uniform))
+  (let ((records (call-next-method)))
+    (ecase (broken-device-fault device)
+      (:loses-photons
+       (mapcar (lambda (r) (altered-record r :pattern (mapcar (constantly 0) (sample-record-pattern r)))) records))
+      (:bins-input
+       (loop for r in records
+             collect (make-sample-record :pattern (sample-record-pattern r) :detection (sample-record-detection r)
+                                         :device (sample-record-device r) :phases (sample-record-phases r)
+                                         :calibration (sample-record-calibration r) :input (make-bin-light '(0 0 0)))))
+      ((nil :halved) records))))
+
+(defmethod exact-distribution ((device broken-loops))
+  "Half the probabilities, with the fault :HALVED."
+  (let ((distribution (call-next-method)))
+    (if (eq (broken-device-fault device) :halved)
+        (mapcar (lambda (entry) (cons (car entry) (/ (cdr entry) 2))) distribution)
+        distribution)))
+
+(defun make-broken-loops (fault)
+  "A simulated device of three bins and two loops of length 1 with FAULT."
+  (change-class (make-time-bin-device
+                 (make-time-bin-machine 3 (list (make-delay-loop 1 '(0.8d0 0.8d0)) (make-delay-loop 1 '(0.8d0 0.8d0)))))
+                'broken-loops :fault fault))
+
+(defparameter *loop-faults*
+  '((:bins-input "BINS-RECORDS-ARE-COMPLETE")
+    (:halved "BINS-DISTRIBUTION-IS-ONE")
+    (:loses-photons "BINS-SAMPLES-FIT-THE-DISTRIBUTION"))
+  "Each fault of a device of BROKEN-LOOPS, with the name of the conformance test
+that must catch it.")
+
 (defparameter *faults*
   '((:name "QUERIES-ANSWER")
     (:unknown-operation "QUERIES-ANSWER")
@@ -356,12 +426,16 @@ light for a Gaussian input on number-resolving detectors, with the fault
 must catch it, its detector model, when it isn't number-resolving, and its
 number of modes, when it isn't 2.")
 
-(deftest broken-devices-are-caught (:suite conformance :claim "A device with any one of the faults in *FAULTS* fails the conformance test aimed at it; the same device without a fault passes; and every test of the suite is shown able to fail")
+(deftest broken-devices-are-caught (:suite conformance :claim "A device with any one of the faults in *FAULTS* and *LOOP-FAULTS* fails the conformance test aimed at it; the same device without a fault passes; and every test of the suite is shown able to fail")
   (expect-conformance "without a fault" (lambda () (make-broken-device nil))
                       '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
                       :trials 4 :runs 100 :seed 1)
   (expect-conformance "without a fault, clicks" (lambda () (make-broken-device nil :threshold))
                       '("DETECTION-KEEPS-TO-THE-TIME-LIMIT") :trials 4 :runs 100 :seed 1)
+  (expect-conformance "loops without a fault" (lambda () (make-broken-loops nil))
+                      '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "CHARACTERISATION-IS-RECORDED"
+                        "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
+                      :trials 4 :runs 100 :seed 1 :bins t)
   (expect-conformance "without a fault, three modes" (lambda () (make-broken-device nil :number-resolving 3))
                       '("DETECTION-KEEPS-TO-THE-TIME-LIMIT" "GAUSSIAN-SAMPLES-FIT-THE-DISTRIBUTION")
                       :trials 4 :runs 100 :seed 1 :feed-forward t)
@@ -373,7 +447,13 @@ number of modes, when it isn't 2.")
                                                                :stream nil :trials 4 :runs 100 :seed 1)))
              (expect (member name (mapcar #'symbol-name (outcomes report '(:failed :errored :exited))) :test #'string=)
                      (format nil "~S is caught by ~A" fault name))))
-  (expect-equal '() (set-difference (mapcar #'symbol-name *conformance-tests*) (mapcar #'second *faults*)
+  (loop for (fault name) in *loop-faults*
+        do (let ((report (cl-photonic/conformance:check-device (let ((fault fault)) (lambda () (make-broken-loops fault)))
+                                                               :stream nil :trials 4 :runs 100 :seed 1)))
+             (expect (member name (mapcar #'symbol-name (outcomes report '(:failed :errored :exited))) :test #'string=)
+                     (format nil "~S is caught by ~A" fault name))))
+  (expect-equal '() (set-difference (mapcar #'symbol-name *conformance-tests*)
+                                    (mapcar #'second (append *faults* *loop-faults*))
                                     :test #'string=)
                 :description "every test catches some fault"))
 

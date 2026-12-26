@@ -8,8 +8,8 @@ setting, programming it to a unitary or a mesh, injecting an input,
 detecting, characterising it and, where it can, its exact output
 distribution. It implements the protocol for a simulated device on a
 processor of the [hardware layer](hardware.md), with the detector model
-set by the user, and for one with [feed-forward](#feed-forward), whose detectors
-choose networks mid-run. It returns raw sample records as the protocol's main
+set by the user, for one with [feed-forward](#feed-forward), whose detectors
+choose networks mid-run, and for one of [delay loops](#delay-loops). It returns raw sample records as the protocol's main
 output: every record keeps the full occupation of every mode
 as the detectors report it, and probability tables are computed from the
 records. It is pure Common Lisp. It uses `common-lisp` and
@@ -29,14 +29,19 @@ from [`cl-photonic/sampling`](sampling.md) (`lossy-boson-samples`,
 [`cl-photonic/sources`](sources.md) (`photon-source`, `photon-source-p`,
 `photon-source-modes`, `source-distribution`, `source-samples`), four from
 [`cl-photonic/adaptive`](adaptive.md) (`make-adaptive-program`,
-`adaptive-program-steps`, `adaptive-distribution`, `adaptive-samples`) and
+`adaptive-program-steps`, `adaptive-distribution`, `adaptive-samples`),
 nineteen from [`cl-photonic/hardware`](hardware.md)
 (`make-processor`, `processor-convention`, `control-unit-p`,
 `control-unit-inputs`, `control-unit-outputs`, `control-unit-transmission`,
 `make-control-unit`, `processor-p`, `processor-name`, `processor-modes`, `processor-sources`,
 `processor-element-count`, `transfer-matrix`, `mesh-drives`,
 `programming-distance`, `program-unitary`, `characterise`,
-`quix-20-mode-processor`, `quandela-processor`).
+`quix-20-mode-processor`, `quandela-processor`), and fifteen from
+[`cl-photonic/time-bins`](time-bins.md) (`bin-light`, `bin-light-p`, `bin-light-modes`,
+`time-bin-machine-p`, `time-bin-machine-name`, `time-bin-machine-bins`,
+`time-bin-machine-modes`, `time-bin-machine-stages`, `time-bin-machine-phases`,
+`time-bin-machine-at`, `time-bin-matrix`, `time-bin-samples`, `time-bin-distribution`,
+`program-time-bins`, `delay-loop-length`).
 
 No live device is implemented: a live device needs a vendor's control
 software, which is outside this library. The protocol is written so that
@@ -193,7 +198,8 @@ internal states given by the Gram matrix *gram* as in the photons layer
 (indistinguishable photons when it is `nil`), or, on a device whose
 `device-input-types` include `:gaussian`, a Gaussian state of the
 [gaussian layer](gaussian.md), or, where they include `:source`, a photon source
-of the [sources layer](sources.md), either with no *gram*. Returns *input*. A
+of the [sources layer](sources.md), or, where they include `:bins`, light described
+[bin by bin](time-bins.md#light-bin-by-bin), each with no *gram*. Returns *input*. A
 simulated device checks a Fock state and *gram* as the sampling layer does, and
 takes a Gaussian state or a photon source of its modes; with either and a *gram*
 it signals `argument-error`.
@@ -425,8 +431,10 @@ The kinds of light `inject` takes on the device, as a fresh list of
 keywords: `:fock` for Fock states, the default and the only kind before
 0.3.0, `:gaussian` for Gaussian states of the
 [gaussian layer](gaussian.md), and, since 0.5.0, `:source` for photon sources of
-the [sources layer](sources.md). A device written for 0.2.0 is still
-described correctly by the default. A simulated device takes all three.
+the [sources layer](sources.md), and, since 0.8.0, `:bins` for light described
+[bin by bin](time-bins.md#light-bin-by-bin). A device written for 0.2.0 is still
+described correctly by the default. A `simulated-device` takes the first three, and a device
+of [delay loops](#delay-loops) all four.
 
 ```lisp
 (device-input-types *device*)
@@ -567,6 +575,51 @@ undo it, so the light meets the networks that were asked for. The later meshes a
 
 [A worked example](heralded-experiments.md#a-qubit-rotated-by-measurement) rotates a qubit by measurement.
 
+## Delay loops
+
+### class `time-bin-device`
+
+A simulated device on a [time-bin machine](time-bins.md), whose modes are moments in fibre loops. Added in
+0.8.0. It is a `device` and not a `simulated-device`, since it has no processor of the hardware layer, but
+`device-simulated-p` is true of it. `time-bin-device-machine` returns its machine, with the settings it has now.
+
+### `make-time-bin-device` *machine* `&key` *name* *detection* *clock*
+
+A device on *machine*, with the detectors, name and clock as for `make-simulated-device`.
+
+```lisp
+(defparameter *loops*
+  (make-time-bin-device
+   (make-time-bin-machine 6 (list (make-delay-loop 1 '(1 1 1 1 1) :trip-transmission 19/20)
+                                  (make-delay-loop 2 '(1 1 1 1) :trip-transmission 9/10))
+                          :name "Two loops")
+   :clock (constantly 3975000000)))
+
+(list (device-modes *loops*) (device-input-types *loops*) (device-universal-p *loops*))
+;; => (6 (:FOCK :GAUSSIAN :SOURCE :BINS) NIL)
+
+(eq (type-of (inject *loops* (make-bin-light '(1 (:squeezing 1/5 :subtracted 1) 0 1 0 1)))) 'bin-light)
+;; => T
+
+(mapcar #'sample-record-pattern (detect *loops* 3 :random-state (make-random-stream 1)))
+;; => ((0 0 2 0 0 2) (2 0 1 0 0 1) (0 0 1 1 0 1))
+```
+
+- **Programming.** `program-device` finds the settings with
+  [`program-time-bins`](time-bins.md#program-time-bins-machine-unitary-key-iterations-starts). Most rows of loops can't make every network,
+  so past a distance of 10⁻⁶ it signals `argument-error` and leaves the settings as they were, rather than sample from another network. A
+  machine that this doesn't suit, with several rails, a network across rails or an open loop, doesn't list `program-device` among its
+  operations, and takes `set-phases` instead.
+- **`device-universal-p`** is true for *m* bins on one rail with at least *m* − 1 emptied loops, all of length 1.
+- **Phases** are the settings of the loops' switches, θ and φ in turn.
+- **Samples.** Photons, photon sources and light described bin by bin are sampled as the light goes through, so long trains are fine. Gaussian states
+  and photons with a Gram matrix go through the machine's matrix, as on a simulated device.
+- **`exact-distribution`** gives, for light described bin by bin, the law of its samples and the bound on what
+  its cut can change. For the rest it gives what a simulated device would with that matrix.
+- **`device-photon-limit`** is the smaller of `*photon-limit*` and the photons of which every input keeps within
+  [`*amplitude-limit*`](time-bins.md#amplitude-limit). Far more can often be sampled.
+- **`characterise-device`** isn't supported.
+
 ## Sample records
 
 ### structure `sample-record`
@@ -577,7 +630,7 @@ model), `sample-record-device` (the device's name), `sample-record-phases`
 (its phase setting in that run, a vector of drives), `sample-record-calibration` (the
 calibration reference in effect), `sample-record-timestamp` (a universal
 time), `sample-record-input` (the input injected: a Fock state, or a
-Gaussian state or photon source, which the record keeps as it is, since nothing
+Gaussian state, a photon source or light described bin by bin, which the record keeps as it is, since nothing
 changes one) and
 `sample-record-simulated-p`; `sample-record-p` tests for one. Each record
 has its own copies, so changing the device afterwards changes no record.
@@ -588,7 +641,7 @@ A sample record, for a live device's implementation to return from
 `detect`. *pattern* is a list of non-negative integers (each 0 or 1 for
 threshold detection), *phases* a sequence of reals (kept as a vector of
 double-floats), *calibration* a property list, *timestamp* a universal
-time and *input* a Fock state, a Gaussian state or a photon source of as many
+time and *input* a Fock state, a Gaussian state, a photon source or light described bin by bin, of as many
 modes as *pattern*.
 
 ```lisp
@@ -635,7 +688,7 @@ no product comes near the smallest double-float
 
 ## How the layer is tested
 
-The cl-falsify suite `devices` has 33 tests: a lossless device programmed
+The cl-falsify suite `devices` has 37 tests: a lossless device programmed
 to a Haar-random unitary's mesh against the photons layer's distribution
 of that unitary, with both detector models; a lossy device with coupler
 errors, crosstalk and partial distinguishability against the photons
@@ -653,12 +706,14 @@ devices say they support, and simulated devices held to their photon
 limits; a device with feed-forward against a simulated one while it has no steps, bit
 for bit, and with steps against the adaptive layer on the unitary asked for, with loss, delay and
 every layout and convention; the phases of each record, from which the run's network is built again
-and gives the record's probability; its control unit's limits and its refusals; errors
+and gives the record's probability; its control unit's limits and its refusals; a device of delay
+loops against the time-bins layer and, through its matrix, the layers below, from the same deviates, what it says of itself, the networks
+its loops can't make, and the inputs it refuses; errors
 of the lower layers signalled again under the device's operator; hostile
 arguments; strict float traps; and a check that every export is tested.
-Under sb-cover 126 of the 128 branches of `src/devices.lisp` are taken. The
+Under sb-cover 168 of the 170 branches of `src/devices.lisp` are taken. The
 two left are the type check of a sample record's input slot, which takes a
-Gaussian state or a photon source as well as a list, failing; `make-sample-record`
+Gaussian state, a photon source or light described bin by bin as well as a list, failing; `make-sample-record`
 checks the input first, so nothing reaches it. Each of the deliberate
 breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
@@ -666,8 +721,8 @@ breaks of the layer in `tests/tools/deliberate-breaks.lisp` is caught.
 
 The layer adds no physics of its own: its simulated device is the
 hardware layer's model sampled by the sampling layer, or by the gaussian or
-the sources layer for an input of theirs, so its sources are those of
-[hardware](hardware.md), [sampling](sampling.md), [photons](photons.md),
+the sources layer for an input of theirs, or the time-bins layer's machine, so its sources are those of
+[time-bin processors](time-bins.md), [hardware](hardware.md), [sampling](sampling.md), [photons](photons.md),
 [gaussian](gaussian.md) and [photon sources](sources.md).
 
 See also: [the documentation index](README.md).

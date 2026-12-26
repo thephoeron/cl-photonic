@@ -6,9 +6,10 @@
 
 (in-package #:cl-photonic/tests)
 
-;;; The model of 0.7.0 against two published experiments with heralded photons
-;;; and heralded states, and a qubit rotated by measurement alone.
-;;; docs/heralded-experiments.md tells the same comparison in words.  Nothing here
+;;; The model against three published experiments, two with heralded photons and
+;;; heralded states and one with a delay loop, and a qubit rotated by measurement
+;;; alone.  docs/heralded-experiments.md and docs/time-bins.md tell the same
+;;; comparisons in words.  Nothing here
 ;;; is fitted: the figures that go in are of the sources, those that come out of
 ;;; the states.
 ;;;
@@ -175,3 +176,64 @@ and that of such a run, exactly."
         (expect (> n 8) (format nil "~D heralds" n))
         (expect (> (loop for i to k sum (funcall chance i)) 1d-4) (format nil "~D of ~D right, chance ~,3F: not too few" k n p))
         (expect (> (loop for i from k to n sum (funcall chance i)) 1d-4) "not too many")))))
+
+;;; ------------------------------------------------------------------
+;;; A quantum dot's photons in one fibre loop (docs/time-bins.md)
+;;;
+;;;   L. Carosini et al., arXiv:2305.11157v1, the preprint of Science Advances,
+;;;   doi:10.1126/sciadv.adj0993, which wasn't compared with it.
+
+(defun dot-loop (shares)
+  "The transfer matrix of the experiment's loop, one bin long, and of its detector,
+with 85 % efficiency, when its switch sends the SHARES of the bins' light round.
+The paper puts the loss of two splitters and a modulator each below 1 %, taken here
+as 1 %, and 6 % in the fibre."
+  (time-bin-matrix
+   (make-time-bin-machine (1+ (length shares))
+                          (list (make-delay-loop 1 (mapcar (lambda (r) (acos (sqrt (coerce r 'double-float)))) shares)
+                                                 :switch-transmission 97/100 :trip-transmission 94/100))
+                          :transmission 85/100)))
+
+(defun dot-pulses (bins places overlap &optional (g2 0))
+  "The dot's pulses in PLACES of BINS, as bright as its 17.1 million counts from 80
+million pulses a second make it."
+  (make-photon-source bins places :mean-photons (/ 171 800 85/100) :g2 g2 :overlap overlap))
+
+(defun one-photon-patterns (bins photons)
+  "The patterns of PHOTONS, at most one in each of BINS."
+  (cond ((zerop bins) (if (zerop photons) '(()) '()))
+        (t (append (when (plusp photons) (mapcar (lambda (p) (cons 1 p)) (one-photon-patterns (1- bins) (1- photons))))
+                   (mapcar (lambda (p) (cons 0 p)) (one-photon-patterns (1- bins) photons))))))
+
+(defun statistical-fidelity (p q)
+  "The sum of sqrt(P Q) over two lists of weights, each normalised."
+  (let ((a (reduce #'+ p)) (b (reduce #'+ q)))
+    (loop for x in p for y in q sum (sqrt (* (/ x a) (/ y b))))))
+
+(deftest one-loop-against-the-experiment
+    (:suite comparisons
+     :claim "With the figures of the one-loop experiment, an overlap of 0.942 and g2 0.0139, the model gives a two-photon visibility of 0.917 where 0.860 +- 0.001 was measured, and 0.942 without extra photons; and with 5 photons in 10 bins a fidelity to ideal photons of 0.999 where 0.939 was, but photons that don't interfere have 0.924 too, and 300 events drawn from the model about 0.95")
+  (flet ((visibility (g2)
+           ;; twice the coincidences over all pairs, as numbers of photons count them
+           (loop for (p . x) in (source-distribution (dot-loop '(1/2)) (dot-pulses 2 '(0 1) 0.9421d0 g2))
+                 sum (* x (loop for n in p sum (* n (1- n)))) into same
+                 sum (* 2 x (reduce #'* p)) into cross
+                 finally (return (- 1 (/ (* 2 cross) (+ cross same)))))))
+    (expect (< (abs (- (visibility 0.0139d0) 0.9165d0)) 5d-5))
+    (expect (< (abs (- (visibility 0) 0.9423d0)) 5d-5)))
+  (let* ((transfer (dot-loop '(0.5 0.6 0.7 0.8 0.8 0.8 0.7 0.5 0.4))) (places '(1 3 5 7 9))
+         (patterns (one-photon-patterns 10 5)) (input (loop for i below 10 collect (if (member i places) 1 0)))
+         (ideal (mapcar (lambda (p) (lossy-output-probability transfer input p)) patterns))
+         (model (mapcar (lambda (p) (source-probability transfer (dot-pulses 10 places 0.9421d0) p)) patterns))
+         (apart (mapcar (lambda (p) (source-probability transfer (dot-pulses 10 places 0) p)) patterns))
+         (prng (make-prng 5)) (counts (make-array (length patterns) :initial-element 0)))
+    (expect-equal 252 (length patterns))
+    (expect (< (abs (- (statistical-fidelity ideal model) 0.9989d0)) 5d-5))
+    (expect (< (abs (- (statistical-fidelity ideal apart) 0.9243d0)) 5d-5))
+    (loop with total = (reduce #'+ model)
+          repeat 300
+          do (incf (aref counts (loop with left = (* total (prng-float prng))
+                                      for x in model for i from 0
+                                      do (decf left x)
+                                      when (or (minusp left) (= i 251)) return i))))
+    (expect (< 0.93d0 (statistical-fidelity ideal (coerce counts 'list)) 0.97d0))))

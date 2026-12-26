@@ -26,6 +26,7 @@ or with the layers it builds on.
 | [Adaptive networks](adaptive.md) | `cl-photonic/adaptive` |
 | [Entangled states](entanglement.md) | `cl-photonic/entanglement` |
 | [Hardware](hardware.md) | `cl-photonic/hardware` |
+| [Time-bin processors](time-bins.md) | `cl-photonic/time-bins` |
 | [Devices](devices.md) | `cl-photonic/devices` |
 | [Reports](reports.md) | `cl-photonic/reports` |
 | [Conformance suite](conformance.md) | `cl-photonic/conformance`, a separate system |
@@ -34,7 +35,9 @@ or with the layers it builds on.
 [The model against Ascella's published results](ascella.md) compares the
 sources and hardware layers with a real machine, and
 [the model against two experiments with heralded light](heralded-experiments.md) does so for
-the heralding and entanglement layers. Both say where the model misses.
+the heralding and entanglement layers. The page on
+[time-bin processors](time-bins.md#the-model-against-an-experiment) holds a fibre loop to a third
+experiment. All say where the model misses.
 
 ## What builds on what
 
@@ -60,7 +63,8 @@ graph BT
   adaptive --> entanglement
   meshes --> hardware
   heralding --> hardware
-  hardware --> devices
+  hardware --> time-bins
+  time-bins --> devices
   adaptive --> devices
   devices --> reports
 ```

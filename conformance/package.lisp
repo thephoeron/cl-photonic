@@ -40,6 +40,11 @@
                 #:embed-unitary
                 #:detection-types
                 #:uniform-gram-matrix)
+  (:import-from #:cl-photonic/time-bins
+                #:make-bin-light
+                #:bin-light-p
+                #:bin-light-amplitudes
+                #:bin-light-error-bound)
   (:import-from #:cl-photonic/devices
                 #:device
                 #:device-name

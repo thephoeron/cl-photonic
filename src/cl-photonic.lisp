@@ -27,6 +27,7 @@
                   #:cl-photonic/adaptive
                   #:cl-photonic/entanglement
                   #:cl-photonic/hardware
+                  #:cl-photonic/time-bins
                   #:cl-photonic/devices
                   #:cl-photonic/reports))
     (do-external-symbols (symbol (find-package name))

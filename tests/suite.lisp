@@ -31,6 +31,7 @@
 (defsuite adaptive :parent all :documentation "The adaptive layer (0.7.0): programs with feed-forward against taking their steps one after another, for Fock states, photon sources and Gaussian states, with loss and internal states; the law the sampler draws from, and its samples; what a step's function is asked; limits and hostile arguments.")
 (defsuite entanglement :parent all :documentation "The entanglement layer (0.7.0): fidelities from photon counts against the overlap of the qubits' own state, the published generators of Bell and GHZ states with their chances and their outcomes that never occur, fusion against projections, limits and hostile arguments.")
 (defsuite hardware :parent all :documentation "The hardware layer (M7): processor descriptions, one cell's known answers, loss, unitarity without loss, realising the meshes layer's meshes, programming under coupler errors, the QuiX and Alquor presets, characterisation with and without noise, amplitude fidelity, reconstruction, limits and hostile arguments.")
+(defsuite time-bins :parent all :documentation "The time-bins layer (0.8.0): machines of delay loops against a model of the fibre, followed tick by tick.")
 (defsuite devices :parent all :documentation "The device layer (M8): the device protocol and its unsupported operations, the simulated device against the photons and sampling layers, programming, injection, detection and characterisation, sample records and their probability tables, the QuiX device, limits and hostile arguments.")
 (defsuite quandela :parent all :documentation "The Quandela presets (0.5.0): their figures and devices, and Ascella's published results against what its published source and chip figures predict.")
 (defsuite comparisons :parent all :documentation "The model of 0.7.0 against published experiments with heralded photons and heralded states, from their source figures alone, and a qubit rotated by measurement, exactly and by samples on a device.")
@@ -78,13 +79,13 @@ that symbols print without a package prefix and no report breaks a line."
                            #:cl-photonic/hafnians #:cl-photonic/photons #:cl-photonic/gaussian
                            #:cl-photonic/sampling #:cl-photonic/sources #:cl-photonic/heralding
                            #:cl-photonic/adaptive #:cl-photonic/entanglement
-                           #:cl-photonic/hardware #:cl-photonic/devices
+                           #:cl-photonic/hardware #:cl-photonic/time-bins #:cl-photonic/devices
                            #:cl-photonic/reports))
   "The layer packages: the eight of notes/BUILD-PLAN.md in its order, with
 the two layers of 0.3.0 (ROADMAP.md), hafnians after permanents and
 Gaussian states after photons, the streams of 0.4.0 before them all,
-the sources of 0.5.0 after sampling, and the heralding, adaptive and entanglement
-layers of 0.7.0 after them.")
+the sources of 0.5.0 after sampling, the heralding, adaptive and entanglement
+layers of 0.7.0 after them, and the time bins of 0.8.0 after the hardware.")
 
 (defparameter +top-package+ (find-package '#:cl-photonic))
 
